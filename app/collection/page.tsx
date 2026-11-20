@@ -1,5 +1,19 @@
+import {
+  Button,
+  Checkbox,
+  Fieldset,
+  Group,
+  Paper,
+  Table,
+  TableScrollContainer,
+  TableTbody,
+  TableTd,
+  TableTh,
+  TableThead,
+  TableTr,
+  Text,
+} from "@mantine/core";
 import Form from "next/form";
-import Link from "next/link";
 import { graphql } from "@/graphql";
 import type {
   CardType,
@@ -16,6 +30,7 @@ import {
   isCardType,
   RARITY_LABELS,
 } from "../messages";
+import { ErrorText, PageShell, TextLink } from "../ui";
 
 const collectionQuery = graphql(`
   query Collection($filter: CollectionFilter, $after: String) {
@@ -209,30 +224,34 @@ export default async function CollectionPage({
     : player;
 
   return (
-    <main>
-      <h1>所持カード</h1>
-      <p>
-        <Link href="/">トップへ</Link>
-      </p>
-      <Form action="/collection">
-        <fieldset>
-          <legend>種類</legend>
-          {CARD_TYPE_FILTERS.map((type) => (
-            <label key={type.value}>
-              <input
-                type="checkbox"
-                name="type"
-                value={type.value}
-                defaultChecked={types.includes(type.value)}
-              />
-              {type.label}
-            </label>
-          ))}
-        </fieldset>
-        <button type="submit">絞り込む</button>
-      </Form>
+    <PageShell
+      title="所持カード"
+      links={<TextLink href="/">トップへ</TextLink>}
+    >
+      <Paper p="md">
+        <Form action="/collection">
+          <Group align="flex-end">
+            <Fieldset legend="種類" variant="unstyled">
+              <Group gap="md">
+                {CARD_TYPE_FILTERS.map((type) => (
+                  <Checkbox
+                    key={type.value}
+                    name="type"
+                    value={type.value}
+                    label={type.label}
+                    defaultChecked={types.includes(type.value)}
+                  />
+                ))}
+              </Group>
+            </Fieldset>
+            <Button type="submit" variant="default">
+              絞り込む
+            </Button>
+          </Group>
+        </Form>
+      </Paper>
       <CollectionResult result={result} types={types} />
-    </main>
+    </PageShell>
   );
 }
 
@@ -245,10 +264,10 @@ function CollectionResult({
 }) {
   if (!result.ok) {
     return (
-      <p role="alert">
+      <ErrorText>
         core に接続できません。時間をおいて再読み込みしてください。{" "}
-        <Link href={pageURL(types)}>再読み込み</Link>
-      </p>
+        <TextLink href={pageURL(types)}>再読み込み</TextLink>
+      </ErrorText>
     );
   }
   const me = result.data.me;
@@ -260,58 +279,64 @@ function CollectionResult({
   switch (collection.__typename) {
     case "ValidationErrors":
       return (
-        <p role="alert">
+        <ErrorText>
           条件が正しくありません。{" "}
-          <Link href="/collection">最初のページへ</Link>
-        </p>
+          <TextLink href="/collection">最初のページへ</TextLink>
+        </ErrorText>
       );
     case "CollectionCardConnection":
       return (
         <>
           {collection.edges.length === 0 ? (
-            <p>カードを持っていません</p>
+            <Text>カードを持っていません</Text>
           ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>カード名</th>
-                  <th>種類</th>
-                  <th>コスト</th>
-                  <th>希少度</th>
-                  {CARD_SPEC_HEADERS.map((header) => (
-                    <th key={header}>{header}</th>
+            <TableScrollContainer minWidth={640}>
+              <Table>
+                <TableThead>
+                  <TableTr>
+                    <TableTh>カード名</TableTh>
+                    <TableTh>種類</TableTh>
+                    <TableTh>コスト</TableTh>
+                    <TableTh>希少度</TableTh>
+                    {CARD_SPEC_HEADERS.map((header) => (
+                      <TableTh key={header}>{header}</TableTh>
+                    ))}
+                    <TableTh>枚数</TableTh>
+                  </TableTr>
+                </TableThead>
+                <TableTbody>
+                  {collection.edges.map(({ node: { card, count } }) => (
+                    <TableTr key={card.id}>
+                      <TableTd>
+                        <TextLink href={`/cards/${card.id}`}>
+                          {card.name}
+                        </TextLink>
+                      </TableTd>
+                      <TableTd>{CARD_TYPE_LABELS[card.__typename]}</TableTd>
+                      <TableTd>{card.cost}</TableTd>
+                      <TableTd>{RARITY_LABELS[card.rarity]}</TableTd>
+                      <CardSpecCells card={card} />
+                      <TableTd>{count}</TableTd>
+                    </TableTr>
                   ))}
-                  <th>枚数</th>
-                </tr>
-              </thead>
-              <tbody>
-                {collection.edges.map(({ node: { card, count } }) => (
-                  <tr key={card.id}>
-                    <td>
-                      <Link href={`/cards/${card.id}`}>{card.name}</Link>
-                    </td>
-                    <td>{CARD_TYPE_LABELS[card.__typename]}</td>
-                    <td>{card.cost}</td>
-                    <td>{RARITY_LABELS[card.rarity]}</td>
-                    <CardSpecCells card={card} />
-                    <td>{count}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                </TableTbody>
+              </Table>
+            </TableScrollContainer>
           )}
-          <p>
-            <Link href={pageURL(types)}>最初のページへ</Link>
+          <Text>
+            <TextLink href={pageURL(types)}>最初のページへ</TextLink>
             {collection.pageInfo.hasNextPage &&
               collection.pageInfo.endCursor && (
                 <>
                   {" "}
-                  <Link href={pageURL(types, collection.pageInfo.endCursor)}>
+                  <TextLink
+                    href={pageURL(types, collection.pageInfo.endCursor)}
+                  >
                     次へ
-                  </Link>
+                  </TextLink>
                 </>
               )}
-          </p>
+          </Text>
         </>
       );
   }

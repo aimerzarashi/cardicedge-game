@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Badge, Group, List, ListItem, Paper, Text } from "@mantine/core";
 import { graphql } from "@/graphql";
 import { callCore } from "@/lib/core";
 import { currentPlayer } from "@/lib/player";
@@ -10,6 +10,7 @@ import {
   type RuleField,
   SEAT_KIND_LABELS,
 } from "../../messages";
+import { ErrorText, PageShell, SectionTitle, TextLink } from "../../ui";
 import {
   closeRoom,
   declareRoomNext,
@@ -151,13 +152,12 @@ const RULE_FIELDS = Object.keys(RULE_LABELS) as RuleField[];
 
 function Message({ children }: { children: string }) {
   return (
-    <main>
-      <h1>部屋</h1>
-      <p role="alert">{children}</p>
-      <p>
-        <Link href="/rooms">部屋の一覧へ</Link>
-      </p>
-    </main>
+    <PageShell
+      title="部屋"
+      links={<TextLink href="/rooms">部屋の一覧へ</TextLink>}
+    >
+      <ErrorText>{children}</ErrorText>
+    </PageShell>
   );
 }
 
@@ -202,74 +202,86 @@ export default async function RoomPage({ params }: PageProps<"/rooms/[id]">) {
   }));
 
   return (
-    <main>
-      <h1 data-testid="room-name">{room.name}</h1>
-      {/* ほかの画面へのリンクは、中身の長さで位置が変わらないよう見出しの下に置く */}
-      <p>
-        <Link href="/rooms">部屋の一覧へ</Link>
-        {room.match && (
-          // 準備完了のあと対戦の画面へ移るが、対戦の投影が追いついていなかったときの行き先
-          <>
-            {"・"}
-            <Link href={`/matches/${room.match.id}/debug`}>対戦の画面へ</Link>
-          </>
-        )}
-      </p>
+    <PageShell
+      title={room.name}
+      titleTestId="room-name"
+      // ほかの画面へのリンクは、中身の長さで位置が変わらないよう見出しの下に置く
+      links={
+        <>
+          <TextLink href="/rooms">部屋の一覧へ</TextLink>
+          {room.match && (
+            // 準備完了のあと対戦の画面へ移るが、対戦の投影が追いついていなかったときの行き先
+            <TextLink href={`/matches/${room.match.id}/debug`}>
+              対戦の画面へ
+            </TextLink>
+          )}
+        </>
+      }
+    >
       {capabilities?.rename && (
         <RenameForm id={room.id} revision={room.revision} name={room.name} />
       )}
-      <p>
+      <Text>
         状態:{" "}
-        <span data-testid="room-status">{ROOM_STATUS_LABELS[room.status]}</span>
-      </p>
+        <Badge component="span" data-testid="room-status" size="lg">
+          {ROOM_STATUS_LABELS[room.status]}
+        </Badge>
+      </Text>
 
-      <h2>参加者</h2>
-      <ul data-testid="participants">
-        {room.participants.map((participant) => (
-          <li key={participant.playerId}>
-            {participant.playerId === me.id ? "あなた" : "参加者"}
-            {participant.owner && "（作った人）"}・
-            {participant.ready ? "準備完了" : "未完了"}
-            {room.status === "DECIDING_NEXT" && (
-              <>
-                ・
-                <span data-testid="participant-continues">
-                  {continuesLabel(participant.continues)}
-                </span>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
-
-      <h2>席</h2>
-      {room.seats.length === 0 ? (
-        <p>席の並びがまだ決まっていません</p>
-      ) : (
-        <ol data-testid="seats">
-          {room.seats.map((seat, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 席は番号で区別する（席の並びの何番目か）
-            <li key={index}>
-              {SEAT_KIND_LABELS[seat.kind]}・アバター:{" "}
-              {seat.avatar?.name ?? "未定"}・デッキ: {seat.deck?.name ?? "未定"}
-              {seat.kind === "NPC" &&
-                `・思考パターン: ${seat.mindset?.name ?? "未定"}`}
-              {seat.choiceChangeable && (
-                <SeatChoiceForm
-                  id={room.id}
-                  revision={room.revision}
-                  seat={index}
-                  avatars={
-                    seat.kind === "PLAYER" ? playerAvatars : me.npcAvatars
-                  }
-                  currentAvatarId={seat.avatar?.id}
-                  currentDeckId={seat.deck?.id}
-                  currentMindsetId={seat.mindset?.id}
-                />
+      <SectionTitle>参加者</SectionTitle>
+      <Paper p="md">
+        <List data-testid="participants" spacing="xs">
+          {room.participants.map((participant) => (
+            <ListItem key={participant.playerId}>
+              {participant.playerId === me.id ? "あなた" : "参加者"}
+              {participant.owner && "（作った人）"}・
+              {participant.ready ? "準備完了" : "未完了"}
+              {room.status === "DECIDING_NEXT" && (
+                <>
+                  ・
+                  <span data-testid="participant-continues">
+                    {continuesLabel(participant.continues)}
+                  </span>
+                </>
               )}
-            </li>
+            </ListItem>
           ))}
-        </ol>
+        </List>
+      </Paper>
+
+      <SectionTitle>席</SectionTitle>
+      {room.seats.length === 0 ? (
+        <Text>席の並びがまだ決まっていません</Text>
+      ) : (
+        <Paper p="md">
+          <List type="ordered" data-testid="seats" spacing="md">
+            {room.seats.map((seat, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: 席は番号で区別する（席の並びの何番目か）
+              <ListItem key={index}>
+                <Text>
+                  {SEAT_KIND_LABELS[seat.kind]}・アバター:{" "}
+                  {seat.avatar?.name ?? "未定"}・デッキ:{" "}
+                  {seat.deck?.name ?? "未定"}
+                  {seat.kind === "NPC" &&
+                    `・思考パターン: ${seat.mindset?.name ?? "未定"}`}
+                </Text>
+                {seat.choiceChangeable && (
+                  <SeatChoiceForm
+                    id={room.id}
+                    revision={room.revision}
+                    seat={index}
+                    avatars={
+                      seat.kind === "PLAYER" ? playerAvatars : me.npcAvatars
+                    }
+                    currentAvatarId={seat.avatar?.id}
+                    currentDeckId={seat.deck?.id}
+                    currentMindsetId={seat.mindset?.id}
+                  />
+                )}
+              </ListItem>
+            ))}
+          </List>
+        </Paper>
       )}
       {capabilities?.changeSeats && (
         <SeatsForm
@@ -285,16 +297,16 @@ export default async function RoomPage({ params }: PageProps<"/rooms/[id]">) {
         />
       )}
 
-      <h2>対戦ルール</h2>
+      <SectionTitle>対戦ルール</SectionTitle>
       {room.matchRules ? (
-        <p data-testid="match-rules">
+        <Text data-testid="match-rules" ff="var(--font-sans)" fz="sm">
           ボード: {room.matchRules.board.name}・
           {RULE_FIELDS.map(
             (field) => `${RULE_LABELS[field]} ${room.matchRules?.[field]}`,
           ).join("・")}
-        </p>
+        </Text>
       ) : (
-        <p>対戦ルールがまだ決まっていません</p>
+        <Text>対戦ルールがまだ決まっていません</Text>
       )}
       {capabilities?.changeMatchRules && (
         <MatchRulesForm
@@ -309,76 +321,83 @@ export default async function RoomPage({ params }: PageProps<"/rooms/[id]">) {
         />
       )}
 
-      {capabilities?.publish && (
-        <RoomActionButton
-          action={publishRoom}
-          id={room.id}
-          revision={room.revision}
-        >
-          公開する
-        </RoomActionButton>
-      )}
-      {capabilities?.declareReady && (
-        <RoomActionButton
-          action={declareRoomReady}
-          id={room.id}
-          revision={room.revision}
-        >
-          準備完了
-        </RoomActionButton>
-      )}
-      {capabilities?.declareNext && (
-        <>
+      <Group gap="md" align="flex-start">
+        {capabilities?.publish && (
           <RoomActionButton
-            action={declareRoomNext}
+            action={publishRoom}
             id={room.id}
             revision={room.revision}
-            values={{ continue: "true" }}
+            tone="primary"
           >
-            続ける
+            公開する
           </RoomActionButton>
+        )}
+        {capabilities?.declareReady && (
           <RoomActionButton
-            action={declareRoomNext}
+            action={declareRoomReady}
             id={room.id}
             revision={room.revision}
-            values={{ continue: "false" }}
+            tone="primary"
           >
-            終える
+            準備完了にする
           </RoomActionButton>
-        </>
-      )}
-      {capabilities?.resume && (
-        <RoomActionButton
-          action={resumeRoom}
-          id={room.id}
-          revision={room.revision}
-        >
-          再開する
-        </RoomActionButton>
-      )}
-      {capabilities?.close && (
-        <RoomActionButton
-          action={closeRoom}
-          id={room.id}
-          revision={room.revision}
-        >
-          部屋を閉じる
-        </RoomActionButton>
-      )}
+        )}
+        {capabilities?.declareNext && (
+          <>
+            <RoomActionButton
+              action={declareRoomNext}
+              id={room.id}
+              revision={room.revision}
+              values={{ continue: "true" }}
+              tone="primary"
+            >
+              続ける
+            </RoomActionButton>
+            <RoomActionButton
+              action={declareRoomNext}
+              id={room.id}
+              revision={room.revision}
+              values={{ continue: "false" }}
+            >
+              終える
+            </RoomActionButton>
+          </>
+        )}
+        {capabilities?.resume && (
+          <RoomActionButton
+            action={resumeRoom}
+            id={room.id}
+            revision={room.revision}
+            tone="primary"
+          >
+            再開する
+          </RoomActionButton>
+        )}
+        {capabilities?.close && (
+          <RoomActionButton
+            action={closeRoom}
+            id={room.id}
+            revision={room.revision}
+            tone="danger"
+          >
+            部屋を閉じる
+          </RoomActionButton>
+        )}
+      </Group>
       {room.matches.length > 0 && (
         <>
-          <h2>この部屋の対戦</h2>
-          <ol data-testid="room-matches">
+          <SectionTitle>この部屋の対戦</SectionTitle>
+          <List type="ordered" data-testid="room-matches">
             {room.matches.map((match) => (
-              <li key={match.id}>
-                <Link href={`/matches/${match.id}/debug`}>
+              <ListItem key={match.id}>
+                <TextLink href={`/matches/${match.id}/debug`}>
                   {matchNumberLabel(match.number)}
-                </Link>
-              </li>
+                </TextLink>
+              </ListItem>
             ))}
-          </ol>
+          </List>
         </>
       )}
-    </main>
+    </PageShell>
   );
 }

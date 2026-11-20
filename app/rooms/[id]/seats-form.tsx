@@ -1,6 +1,8 @@
 "use client";
 
+import { Button, Checkbox, NativeSelect, Paper, Stack } from "@mantine/core";
 import { useActionState } from "react";
+import { ErrorText } from "../../ui";
 import { changeSeats, type RoomActionState } from "./actions";
 
 export function SeatsForm({
@@ -28,27 +30,29 @@ export function SeatsForm({
   const counts = Array.from({ length: max - min + 1 }, (_, i) => min + i);
 
   return (
-    <form action={formAction}>
-      <input type="hidden" name="id" value={id} />
-      <input type="hidden" name="revision" value={revision} />
-      {state.error && <p role="alert">{state.error}</p>}
-      <label>
-        <input type="checkbox" name="withPlayer" defaultChecked={withPlayer} />
-        自分も参加する（外すと全員 NPC で、自分は対戦を見るだけ）
-      </label>
-      <label>
-        席の数（自分が参加するなら自分のプレイヤーの席 1 つと、残りは NPC の席）
-        <select name="seatCount" defaultValue={current || min}>
-          {counts.map((count) => (
-            <option key={count} value={count}>
-              {count}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button type="submit" disabled={isPending}>
-        席を決める
-      </button>
-    </form>
+    <Paper p="md">
+      <form action={formAction}>
+        <input type="hidden" name="id" value={id} />
+        <input type="hidden" name="revision" value={revision} />
+        <Stack gap="sm" align="flex-start">
+          {state.error && <ErrorText>{state.error}</ErrorText>}
+          <Checkbox
+            name="withPlayer"
+            defaultChecked={withPlayer}
+            label="自分も参加する（外すと全員 NPC で、自分は対戦を見るだけ）"
+          />
+          {/* NativeSelect はブラウザの select のままなので、選ぶ操作（E2E の selectOption）と支援技術の扱いが変わらない */}
+          <NativeSelect
+            label="席の数（自分が参加するなら自分のプレイヤーの席 1 つと、残りは NPC の席）"
+            name="seatCount"
+            defaultValue={String(current || min)}
+            data={counts.map(String)}
+          />
+          <Button type="submit" variant="default" loading={isPending}>
+            席を決める
+          </Button>
+        </Stack>
+      </form>
+    </Paper>
   );
 }

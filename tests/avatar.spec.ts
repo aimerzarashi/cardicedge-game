@@ -18,7 +18,7 @@ async function openAvatars(
 
 async function createAvatar(page: Page, name: string) {
   await page.getByLabel("名前").fill(name);
-  await page.getByRole("button", { name: "作る" }).click();
+  await page.getByRole("button", { name: "アバターを作る" }).click();
 }
 
 test("アバターが 0 体のときは、まだアバターがないと表示する", async ({

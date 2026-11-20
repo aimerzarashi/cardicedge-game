@@ -1,9 +1,10 @@
 "use client";
 
-import Link from "next/link";
+import { Button, Paper, Stack, Text, TextInput } from "@mantine/core";
 import { type FormEvent, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { useHydrated } from "@/lib/use-hydrated";
+import { PageShell, StatusText, TextLink } from "../ui";
 
 export default function ForgotPasswordPage() {
   const hydrated = useHydrated();
@@ -29,25 +30,34 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main>
-      <h1>パスワードの設定</h1>
-      <p>
+    <PageShell title="パスワードの設定" size="xs">
+      <Text>
         登録されているメールアドレスに、パスワードを設定するリンクを送ります。
-      </p>
-      {/* ハイドレーション前の送信でブラウザ標準の GET になり、入力値が URL に載るのを防ぐ */}
-      <form method="post" onSubmit={handleSubmit}>
-        <label>
-          メールアドレス
-          <input name="email" type="email" autoComplete="username" required />
-        </label>
-        <button type="submit" disabled={!hydrated || pending}>
-          メールを送る
-        </button>
-      </form>
-      {message && <p role="status">{message}</p>}
-      <p>
-        <Link href="/login">ログイン画面に戻る</Link>
-      </p>
-    </main>
+      </Text>
+      <Paper p="lg">
+        {/* ハイドレーション前の送信でブラウザ標準の GET になり、入力値が URL に載るのを防ぐ */}
+        <form method="post" onSubmit={handleSubmit}>
+          <Stack>
+            <TextInput
+              label="メールアドレス"
+              name="email"
+              type="email"
+              autoComplete="username"
+              required
+            />
+            <Button
+              type="submit"
+              disabled={!hydrated}
+              loading={pending}
+              variant="filled"
+            >
+              メールを送る
+            </Button>
+          </Stack>
+        </form>
+      </Paper>
+      {message && <StatusText>{message}</StatusText>}
+      <TextLink href="/login">ログイン画面に戻る</TextLink>
+    </PageShell>
   );
 }

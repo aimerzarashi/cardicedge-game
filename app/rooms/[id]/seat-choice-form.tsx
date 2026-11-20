@@ -1,6 +1,8 @@
 "use client";
 
+import { Button, Group, NativeSelect, Text } from "@mantine/core";
 import { useActionState, useState } from "react";
+import { ErrorText } from "../../ui";
 import { changeSeatChoice, type RoomActionState } from "./actions";
 
 export type AvatarOption = {
@@ -47,7 +49,7 @@ export function SeatChoiceForm({
   );
 
   if (!avatarId || !deckId || (mindsets && !mindsetId)) {
-    return <p>選べるアバター・デッキ・思考パターンがありません</p>;
+    return <Text>選べるアバター・デッキ・思考パターンがありません</Text>;
   }
 
   return (
@@ -55,10 +57,10 @@ export function SeatChoiceForm({
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="revision" value={revision} />
       <input type="hidden" name="seat" value={seat} />
-      {state.error && <p role="alert">{state.error}</p>}
-      <label>
-        アバター
-        <select
+      {state.error && <ErrorText>{state.error}</ErrorText>}
+      <Group align="flex-end" mt="xs">
+        <NativeSelect
+          label="アバター"
           name="avatarId"
           value={avatarId}
           onChange={(event) => {
@@ -74,11 +76,9 @@ export function SeatChoiceForm({
               {avatar.name}
             </option>
           ))}
-        </select>
-      </label>
-      <label>
-        デッキ
-        <select
+        </NativeSelect>
+        <NativeSelect
+          label="デッキ"
           name="deckId"
           value={deckId}
           onChange={(event) => setDeckId(event.target.value)}
@@ -88,12 +88,10 @@ export function SeatChoiceForm({
               {deck.name}
             </option>
           ))}
-        </select>
-      </label>
-      {mindsets && (
-        <label>
-          思考パターン
-          <select
+        </NativeSelect>
+        {mindsets && (
+          <NativeSelect
+            label="思考パターン"
             name="mindsetId"
             value={mindsetId}
             onChange={(event) => setMindsetId(event.target.value)}
@@ -103,12 +101,12 @@ export function SeatChoiceForm({
                 {mindset.name}
               </option>
             ))}
-          </select>
-        </label>
-      )}
-      <button type="submit" disabled={isPending}>
-        席 {seat + 1} を決める
-      </button>
+          </NativeSelect>
+        )}
+        <Button type="submit" variant="default" loading={isPending}>
+          席 {seat + 1} を決める
+        </Button>
+      </Group>
     </form>
   );
 }

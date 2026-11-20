@@ -1,9 +1,19 @@
-import Link from "next/link";
+import {
+  Table,
+  TableScrollContainer,
+  TableTbody,
+  TableTd,
+  TableTh,
+  TableThead,
+  TableTr,
+  Text,
+} from "@mantine/core";
 import { graphql } from "@/graphql";
 import { callCore } from "@/lib/core";
 import { currentPlayer } from "@/lib/player";
 import { CARD_SPEC_HEADERS, CardSpecCells } from "../../card-spec-cells";
 import { CARD_TYPE_LABELS, RARITY_LABELS } from "../../messages";
+import { ErrorText, PageShell, TextLink } from "../../ui";
 
 const deckQuery = graphql(`
   query PlayerDeck($id: UUID!) {
@@ -162,13 +172,12 @@ const UUID_PATTERN =
 
 function NotFound() {
   return (
-    <main>
-      <h1>デッキ</h1>
-      <p>
-        <Link href="/decks">デッキの一覧へ</Link>
-      </p>
-      <p role="alert">このデッキは見つかりません</p>
-    </main>
+    <PageShell
+      title="デッキ"
+      links={<TextLink href="/decks">デッキの一覧へ</TextLink>}
+    >
+      <ErrorText>このデッキは見つかりません</ErrorText>
+    </PageShell>
   );
 }
 
@@ -183,13 +192,12 @@ export default async function DeckPage({ params }: PageProps<"/decks/[id]">) {
   const result = player.ok ? await callCore(deckQuery, { id }) : player;
   if (!result.ok) {
     return (
-      <main>
-        <h1>デッキ</h1>
-        <p role="alert">
+      <PageShell title="デッキ">
+        <ErrorText>
           core に接続できません。時間をおいて再読み込みしてください。{" "}
-          <Link href={`/decks/${id}`}>再読み込み</Link>
-        </p>
-      </main>
+          <TextLink href={`/decks/${id}`}>再読み込み</TextLink>
+        </ErrorText>
+      </PageShell>
     );
   }
   const deck = result.data.deck;
@@ -204,40 +212,41 @@ export default async function DeckPage({ params }: PageProps<"/decks/[id]">) {
   }
 
   return (
-    <main>
-      <h1>{deck.name}</h1>
-      <p>
-        <Link href="/decks">デッキの一覧へ</Link>
-      </p>
-      <p>合計 {deck.totalCount} 枚</p>
-      <table>
-        <thead>
-          <tr>
-            <th>カード名</th>
-            <th>種類</th>
-            <th>コスト</th>
-            <th>希少度</th>
-            {CARD_SPEC_HEADERS.map((header) => (
-              <th key={header}>{header}</th>
+    <PageShell
+      title={deck.name}
+      links={<TextLink href="/decks">デッキの一覧へ</TextLink>}
+    >
+      <Text>合計 {deck.totalCount} 枚</Text>
+      <TableScrollContainer minWidth={640}>
+        <Table>
+          <TableThead>
+            <TableTr>
+              <TableTh>カード名</TableTh>
+              <TableTh>種類</TableTh>
+              <TableTh>コスト</TableTh>
+              <TableTh>希少度</TableTh>
+              {CARD_SPEC_HEADERS.map((header) => (
+                <TableTh key={header}>{header}</TableTh>
+              ))}
+              <TableTh>枚数</TableTh>
+            </TableTr>
+          </TableThead>
+          <TableTbody>
+            {deck.cards.map(({ card, count }) => (
+              <TableTr key={card.id}>
+                <TableTd>
+                  <TextLink href={`/cards/${card.id}`}>{card.name}</TextLink>
+                </TableTd>
+                <TableTd>{CARD_TYPE_LABELS[card.__typename]}</TableTd>
+                <TableTd>{card.cost}</TableTd>
+                <TableTd>{RARITY_LABELS[card.rarity]}</TableTd>
+                <CardSpecCells card={card} />
+                <TableTd>{count}</TableTd>
+              </TableTr>
             ))}
-            <th>枚数</th>
-          </tr>
-        </thead>
-        <tbody>
-          {deck.cards.map(({ card, count }) => (
-            <tr key={card.id}>
-              <td>
-                <Link href={`/cards/${card.id}`}>{card.name}</Link>
-              </td>
-              <td>{CARD_TYPE_LABELS[card.__typename]}</td>
-              <td>{card.cost}</td>
-              <td>{RARITY_LABELS[card.rarity]}</td>
-              <CardSpecCells card={card} />
-              <td>{count}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </main>
+          </TableTbody>
+        </Table>
+      </TableScrollContainer>
+    </PageShell>
   );
 }

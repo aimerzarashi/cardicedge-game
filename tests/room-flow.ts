@@ -15,7 +15,7 @@ export async function openNewRoom(
   await expect(page.getByTestId("player-email")).toHaveText(email);
   await page.getByRole("link", { name: "アバター" }).click();
   await page.getByLabel("名前").fill("部屋用");
-  await page.getByRole("button", { name: "作る" }).click();
+  await page.getByRole("button", { name: "アバターを作る" }).click();
   await expect(page.getByTestId("avatars").getByRole("listitem")).toHaveText([
     "部屋用",
   ]);

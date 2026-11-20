@@ -23,7 +23,7 @@ test("対戦の画面の操作だけでラウンドの上限まで進めると�
   await decideNpcSeat(page);
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
-  await page.getByRole("button", { name: "準備完了" }).click();
+  await page.getByRole("button", { name: "準備完了にする" }).click();
   await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
 
   await expect(page.getByTestId("match-number")).toHaveText("1 戦目");
@@ -99,7 +99,7 @@ test("対戦の画面の操作だけでラウンドの上限まで進めると�
   await expect(page.getByTestId("match-rules")).toContainText(
     "目標の魔力 9500",
   );
-  await page.getByRole("button", { name: "準備完了" }).click();
+  await page.getByRole("button", { name: "準備完了にする" }).click();
   await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
   await expect(page.getByTestId("match-number")).toHaveText("2 戦目");
   await playMatchToEnd(page);
@@ -135,7 +135,9 @@ test("対戦の画面の操作だけでラウンドの上限まで進めると�
   await page.getByRole("button", { name: "再開する" }).click();
   await expect(status).toHaveText("準備中");
   await expect(page.getByRole("button", { name: "再開する" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "準備完了" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "準備完了にする" }),
+  ).toBeVisible();
 });
 
 test("空いている土地に止まるとクリーチャーを配置でき、盤面と領地の欄に出る", async ({
@@ -151,7 +153,7 @@ test("空いている土地に止まるとクリーチャーを配置でき、�
   await decideNpcSeat(page);
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
-  await page.getByRole("button", { name: "準備完了" }).click();
+  await page.getByRole("button", { name: "準備完了にする" }).click();
   await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
 
   const choosePlace = page.getByRole("button", { name: "配置", exact: true });
@@ -214,7 +216,7 @@ test("自分が参加しない全員 NPC の部屋では、NPC どうしの対�
   await decideNpcSeat(page, 1);
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
-  await page.getByRole("button", { name: "準備完了" }).click();
+  await page.getByRole("button", { name: "準備完了にする" }).click();
   await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
 
   // NPC の番はポリシーが進め、待つ人がいないので最後まで再生される。描画は 1 イベントずつ間を置くため長く待つ

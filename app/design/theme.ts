@@ -85,10 +85,13 @@ export const theme = createTheme({
   // 見た目は ds.css のクラスに書く（Modal・Select の一覧は body の直下に出るため、body の印 ds-on で効かせる）
   components: {
     Button: { defaultProps: { radius: "md" }, classNames: { root: "ds-btn" } },
+    // required の印（*）は付けない。ラベルの文字に入り、ラベルの名前で探すとき（E2E の getByLabel の exact 等）に名前が変わるため
     TextInput: {
+      defaultProps: { withAsterisk: false },
       classNames: { input: "ds-input", label: "ds-label", error: "ds-error" },
     },
     PasswordInput: {
+      defaultProps: { withAsterisk: false },
       classNames: {
         input: "ds-input",
         innerInput: "ds-inner",
@@ -97,9 +100,11 @@ export const theme = createTheme({
       },
     },
     NumberInput: {
+      defaultProps: { withAsterisk: false },
       classNames: { input: "ds-input", label: "ds-label", error: "ds-error" },
     },
     Select: {
+      defaultProps: { withAsterisk: false },
       classNames: {
         input: "ds-input",
         label: "ds-label",
@@ -109,6 +114,7 @@ export const theme = createTheme({
       },
     },
     NativeSelect: {
+      defaultProps: { withAsterisk: false },
       classNames: { input: "ds-input", label: "ds-label", error: "ds-error" },
     },
     Paper: {

@@ -1,10 +1,24 @@
-import Link from "next/link";
+import {
+  Group,
+  List,
+  ListItem,
+  Paper,
+  Table,
+  TableScrollContainer,
+  TableTbody,
+  TableTd,
+  TableTh,
+  TableThead,
+  TableTr,
+  Text,
+} from "@mantine/core";
 import { graphql } from "@/graphql";
 import type { MyRoomsQuery } from "@/graphql/graphql";
 import { type CoreResult, callCore } from "@/lib/core";
 import { currentPlayer } from "@/lib/player";
 import { first } from "@/lib/search-params";
 import { ROOM_REQUIREMENT_STEPS, ROOM_STATUS_LABELS } from "../messages";
+import { ErrorText, PageShell, TextLink } from "../ui";
 import { CreateRoomForm } from "./create-room-form";
 
 const myRoomsQuery = graphql(`
@@ -64,29 +78,25 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
       : [];
 
   return (
-    <main>
-      <h1>部屋</h1>
-      <p>
-        <Link href="/">トップへ</Link>
-      </p>
+    <PageShell title="部屋" links={<TextLink href="/">トップへ</TextLink>}>
       {requirements.length === 0 ? (
         <CreateRoomForm />
       ) : (
-        <section data-testid="room-requirements">
-          <p>部屋を作る前に、次を済ませてください。</p>
-          <ul>
+        <Paper p="md" component="section" data-testid="room-requirements">
+          <Text>部屋を作る前に、次を済ませてください。</Text>
+          <List mt="xs">
             {requirements.map((requirement) => (
-              <li key={requirement}>
-                <Link href={ROOM_REQUIREMENT_STEPS[requirement].href}>
+              <ListItem key={requirement}>
+                <TextLink href={ROOM_REQUIREMENT_STEPS[requirement].href}>
                   {ROOM_REQUIREMENT_STEPS[requirement].label}
-                </Link>
-              </li>
+                </TextLink>
+              </ListItem>
             ))}
-          </ul>
-        </section>
+          </List>
+        </Paper>
       )}
       <RoomsResult result={result} after={after} />
-    </main>
+    </PageShell>
   );
 }
 
@@ -99,19 +109,20 @@ function RoomsResult({
 }) {
   if (!result.ok) {
     return (
-      <p role="alert">
+      <ErrorText>
         core に接続できません。時間をおいて再読み込みしてください。{" "}
-        <Link href={pageURL(after)}>再読み込み</Link>
-      </p>
+        <TextLink href={pageURL(after)}>再読み込み</TextLink>
+      </ErrorText>
     );
   }
   const rooms = result.data.myRooms;
   switch (rooms.__typename) {
     case "ValidationErrors":
       return (
-        <p role="alert">
-          条件が正しくありません。 <Link href="/rooms">最初のページへ</Link>
-        </p>
+        <ErrorText>
+          条件が正しくありません。{" "}
+          <TextLink href="/rooms">最初のページへ</TextLink>
+        </ErrorText>
       );
     case "PlayerNotRegisteredError":
       // 登録の直後に未登録のままなのは、core の不具合（想定外）
@@ -120,27 +131,43 @@ function RoomsResult({
       return (
         <>
           {rooms.edges.length === 0 ? (
-            <p>まだ部屋がありません</p>
+            <Text>まだ部屋がありません</Text>
           ) : (
-            <ul data-testid="rooms">
-              {rooms.edges.map(({ node }) => (
-                <li key={node.id}>
-                  <Link href={`/rooms/${node.id}`}>{node.name}</Link>{" "}
-                  {ROOM_STATUS_LABELS[node.status]}・席 {node.seats.length}・
-                  {node.matchRules?.board.name ?? "ボード未定"}
-                </li>
-              ))}
-            </ul>
+            <TableScrollContainer minWidth={480}>
+              <Table data-testid="rooms">
+                <TableThead>
+                  <TableTr>
+                    <TableTh>名前</TableTh>
+                    <TableTh>状態</TableTh>
+                    <TableTh>席</TableTh>
+                    <TableTh>ボード</TableTh>
+                  </TableTr>
+                </TableThead>
+                <TableTbody>
+                  {rooms.edges.map(({ node }) => (
+                    <TableTr key={node.id}>
+                      <TableTd>
+                        <TextLink href={`/rooms/${node.id}`}>
+                          {node.name}
+                        </TextLink>
+                      </TableTd>
+                      <TableTd>{ROOM_STATUS_LABELS[node.status]}</TableTd>
+                      <TableTd>{node.seats.length}</TableTd>
+                      <TableTd>
+                        {node.matchRules?.board.name ?? "ボード未定"}
+                      </TableTd>
+                    </TableTr>
+                  ))}
+                </TableTbody>
+              </Table>
+            </TableScrollContainer>
           )}
-          <p>
-            <Link href="/rooms">最初のページへ</Link>
+          <Group gap="md">
+            <TextLink href="/rooms">最初のページへ</TextLink>
             {rooms.pageInfo.hasNextPage && rooms.pageInfo.endCursor && (
-              <>
-                {" "}
-                <Link href={pageURL(rooms.pageInfo.endCursor)}>次へ</Link>
-              </>
+              <TextLink href={pageURL(rooms.pageInfo.endCursor)}>次へ</TextLink>
             )}
-          </p>
+          </Group>
         </>
       );
   }
