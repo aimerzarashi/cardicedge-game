@@ -212,3 +212,25 @@
   width: 16px;
   height: 16px;
 }
+
+/* 対戦の画面（game#117）: 置いた枠いっぱいに敷く。卓の縁は画面の縁にせず、地図の紙だけを見せる */
+.fillFieldset {
+  position: absolute;
+  inset: 0;
+}
+.viewport.fillViewport {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.fillControls {
+  position: absolute;
+  left: var(--space-3);
+  top: 128px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}

@@ -8,6 +8,7 @@ import {
   openNewRoom,
   playMatchToEnd,
   seatItem,
+  openDebugScreen,
 } from "./room-flow";
 
 test("対戦の画面の操作だけでラウンドの上限まで進めると、操作が消えて勝った人と理由が出て、戦利品を受け取ったあと部屋で続けて 2 戦目を遊び、終えると休止中で一覧に残り、開いて再開すると準備中に戻る", async ({
@@ -24,7 +25,7 @@ test("対戦の画面の操作だけでラウンドの上限まで進めると�
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
   await page.getByRole("button", { name: "準備完了にする" }).click();
-  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
+  await openDebugScreen(page);
 
   await expect(page.getByTestId("match-number")).toHaveText("1 戦目");
   // 順番は core が決める。NPC が先なら NPC の番は済んでいるので、自分の番の操作が出る
@@ -100,7 +101,7 @@ test("対戦の画面の操作だけでラウンドの上限まで進めると�
     "目標の魔力 9500",
   );
   await page.getByRole("button", { name: "準備完了にする" }).click();
-  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
+  await openDebugScreen(page);
   await expect(page.getByTestId("match-number")).toHaveText("2 戦目");
   await playMatchToEnd(page);
   await page.getByRole("button", { name: /を選ぶ$/ }).click();
@@ -154,7 +155,7 @@ test("空いている土地に止まるとクリーチャーを配置でき、�
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
   await page.getByRole("button", { name: "準備完了にする" }).click();
-  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
+  await openDebugScreen(page);
 
   const choosePlace = page.getByRole("button", { name: "配置", exact: true });
   const place = page.getByRole("button", { name: /を配置する$/ });
@@ -217,7 +218,7 @@ test("自分が参加しない全員 NPC の部屋では、NPC どうしの対�
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
   await page.getByRole("button", { name: "準備完了にする" }).click();
-  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
+  await openDebugScreen(page);
 
   // NPC の番はポリシーが進め、待つ人がいないので最後まで再生される。描画は 1 イベントずつ間を置くため長く待つ
   await expect(page.getByTestId("match-outcome")).toBeVisible({

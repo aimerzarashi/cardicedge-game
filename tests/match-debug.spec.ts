@@ -8,6 +8,7 @@ import {
   openNewRoom,
   reloadUntilVisible,
   seatItem,
+  openDebugScreen,
 } from "./room-flow";
 
 test("デバッグの画面は、再生が追いつくまで操作を出さず、配置まで進めると領地が出て、最後のフレームが開き直した状態と同じになり、部屋からも開ける", async ({
@@ -24,7 +25,7 @@ test("デバッグの画面は、再生が追いつくまで操作を出さず�
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
   await page.getByRole("button", { name: "準備完了にする" }).click();
-  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
+  await openDebugScreen(page);
   await expect(page.getByTestId("match-frame")).toBeVisible();
   // フレームが変わるたびに、版と領地の数を記録する
   await page.evaluate(() => {
@@ -135,8 +136,9 @@ test("デバッグの画面は、再生が追いつくまで操作を出さず�
   const debugUrl = page.url();
   await page.getByRole("link", { name: "部屋に戻る" }).click();
   await expect(page).toHaveURL(/\/rooms\/[0-9a-f-]{36}$/);
+  // 部屋の「対戦の画面へ」は、デバッグの画面ではなく対戦の画面へ移る（game#117）
   await page.getByRole("link", { name: "対戦の画面へ" }).click();
-  await expect(page).toHaveURL(debugUrl);
+  await expect(page).toHaveURL(debugUrl.replace(/\/debug$/, ""));
 });
 
 test("他人の領地に止まると通行料か侵略かを選べ、侵略すると戦闘の結果まで順に描かれる", async ({
@@ -153,7 +155,7 @@ test("他人の領地に止まると通行料か侵略かを選べ、侵略す�
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
   await page.getByRole("button", { name: "準備完了にする" }).click();
-  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
+  await openDebugScreen(page);
 
   const frame = page.getByTestId("match-frame");
   const chooseInvade = page.getByRole("button", { name: "侵略", exact: true });
@@ -222,7 +224,7 @@ test("振る前に手札のスペルを使うと、コストを払ってカー�
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
   await page.getByRole("button", { name: "準備完了にする" }).click();
-  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
+  await openDebugScreen(page);
 
   const frame = page.getByTestId("match-frame");
   const useSpell = page.getByRole("button", { name: "Eを使う" });
@@ -274,7 +276,7 @@ test("サイコロの目を固定するスペルを相手に使うと、相手�
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
   await page.getByRole("button", { name: "準備完了にする" }).click();
-  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
+  await openDebugScreen(page);
 
   const frame = page.getByTestId("match-frame");
   // スペルを選んでから、対象の NPC（炎の剣士）を選ぶ
@@ -352,7 +354,7 @@ test("ダメージのスペルを相手のクリーチャーに使うと、HP �
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
   await page.getByRole("button", { name: "準備完了にする" }).click();
-  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
+  await openDebugScreen(page);
 
   const frame = page.getByTestId("match-frame");
   // 領地があるときだけ使える（自分のクリーチャーにも使える）。自分は配置しないので、領地は NPC のものだけ
