@@ -6,13 +6,15 @@ import {
   BRIDGE_COLOR,
   CHECKPOINT_COLOR,
   FACILITY_COLOR,
-  FACILITY_GLYPHS,
   LAND_COLORS,
   LEGEND,
+  PAPER_GRAIN,
   paint,
   participantColor,
+  TILE_SYMBOLS,
   tileName,
   tileSide,
+  tileSymbol,
   tileText,
   WARP_COLOR,
 } from "./board-paint.ts";
@@ -26,49 +28,61 @@ const land = (
   element: "FIRE" | "EARTH" | "WATER" | "WIND" | "NEUTRAL" | "MULTI",
 ) => tile({ __typename: "LandTile", element });
 const pair = (number: number, end: 1 | 2): PairLabel => ({ number, end });
+const FACILITIES = [
+  "SanctuaryTile",
+  "ShrineTile",
+  "ProphecyShopTile",
+  "CardShopTile",
+] as const;
 
 describe("paint（マスの色）", () => {
-  it("土地は属性ごとの色で塗る", () => {
-    assert.equal(paint(land("EARTH")).background, LAND_COLORS.EARTH);
-    assert.equal(paint(land("WIND")).background, LAND_COLORS.WIND);
-    assert.equal(paint(land("FIRE")).background, LAND_COLORS.FIRE);
+  it("土地は属性ごとのトークンの色で塗る", () => {
+    assert.equal(paint(land("EARTH")).backgroundColor, "var(--land-earth)");
+    assert.equal(paint(land("WIND")).backgroundColor, "var(--land-wind)");
+    assert.equal(paint(land("FIRE")).backgroundColor, "var(--land-fire)");
+    assert.equal(paint(land("WATER")).backgroundColor, "var(--land-water)");
+    assert.equal(paint(land("NEUTRAL")).backgroundColor, "var(--land-neutral)");
   });
 
-  it("複属性は 4 色を 4 つに分けて塗る", () => {
-    assert.match(
-      String(paint(land("MULTI")).background),
-      /^conic-gradient\(.*25%.*50%.*75%/,
-    );
+  it("複属性は 4 色を 4 つに分けて塗り、紙の粒を上に重ねる", () => {
+    const image = String(paint(land("MULTI")).backgroundImage);
+    assert.ok(image.startsWith(PAPER_GRAIN));
+    assert.match(image, /conic-gradient\(.*25%.*50%.*75%/);
   });
 
-  it("拠点・チェックポイント・転送円・橋は、それぞれの色で塗る", () => {
+  it("拠点・チェックポイント・転送円・橋は、それぞれのトークンの色で塗る", () => {
     assert.equal(
-      paint(tile({ __typename: "BaseTile" })).background,
+      paint(tile({ __typename: "BaseTile" })).backgroundColor,
       BASE_COLOR,
     );
     assert.equal(
-      paint(tile({ __typename: "CheckpointTile" })).background,
+      paint(tile({ __typename: "CheckpointTile" })).backgroundColor,
       CHECKPOINT_COLOR,
     );
     assert.equal(
-      paint(tile({ __typename: "WarpTile" })).background,
+      paint(tile({ __typename: "WarpTile" })).backgroundColor,
       WARP_COLOR,
     );
     assert.equal(
-      paint(tile({ __typename: "BridgeTile" })).background,
+      paint(tile({ __typename: "BridgeTile" })).backgroundColor,
       BRIDGE_COLOR,
     );
   });
 
   it("施設 4 つは共通の色で塗る", () => {
-    for (const kind of Object.keys(
-      FACILITY_GLYPHS,
-    ) as (keyof typeof FACILITY_GLYPHS)[]) {
+    for (const kind of FACILITIES) {
       assert.equal(
-        paint(tile({ __typename: kind })).background,
+        paint(tile({ __typename: kind })).backgroundColor,
         FACILITY_COLOR,
       );
     }
+  });
+
+  it("どのマスも tile-edge のインクの線で囲み、紙の粒を重ねる", () => {
+    const style = paint(land("FIRE"));
+    assert.equal(style.border, "var(--stroke-ink) solid var(--tile-edge)");
+    assert.equal(style.backgroundImage, PAPER_GRAIN);
+    assert.equal(style.backgroundBlendMode, "multiply");
   });
 
   it("属性・種類の色はどれも違う（見分けがつく）", () => {
@@ -97,56 +111,83 @@ describe("participantColor（参加者の色）", () => {
 });
 
 describe("tileSide（マスの側面）", () => {
-  const layersOf = (color?: string) =>
-    String(tileSide(color).boxShadow).split(/, (?=\d+px|inset)/);
+  const layersOf = (color?: string, level = 1) =>
+    String(tileSide(color, level).boxShadow).split(/, (?=\d+px|inset)/);
+  const owner = "var(--land-fire)";
+  const side = `color-mix(in srgb, ${owner} 62%, var(--ink))`;
 
-  it("上面の縁の線に続けて、持ち主の色の影を右下へ 1 つずつずらして重ねる", () => {
-    const layers = layersOf("#d9534f");
+  it("上面の縁の線に続けて、持ち主の色を暗くした影を右下へ 1 つずつずらして重ね、底を tile-edge で締める", () => {
+    const layers = layersOf(owner);
     assert.match(layers[0], /^inset /);
-    assert.equal(layers[1], "1px 1px 0 #d9534f");
-    assert.equal(layers.length, 7);
+    assert.equal(layers[1], `1px 1px 0 ${side}`);
+    // 縁の線 1 + 板 6 + 底の線 1
+    assert.equal(layers.length, 8);
+    assert.equal(layers[7], "7px 7px 0 var(--tile-edge)");
   });
 
   it("接地する側の影は暗くする", () => {
     assert.equal(
-      layersOf("#d9534f")[6],
-      "6px 6px 0 color-mix(in srgb, #d9534f 60%, black)",
+      layersOf(owner)[6],
+      `6px 6px 0 color-mix(in srgb, ${side} 75%, var(--ink))`,
     );
   });
 
   it("レベルの分だけ同じ厚みの板を積み、下の板の分だけ上面を持ち上げる", () => {
-    const side = tileSide("#d9534f", 3);
-    // 6px の板 3 枚（上面の縁の線を含めて 19 個）
-    assert.equal(String(side.boxShadow).split(/, (?=\d+px|inset)/).length, 19);
-    assert.equal(side.transform, "translate(-12px, -12px)");
+    const style = tileSide(owner, 3);
+    // 6px の板 3 枚（縁の線と底の線を含めて 20 個）
+    assert.equal(layersOf(owner, 3).length, 20);
+    assert.equal(style.transform, "translate(-12px, -12px)");
   });
 
   it("レベル 1 は持ち上げない", () => {
-    assert.equal(tileSide("#d9534f", 1).transform, undefined);
+    assert.equal(tileSide(owner, 1).transform, undefined);
   });
 
-  it("持ち主がいなければ、暗い灰色にする", () => {
-    assert.equal(layersOf()[1], "1px 1px 0 #3a4256");
+  it("持ち主がいなければ、空き地の側面の色にする", () => {
+    assert.equal(layersOf()[1], "1px 1px 0 var(--tile-side-vacant)");
+  });
+});
+
+describe("tileSymbol（マスの記号）", () => {
+  it("属性のある土地は、炎・山・しずく・渦", () => {
+    assert.equal(tileSymbol(land("FIRE")), "fire");
+    assert.equal(tileSymbol(land("EARTH")), "earth");
+    assert.equal(tileSymbol(land("WATER")), "water");
+    assert.equal(tileSymbol(land("WIND")), "wind");
+  });
+
+  it("無属性・複属性の土地は記号を持たない（色と名前で見分ける）", () => {
+    assert.equal(tileSymbol(land("NEUTRAL")), undefined);
+    assert.equal(tileSymbol(land("MULTI")), undefined);
+  });
+
+  it("拠点は城、チェックポイントは門、施設 4 つはそれぞれの記号", () => {
+    assert.equal(tileSymbol(tile({ __typename: "BaseTile" })), "base");
+    assert.equal(
+      tileSymbol(tile({ __typename: "CheckpointTile" })),
+      "checkpoint",
+    );
+    const symbols = FACILITIES.map((kind) =>
+      tileSymbol(tile({ __typename: kind })),
+    );
+    assert.deepEqual(symbols, [
+      "sanctuary",
+      "shrine",
+      "prophecyShop",
+      "cardShop",
+    ]);
+    for (const symbol of symbols) {
+      assert.ok(symbol && TILE_SYMBOLS[symbol]);
+    }
+  });
+
+  it("転送円・橋は記号の代わりに対の番号を書く", () => {
+    assert.equal(tileSymbol(tile({ __typename: "WarpTile" })), undefined);
+    assert.equal(tileSymbol(tile({ __typename: "BridgeTile" })), undefined);
   });
 });
 
 describe("tileText（マスの中の文字）", () => {
-  it("施設は 1 文字（聖・祠・占・店）", () => {
-    assert.equal(
-      tileText(tile({ __typename: "SanctuaryTile" }), undefined),
-      "聖",
-    );
-    assert.equal(tileText(tile({ __typename: "ShrineTile" }), undefined), "祠");
-    assert.equal(
-      tileText(tile({ __typename: "ProphecyShopTile" }), undefined),
-      "占",
-    );
-    assert.equal(
-      tileText(tile({ __typename: "CardShopTile" }), undefined),
-      "店",
-    );
-  });
-
   it("転送円・橋は対の番号「1-1」「1-2」、相手のいないものは「?」", () => {
     const warp = tile({ __typename: "WarpTile" });
     const bridge = tile({ __typename: "BridgeTile" });
@@ -157,14 +198,14 @@ describe("tileText（マスの中の文字）", () => {
     assert.equal(tileText(bridge, undefined), "?");
   });
 
-  it("土地・拠点・チェックポイントには文字を書かない", () => {
+  it("土地・拠点・チェックポイント・施設には文字を書かない（記号で見せる）", () => {
     assert.equal(tileText(land("FIRE"), undefined), undefined);
     assert.equal(
       tileText(tile({ __typename: "BaseTile" }), undefined),
       undefined,
     );
     assert.equal(
-      tileText(tile({ __typename: "CheckpointTile" }), undefined),
+      tileText(tile({ __typename: "SanctuaryTile" }), undefined),
       undefined,
     );
   });
