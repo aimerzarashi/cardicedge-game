@@ -49,7 +49,7 @@ test("ログアウトするとログイン画面に戻り、トップ画面を�
   await page.getByRole("button", { name: "ログイン" }).click();
   await expect(page.getByTestId("player-email")).toBeVisible();
 
-  await page.getByRole("button", { name: "ログアウト" }).click();
+  await page.getByRole("button", { name: "ログアウトする" }).click();
   await expect(page).toHaveURL(/\/login$/);
 
   await page.goto("/");

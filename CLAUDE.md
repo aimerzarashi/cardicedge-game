@@ -28,6 +28,8 @@
 | scripts/check-migrations.sh | Atlas が検出しない migrations の違反の検査（core と同じものを置く。変えるときは core / studio と揃える） |
 | scripts/check-auth-schema.sh | better-auth の設定と DB（DATABASE_URL）のスキーマに差分が無いことの検査（マイグレーションの作り忘れを防ぐ） |
 | scripts/save-test-failure.sh | `make test` が落ちたときに、テスト用の環境を消す前に記録（test-results・ログ・DB の中身・落ちたテストのトレースとログ）を test-failures/ に移す |
+| app/design | デザインシステムの値と Mantine のテーマ（tokens.json・生成した tokens.css・theme.ts・ds.css・provider.tsx。下の「見た目の作り方」） |
+| scripts/gen-tokens.ts | app/design/tokens.json から tokens.css を作る（`make gen-tokens`。`--check` でずれの検査） |
 | scripts/seed.ts | 開発・テスト用の、メールアドレスを確認済みのプレイヤーを作る（`pnpm db:seed`） |
 | tests | Playwright のテスト |
 | `*.test.ts`（app/ 配下） | `node --test` の単体テスト。調べる元のファイルの隣に置く（boards/board-layout.test.ts・boards/board-view.test.ts・boards/board-paint.test.ts）。本番用イメージのビルドには入れない（.dockerignore） |
@@ -47,7 +49,20 @@
 
 - カードを並べる一覧（デッキ・NPC のデッキ・所持カード）の列は、名前・種類・コスト・希少度に続けて、属性・AT・HP（クリーチャーだけ。ほかは「—」）・性能を出す（app/card-spec-cells.tsx。studio のカードの一覧と同じ列）。性能は詳細と同じ文言を、持っているものだけ「／」でつなぐ（クリーチャーは「アイテム制限 防具・巻物／配置制限 風／先制」、アイテムは「防具／HP +25」、スペルは効果。何も無ければ空。messages.ts の creatureSpecSummary・itemSpecSummary）。並べ替え・絞り込みは足さない（2026-11-16 オーナー。game#56）
 
-studio の決まりに合わせる（game は studio と同じ構成にする。UI は参照の game ではなく studio を下敷きにする）。見た目の作り方（デザインシステム）は別に決める。
+studio の決まりに合わせる（game は studio と同じ構成にする。UI は参照の game ではなく studio を下敷きにする）。
+
+## 見た目の作り方（デザインシステム）
+
+デザインシステム（絵本の卓上ゲーム。紙と木の卓、インクの線、属性の 4 色、紙の立ち絵）に沿って作る。決まり（色・文字・言葉づかい・部品）はデザインシステムの README（https://claude.ai/artifact/RCbwVHEJcN5hBLLGB4Bfk6 ）に書いてある。2026-11-19 オーナー。game#113
+
+- 値の元は app/design/tokens.json（デザインシステムの tokens.json の写し）1 つ。`make gen-tokens`（scripts/gen-tokens.ts）が CSS 変数の app/design/tokens.css を作り、独自の部品と Mantine のテーマの両方がこれを読む。tokens.css は手で直さない（`make lint` と CI がずれを検査する。biome の整形からも外している）。色・大きさの値をほかのファイルに書き写さない。例外は Mantine が 1 色に 10 段の値そのものを求める honey・ink・danger の段（app/design/theme.ts）だけ。studio にも同じ写しがあり、片方を変えたらもう片方もそろえる
+- 対戦の画面（盤面・名札と吹き出し・手札・戦闘・演出）は独自の部品を、トークンの CSS 変数と CSS Modules で作る。それ以外の画面は Mantine（`@mantine/core`・`@mantine/hooks` 9.7.5 に固定）の部品を使い、テーマ（app/design/theme.ts）で近づける。Mantine の部品の見た目はテーマの `classNames` に付けたクラスに書き（app/design/ds.css）、テーマに色・大きさを書き写さない
+- Mantine の CSS は `@mantine/core/styles.layer.css`（`mantine` の層）で読み込み、層の順は app/design/layers.css（layout.tsx の最初の import）で `reset, mantine` と決める。層に入れない自分の CSS（tokens.css・ds.css・CSS Modules）が、読み込みの順によらず Mantine に勝つようにするため（Next.js はページごとに CSS の読み込みの順が変わることがある）。要素の初期化（globals.css の `*` の余白を消す等）は `reset` の層に入れる（層に入れないと Mantine の部品の余白より強くなって消すため）。PostCSS（postcss-preset-mantine 等）は入れない（テーマは CSS 変数と classNames で足り、postcss.config を置くと Next.js の既定の PostCSS の設定が丸ごと置き換わるため）
+- テーマの印 `ds-on` は body に付ける。Modal・Select の一覧は body の直下に出て、画面の中に付けた印の外になるため
+- テーマの `cssVariablesResolver` は関数で、Server Component の layout から Client Component に渡せないため、MantineProvider は app/design/provider.tsx（Client Component）で包む
+- 暗い基調（ダーク）は作らない。`forceColorScheme="light"` で、OS がダークでも紙の地とインクの文字のまま出す
+- 書体は `next/font/google` で、見出し・場面の一言は Yusei Magic（`--font-display`。太さは 400 だけなので太字にしない）、本文と UI は M PLUS Rounded 1c（`--font-sans`）。ボタン・表・カード・数は必ず `--font-sans`。日本語の書体は先読み（preload）しない（next/font の先読みは japanese の分け方を扱えないため）
+- AT・HP・魔力・通行料など縦に並ぶ数は `font-variant-numeric: tabular-nums` でそろえる
 
 - Next.js の仕様は、覚えている知識ではなく、入っている版に同梱された公式の文書（`node_modules/next/dist/docs`）を探して読んで確かめる（版ごとの変化が大きいため）
 - 画面は表示と入力の受け渡しに徹し、ドメインの判断（正誤・権限・計算）は core に任せる

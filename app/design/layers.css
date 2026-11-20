@@ -1,0 +1,7 @@
+/*
+ * カスケードの層の順（先が弱い）。layout.tsx でいちばん先に読み込み、層が最初に現れる所にする。
+ * Mantine は styles.layer.css で mantine の層に入れ、層に入れない自分の CSS（tokens.css・ds.css・CSS Modules）が
+ * 読み込みの順によらず勝つようにする（Next.js はページごとに CSS の読み込みの順が変わることがあるため）。
+ * 要素の初期化（globals.css の reset）は mantine より弱くし、Mantine の部品の余白を消さないようにする。
+ */
+@layer reset, mantine;
