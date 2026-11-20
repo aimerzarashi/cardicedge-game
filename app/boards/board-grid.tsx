@@ -1,6 +1,8 @@
 "use client";
 
+import { Button } from "@mantine/core";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
+import styles from "./board.module.css";
 import {
   type Pair,
   type PairLabel,
@@ -13,13 +15,14 @@ import {
   tileLabel,
 } from "./board-layout";
 import {
-  BOARD_BACKGROUND,
-  CREATURE_GLYPH,
+  darken,
   LEGEND,
-  PIECE_GLYPH,
   paint,
+  TILE_SYMBOLS,
+  type TileSymbol,
   tileName,
   tileSide,
+  tileSymbol,
   tileText,
 } from "./board-paint";
 import {
@@ -38,10 +41,12 @@ import {
 // 写したあとの違いは、つながりを押す操作（onConnection）を持たないことと、
 // マスとマスの間（つながりの印）とマスの無い所を描かないこと（game では空白にして背景を見せる。オーナーの判断。マスの無い所は game#13）、
 // 相手待ち（pending）・印（marks・focus）を持たないこと（編集と公開の検査のためのもので、game では使わない）。
-// 逆に game だけが持つのは pieces（対戦の参加者の駒。マスの上に色付きの ♟ を出し、マスの名前には「駒 1」と添える。位置は core が返したものをそのまま描く）と、
-// territories（領地。マスの側面（厚み）を持ち主の色にし、レベルの分だけ板を積み、マスの上寄せに持ち主の色の ♞ とクリーチャーの ID を出し、マスの中央に通行料を出し、マスの名前にも「領地 1 レベル 1 クリーチャー名 通行料 60」と添える。core#113・game#50・game#57）。
+// 逆に game だけが持つのは pieces（対戦の参加者の駒。マスの上に席の色の台の立ち絵を出し、マスの名前には「駒 1」と添える。位置は core が返したものをそのまま描く）と、
+// territories（領地。マスの側面（厚み）を持ち主の色にし、レベルの分だけ板を積み、クリーチャーの立ち絵を立て、マスの手前に通行料の札を出し、マスの名前にも「領地 1 レベル 1 クリーチャー名 通行料 60」と添える。core#113・game#50・game#57）。
 // landLevels（土地のレベル。空き地にもレベルの分の板を色を付けずに積み、名前に「レベル 2」と添える。game#70）も game だけ。
-// selectable・onTile（対戦で押せるマスの実線の印）と previewed（選択肢にフォーカスが当たっている間の、見るだけの破線の印。game#76）も game だけ。
+// selectable・onTile（対戦で押せるマスの実線の印）と previewed（選択肢にフォーカスが当たっている間の、見るだけの破線の印。game#76）と
+// selected（選んだマスの止まった光）も game だけ。駒はプレイヤーの紙の立ち絵（丸い台）、領地はクリーチャーのアーチ形の立ち絵（ひし形の台座）と
+// 手前の通行料の札で出す（デザインシステムの Piece。game#116）。
 // 転送円・橋の「相手なし」と「?」は、game のボードは公開中だけで現れないが、写しをそろえるため残している。
 //
 // 並べ方: 幅 W・高さ H のボードを (2W−1) 列 × (2H−1) 行の CSS grid にし、偶数の位置をマス、奇数の位置を隣どうしの間の印
@@ -68,6 +73,7 @@ export function BoardGrid({
   landLevels = [],
   selectable = [],
   previewed = [],
+  selected = [],
   onTile,
   legend = "below",
 }: {
@@ -83,6 +89,8 @@ export function BoardGrid({
   selectable?: Position[];
   // 見るだけの印を付けるマス（選択肢にフォーカスが当たっている間の、その行動の対象。押せない）
   previewed?: Position[];
+  // 選んだマス（止まった shadow-selected の光。選べるものの光の強弱をやめて、選んだ対象と詳しい欄を同じ光で結ぶ。game#117）
+  selected?: Position[];
   onTile?: (position: Position) => void;
   // 凡例の出し方。below は盤面の下にいつも出す、toggle は操作の並びのボタンで開閉する（対戦の画面は盤面の下に戦闘を出すため。
   // game だけの違い。2026-11-14 オーナー。game#98）
@@ -271,6 +279,9 @@ export function BoardGrid({
               previewed={previewed.some(
                 (position) => position.x === x && position.y === y,
               )}
+              selected={selected.some(
+                (position) => position.x === x && position.y === y,
+              )}
               onSelect={
                 selectable.some(
                   (position) => position.x === x && position.y === y,
@@ -298,25 +309,28 @@ export function BoardGrid({
       aria-label="ボードの格子"
       style={{ border: "none", margin: 0, padding: 0, minInlineSize: 0 }}
     >
-      <div>
-        <button
-          type="button"
+      <div className={styles.controls}>
+        <Button
+          size="xs"
+          variant="default"
           title="キー: Z"
           aria-keyshortcuts="z"
           onClick={() => zoom(ZOOM_STEP)}
         >
           拡大
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          size="xs"
+          variant="default"
           title="キー: X"
           aria-keyshortcuts="x"
           onClick={() => zoom(1 / ZOOM_STEP)}
         >
           縮小
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          size="xs"
+          variant="default"
           title="キー: 0"
           aria-keyshortcuts="0"
           onClick={() => {
@@ -325,31 +339,34 @@ export function BoardGrid({
           }}
         >
           全体を表示
-        </button>
+        </Button>
         {/* ボードの詳細の画面には領地が無いので、対戦の画面にだけ出す */}
         {territories && (
-          <button
-            type="button"
+          <Button
+            size="xs"
+            variant="default"
             title="キー: T"
             aria-keyshortcuts="t"
             onClick={() => setShowsStats(!showsStats)}
           >
             {showsStats ? "通行料を表示" : "AT・HP を表示"}
-          </button>
+          </Button>
         )}
         {legend === "toggle" && (
-          <button
-            type="button"
+          <Button
+            size="xs"
+            variant="default"
             aria-expanded={showsLegend}
             onClick={() => setShowsLegend(!showsLegend)}
           >
             {showsLegend ? "凡例を閉じる" : "凡例"}
-          </button>
+          </Button>
         )}
       </div>
       {legend === "toggle" && showsLegend && <BoardLegend />}
       <div
         ref={viewport}
+        className={styles.viewport}
         data-scale={shown ? shown.scale.toFixed(3) : undefined}
         onPointerDown={pointerDown}
         onPointerMove={pointerMove}
@@ -362,15 +379,6 @@ export function BoardGrid({
           }
         }}
         style={{
-          position: "relative",
-          height: "28rem",
-          // はみ出しはスクロールではなく隠す。clip は、フォーカスの移動でも勝手にスクロールされない
-          overflow: "clip",
-          touchAction: "none",
-          userSelect: "none",
-          border: "1px solid #999",
-          // 画面のモード（ダーク・通常）によらず暗い色に固定する（studio と同じ。将来は背景画を敷く）
-          background: BOARD_BACKGROUND,
           // 枠の大きさが分かるまでは、収め方が決まらないため出さない
           visibility: shown ? "visible" : "hidden",
         }}
@@ -403,20 +411,119 @@ export function BoardGrid({
   );
 }
 
-// 押せるマスの印。土地の属性の色とぶつからないよう、枠で見せる
-const SELECTABLE_TILE = {
-  outline: "4px solid #ffe066",
-  outlineOffset: 2,
-  zIndex: 1,
-  cursor: "pointer",
-};
+// マスの線画の記号。紙の色の太い線を下に敷き、その上にインクの線を引く（暗いマスの上でも線が沈まないように）
+function TileSymbolMark({ symbol }: { symbol: TileSymbol }) {
+  return (
+    <svg className={styles.symbol} viewBox="0 0 24 24" aria-hidden="true">
+      <path className={styles.symbolHalo} d={TILE_SYMBOLS[symbol]} />
+      <path className={styles.symbolLine} d={TILE_SYMBOLS[symbol]} />
+    </svg>
+  );
+}
 
-// 見るだけの印。押せる印と見分けられるよう破線にする
-const PREVIEWED_TILE = {
-  outline: "4px dashed #ffe066",
-  outlineOffset: 2,
-  zIndex: 1,
-};
+// プレイヤーの駒: 角丸の厚紙の立ち絵を、席の色の丸い台に立てる。今の番の人は台のまわりを honey の輪で囲む。
+// アバターの絵の値が core に無いので、仮の人の形を描く
+function PlayerStandee({
+  color,
+  current,
+}: {
+  color: string;
+  current: boolean;
+}) {
+  return (
+    <svg
+      className={styles.standee}
+      width="22"
+      height="34"
+      viewBox="0 0 28 44"
+      aria-hidden="true"
+    >
+      {current && (
+        <ellipse className={styles.turnRing} cx="14" cy="38" rx="13" ry="5.5" />
+      )}
+      <ellipse
+        className={styles.base}
+        cx="14"
+        cy="39.5"
+        rx="10"
+        ry="4"
+        fill={darken(color)}
+      />
+      <ellipse
+        className={styles.base}
+        cx="14"
+        cy="38"
+        rx="10"
+        ry="4"
+        fill={color}
+      />
+      <rect
+        x="5.5"
+        y="3"
+        width="18"
+        height="32"
+        rx="5"
+        fill="var(--paper-sunken)"
+        stroke="var(--ink)"
+        strokeWidth="1.2"
+      />
+      <rect
+        className={styles.card}
+        x="4"
+        y="2"
+        width="18"
+        height="32"
+        rx="5"
+        fill="var(--paper-raised)"
+      />
+      <path
+        className={styles.figure}
+        d="M13 8.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM6.5 30c0-6 2.8-10 6.5-10s6.5 4 6.5 10z"
+      />
+    </svg>
+  );
+}
+
+// 領地のクリーチャー: 上が丸いアーチ形の厚紙の立ち絵を、持ち主の席の色のひし形の台座に据える（プレイヤーの駒と、立ち絵と台座の形の両方で分ける）。
+// クリーチャーの絵の値が core に無いので、影絵を置く
+function CreatureStandee({ color }: { color: string }) {
+  return (
+    <svg
+      className={styles.standee}
+      width="24"
+      height="34"
+      viewBox="0 0 32 46"
+      aria-hidden="true"
+    >
+      <path
+        className={styles.base}
+        d="M16 34 31 39.5 16 45 1 39.5z"
+        fill={darken(color)}
+      />
+      <path
+        className={styles.base}
+        d="M16 32 31 37.5 16 43 1 37.5z"
+        fill={color}
+      />
+      <path
+        d="M7.5 36V14a9.5 9.5 0 0 1 19 0v22z"
+        fill="var(--paper-sunken)"
+        stroke="var(--ink)"
+        strokeWidth="1.2"
+      />
+      <path
+        className={styles.card}
+        d="M6 35V13a9.5 9.5 0 0 1 19 0v22z"
+        fill="var(--paper-raised)"
+      />
+      <path
+        className={styles.figure}
+        d="M10 31c-2-3.5-1.4-8.4 2-10.5l-1.4-4.9 4.2 2.8a8 8 0 0 1 7 0l4.2-2.8-1.4 4.9c3.4 2.1 4 7 2 10.5z"
+        transform="translate(-2.6 0) scale(0.92)"
+      />
+    </svg>
+  );
+}
 
 // ふだんは表示だけで押せないが、マスの名前（aria-label）で見つけられるよう button のまま写している。領地を選ぶ順番でだけ押せる
 function TileButton({
@@ -428,6 +535,7 @@ function TileButton({
   showsStats,
   landLevel,
   previewed,
+  selected,
   onSelect,
 }: {
   position: Position;
@@ -439,91 +547,69 @@ function TileButton({
   showsStats: boolean;
   landLevel: number;
   previewed: boolean;
+  selected: boolean;
   onSelect: ((position: Position) => void) | undefined;
 }) {
   const text = tileText(tile, pair);
+  const symbol = tileSymbol(tile);
   const pieceNames = pieces.map((piece) => `駒 ${piece.label}`).join(" ");
   const territoryName = territory
     ? ` 領地 ${territory.number} レベル ${territory.level} ${territory.creature} 通行料 ${territory.toll} AT ${territory.attack} HP ${territory.hitPoints}`
     : landLevel > 1
       ? ` レベル ${landLevel}`
       : "";
+  const mark =
+    onSelect !== undefined
+      ? styles.selectable
+      : selected
+        ? styles.selected
+        : previewed
+          ? styles.previewed
+          : "";
   return (
     <button
       type="button"
+      className={`${styles.tile} ${mark}`}
       aria-label={`${tileName(position, tile, pair)}${territoryName}${pieceNames && ` ${pieceNames}`}`}
       disabled={onSelect === undefined}
       data-selectable={onSelect !== undefined ? "true" : undefined}
       data-previewed={previewed ? "true" : undefined}
+      data-selected={selected ? "true" : undefined}
       onClick={() => onSelect?.(position)}
       style={{
         ...paint(tile),
         ...tileSide(territory?.color, territory?.level ?? landLevel),
-        ...(onSelect !== undefined
-          ? SELECTABLE_TILE
-          : previewed
-            ? PREVIEWED_TILE
-            : {}),
-        position: "relative",
-        padding: 0,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
       }}
     >
       {text !== undefined && (
-        // 盤面の回転（scaleY(0.5) rotate(45deg)）を打ち消して、文字を正面に向ける
-        <span
-          aria-hidden
-          style={{
-            transform: "rotate(-45deg) scaleY(2)",
-            color: "#ffffff",
-            fontSize: 16,
-            fontWeight: "bold",
-            lineHeight: 1,
-            textShadow: "0 0 2px #000, 0 0 2px #000",
-            whiteSpace: "nowrap",
-          }}
-        >
+        <span aria-hidden className={`${styles.upright} ${styles.tileLabel}`}>
           {text}
         </span>
       )}
-      {territory && (
-        // 回転を打ち消して正面に向ける。駒の番号と重ならないよう、画面の真上の角（回す前の左上の角）に寄せる
-        <span
-          aria-hidden
-          data-testid="territory"
-          style={{
-            position: "absolute",
-            top: "20%",
-            left: "20%",
-            transform: "translate(-50%, -50%) rotate(-45deg) scaleY(2)",
-            color: "#ffffff",
-            fontSize: 13,
-            fontWeight: "bold",
-            lineHeight: 1,
-            textShadow: "0 0 2px #000, 0 0 2px #000",
-            whiteSpace: "nowrap",
-          }}
-        >
-          <span style={{ color: territory.color }}>{CREATURE_GLYPH}</span>
-          {territory.number}
+      {/* 記号はマスの中央に 1 つ。領地は立ち絵が立つので記号を出さない */}
+      {symbol !== undefined && !territory && (
+        <span aria-hidden className={styles.upright}>
+          <TileSymbolMark symbol={symbol} />
         </span>
       )}
       {territory && (
-        // 土地のマスは中央に文字が無いので、通行料を中央に出す（2026-11-08 オーナー）
+        // 領地のクリーチャーの立ち絵は、マスの中央の少し左（回す前の左下寄り）に立てる
+        <span
+          aria-hidden
+          data-testid="territory"
+          className={styles.cornerUpright}
+          style={{ top: "50%", left: "30%", marginTop: -14 }}
+        >
+          <CreatureStandee color={territory.color} />
+        </span>
+      )}
+      {territory && (
+        // 通行料（または AT・HP）は、立ち絵が真ん中を隠すため、マスの手前（回す前の右下の角）の紙の札で出す。立ち絵より手前に描く
         <span
           aria-hidden
           data-testid={showsStats ? "territory-stats" : "territory-toll"}
-          style={{
-            transform: "rotate(-45deg) scaleY(2)",
-            color: "#ffffff",
-            fontSize: 13,
-            fontWeight: "bold",
-            lineHeight: 1,
-            textShadow: "0 0 2px #000, 0 0 2px #000",
-            whiteSpace: "nowrap",
-          }}
+          className={`${styles.cornerUpright} ${styles.toll}`}
+          style={{ top: "100%", left: "100%", zIndex: 2 }}
         >
           {showsStats
             ? `⚔${territory.attack} ♡${territory.hitPoints}`
@@ -531,25 +617,19 @@ function TileButton({
         </span>
       )}
       {pieces.length > 0 && (
-        // 回転を打ち消して正面に向ける。マスの文字（text）と領地の番号に重ならないよう、画面の真下の角（回す前の右下の角）に寄せる
+        // プレイヤーの駒は、マスの中央の少し右（回す前の右上寄り）に立てる。同じマスの人は左右に少しずつずらして並べる
         <span
           aria-hidden
           data-testid="piece"
-          style={{
-            position: "absolute",
-            top: "80%",
-            left: "80%",
-            transform: "translate(-50%, -50%) rotate(-45deg) scaleY(2)",
-            fontSize: 14,
-            fontWeight: "bold",
-            textShadow: "0 0 2px #000, 0 0 2px #000",
-            whiteSpace: "nowrap",
-          }}
+          className={`${styles.cornerUpright} ${styles.pieces}`}
+          style={{ top: "30%", left: "50%", marginTop: -14, zIndex: 1 }}
         >
           {pieces.map((piece) => (
-            <span key={piece.label} style={{ color: piece.color ?? "#ffff66" }}>
-              {PIECE_GLYPH}
-            </span>
+            <PlayerStandee
+              key={piece.label}
+              color={piece.color ?? "var(--piece-fallback)"}
+              current={piece.current ?? false}
+            />
           ))}
         </span>
       )}
@@ -557,36 +637,25 @@ function TileButton({
   );
 }
 
-// マスの種類の凡例（studio の道具と同じ並び）
+// マスの種類の凡例（studio の道具と同じ並び）。見本にマスと同じ塗りと記号を載せる
 export function BoardLegend() {
   return (
-    <ul
-      aria-label="凡例"
-      style={{
-        display: "flex",
-        flexWrap: "wrap",
-        gap: "1rem",
-        listStyle: "none",
-        padding: 0,
-      }}
-    >
-      {LEGEND.map((sample) => (
-        <li key={tileLabel(sample)}>
-          <span
-            aria-hidden
-            style={{
-              ...paint(sample),
-              display: "inline-block",
-              boxSizing: "border-box",
-              width: "1em",
-              height: "1em",
-              marginRight: "0.25em",
-              verticalAlign: "middle",
-            }}
-          />
-          {tileLabel(sample)}
-        </li>
-      ))}
+    <ul aria-label="凡例" className={styles.legend}>
+      {LEGEND.map((sample) => {
+        const symbol = tileSymbol(sample);
+        return (
+          <li key={tileLabel(sample)}>
+            <span
+              aria-hidden
+              className={styles.legendSample}
+              style={{ ...paint(sample), borderRadius: "var(--radius-sm)" }}
+            >
+              {symbol && <TileSymbolMark symbol={symbol} />}
+            </span>
+            {tileLabel(sample)}
+          </li>
+        );
+      })}
     </ul>
   );
 }

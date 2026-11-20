@@ -20,7 +20,12 @@ export type Tile = Position & Placement;
 // 転送円どうし・橋どうしの対（向きは無い）。a は core が返す向きのまま（座標が小さい側）
 export type Pair = { a: Position; b: Position };
 // 対戦で参加者が立っているマスに出す印（game だけ。label は席の番号等の短い文字）
-export type Piece = Position & { label: string; color?: string };
+// current は今の番の人の駒（台のまわりを honey の輪で囲む）
+export type Piece = Position & {
+  label: string;
+  color?: string;
+  current?: boolean;
+};
 // 対戦の領地の印（game だけ。number は配置したクリーチャーの ID、level は土地のレベル、toll は通行料、creature はそこにいるクリーチャーの名前、attack と hitPoints はその AT と今の HP、color は持ち主の色）
 export type TerritoryMark = Position & {
   number: number;
