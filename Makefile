@@ -82,14 +82,20 @@ migrate-generate:
 fmt:
 	docker compose exec game pnpm format
 
-# biome check（lint + フォーマット違反の検出。ファイルは書き換えない）、型チェック、migrations の検査（origin/main との分岐点からの変更も見る）、
+# biome check（lint + フォーマット違反の検出。ファイルは書き換えない）、型チェック、tokens.css が tokens.json とずれていないかの検査、migrations の検査（origin/main との分岐点からの変更も見る）、
 # better-auth の設定と開発用 DB の差分の検査（新しい migrations は先に make migrate で適用しておく）
 .PHONY: lint
 lint:
 	docker compose exec game pnpm lint
 	docker compose exec game pnpm typecheck
+	docker compose exec game node scripts/gen-tokens.ts --check
 	scripts/check-migrations.sh $$(git merge-base origin/main HEAD)
 	docker compose exec game scripts/check-auth-schema.sh
+
+# デザインシステムの app/design/tokens.json から app/design/tokens.css を作る（tokens.json を差し替えたら実行し、両方をコミットする）
+.PHONY: gen-tokens
+gen-tokens:
+	docker compose exec game node scripts/gen-tokens.ts
 
 # 手元の ../core から、core と core-migrate のイメージを local という版の名前で作る（Docker Hub には push しない）。
 # リリースと同じ Dockerfile で作るのは、本番と同じ作りのイメージで test を通すため（開発用の air で動かす core とは中身が違う）

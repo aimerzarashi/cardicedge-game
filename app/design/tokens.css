@@ -1,0 +1,101 @@
+/* scripts/gen-tokens.ts が app/design/tokens.json から作る。手で書き換えない（make gen-tokens） */
+:root {
+  /* color */
+  --paper: #f7f0e1;
+  --paper-raised: #fffaf0;
+  --paper-sunken: #ece2cc;
+  --ink: #3b2a20;
+  --ink-muted: #6e5a4a;
+  --line: #d8cab0;
+  --honey: #f2b33d;
+  --danger: #b3261e;
+  --glass: rgba(255,250,240,0.72);
+  --table: #c99a68;
+  --table-edge: #8a5a34;
+  --board-bg: #eadfc3;
+  --tile-edge: #3b2a20;
+  --tile-side-vacant: #b9a582;
+  --tile-text: #fffaf0;
+  --text-halo: #3b2a20;
+  --land-fire: #e45b43;
+  --land-water: #3f8fd6;
+  --land-earth: #6dae4f;
+  --land-wind: #d9a441;
+  --land-neutral: #b4ab9c;
+  --tile-base: #8d5fc7;
+  --tile-checkpoint: #f29bbd;
+  --tile-warp: #2fb3a3;
+  --tile-bridge: #9a6a3f;
+  --tile-facility: #5b5f86;
+  --mark-selectable: #3b2a20;
+  --mark-glow: #f2b33d;
+  --piece-fallback: #fffaf0;
+  --connection-on: #3b2a20;
+  --connection-off: #cbbd9f;
+  --empty-cell-edge: #a8977a;
+  --mark-base-count: #b45309;
+  --mark-unreachable: #0e7490;
+  --mark-unpaired: #be185d;
+  /* spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --tile-size: 48px;
+  --tile-gap: 20px;
+  --tile-thickness: 6px;
+  --card-width: 96px;
+  --card-detail-width: 220px;
+  /* radius */
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-tile: 10px;
+  --radius-pill: 999px;
+  /* shadow */
+  --shadow-card: 0 2px 0 rgba(59,42,32,0.28), 0 6px 14px rgba(59,42,32,0.12);
+  --shadow-lift: 0 4px 0 rgba(59,42,32,0.24), 0 14px 28px rgba(59,42,32,0.20);
+  --shadow-pressed: 0 0 0 rgba(59,42,32,0);
+  --shadow-tile-inset: inset 0 -3px 0 rgba(59,42,32,0.18);
+  --shadow-selected: 0 0 0 3px #f2b33d, 0 0 16px 4px rgba(242,179,61,0.55);
+  /* blur */
+  --blur-glass: 12px;
+  /* stroke */
+  --stroke-ink: 2px;
+  --stroke-board: 4px;
+  /* type */
+  --font-display: var(--font-yusei-magic), "Yusei Magic", "M PLUS Rounded 1c", sans-serif;
+  --font-sans: var(--font-m-plus-rounded), "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", sans-serif;
+  --text-title-size: 40px;
+  --text-title-line-height: 1.2;
+  --text-title-weight: 400;
+  --text-heading-1-size: 28px;
+  --text-heading-1-line-height: 1.4;
+  --text-heading-1-weight: 400;
+  --text-heading-2-size: 22px;
+  --text-heading-2-line-height: 1.4;
+  --text-heading-2-weight: 400;
+  --text-body-size: 16px;
+  --text-body-line-height: 1.7;
+  --text-body-weight: 400;
+  --text-label-size: 15px;
+  --text-label-line-height: 1.4;
+  --text-label-weight: 700;
+  --text-small-size: 13px;
+  --text-small-line-height: 1.5;
+  --text-small-weight: 400;
+  --text-card-name-size: 15px;
+  --text-card-name-line-height: 1.3;
+  --text-card-name-weight: 700;
+  --text-card-stat-size: 13px;
+  --text-card-stat-line-height: 1;
+  --text-card-stat-weight: 700;
+  --text-tile-label-size: 16px;
+  --text-tile-label-line-height: 1;
+  --text-tile-label-weight: 900;
+  --text-tile-stat-size: 13px;
+  --text-tile-stat-line-height: 1;
+  --text-tile-stat-weight: 900;
+}

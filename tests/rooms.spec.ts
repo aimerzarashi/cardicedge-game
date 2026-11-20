@@ -96,7 +96,7 @@ test("部屋を作り、席・対戦ルール・席の選択を決めて公開�
 
   // 参加していないプレイヤーには、対戦の存在を明かさず「見つからない」になる。形の違う ID も同じ
   await page.goto("/");
-  await page.getByRole("button", { name: "ログアウト" }).click();
+  await page.getByRole("button", { name: "ログアウトする" }).click();
   await login(page, seedPlayer.email, seedPlayer.password);
   await expect(page.getByTestId("player-email")).toHaveText(seedPlayer.email);
   await page.goto(matchUrl);

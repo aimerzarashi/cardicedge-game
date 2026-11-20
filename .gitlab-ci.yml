@@ -58,7 +58,7 @@ variables:
 # （共有 Runner の時間の枠）を短縮するため（game#30・core#79。studio#55 と同じ形。2026-11-01 オーナー）。コンピューティング時間はジョブごとの時間の合計で数え、
 # ジョブごとに毎回かかる準備（マシンの起動・イメージと DB のサービスの取得・ソースの取得・pnpm install）を、別のジョブにすると
 # 2 回払う。待ち時間は延びる（前は lint と test が同時に動いた）が、コンピューティング時間を優先する。lint で落ちたら test は流さない。
-# lint は biome check・型チェック・migrations の検査。test は単体テスト（node --test。make test-unit と同じ）を流し、migrations を空の
+# lint は biome check・型チェック・tokens.css と tokens.json のずれの検査・migrations の検査。test は単体テスト（node --test。make test-unit と同じ）を流し、migrations を空の
 # DB に Atlas で適用し、better-auth の設定（lib/auth.ts）とスキーマに差分が無いことを確かめる。Playwright のテストは CI では未実行
 # （make test でローカルで確かめる）。どこで落ちたかは、ログの「== lint ==」「== test ==」の区切りで見る
 check:
@@ -85,6 +85,7 @@ check:
     - echo "== lint =="
     - pnpm lint
     - pnpm typecheck
+    - node scripts/gen-tokens.ts --check
     # 適用済みのマイグレーションの変更・削除・改名も検査する。比較元は対象ブランチ（main）との分岐点
     - scripts/check-migrations.sh $CI_MERGE_REQUEST_DIFF_BASE_SHA
     - echo "== test =="
