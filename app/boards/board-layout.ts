@@ -25,6 +25,10 @@ export type Piece = Position & {
   label: string;
   color?: string;
   current?: boolean;
+  // 自分の番で操作を待っている駒（ときどき跳ねて、どこにいるかを知らせる）
+  beckon?: boolean;
+  // 進んできた向き（最後の 1 歩の向き。dx・dy は -1・0・1）。対戦の画面で、駒の足元に向きの矢印を描く
+  heading?: { dx: number; dy: number };
 };
 // 対戦の領地の印（game だけ。number は配置したクリーチャーの ID、level は土地のレベル、toll は通行料、creature はそこにいるクリーチャーの名前、attack と hitPoints はその AT と今の HP、color は持ち主の色）
 export type TerritoryMark = Position & {

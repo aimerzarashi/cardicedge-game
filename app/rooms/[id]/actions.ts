@@ -198,7 +198,8 @@ export async function declareRoomReady(
   // 準備完了の前の対戦の ID と違うかで見分ける（待ち方は wait-match.ts）
   const matchId = await waitStartedMatch(id, previousId);
   if (matchId) {
-    redirect(`/matches/${matchId}`);
+    // 準備完了から移ったときだけ、対戦の画面が始まりの発表を出す（start=1。match-screen-view.tsx）
+    redirect(`/matches/${matchId}?start=1`);
   }
   return state;
 }

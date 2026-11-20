@@ -323,7 +323,7 @@ export function HandCards({
               className={styles.card}
               data-size="hand"
               data-side="front"
-              aria-label={`${card.number !== undefined ? `${card.number} 番 ` : ""}${card.face.name} 希少度 ${card.face.rarity}${card.reason ? `（${card.reason}）` : ""}`}
+              aria-label={`${card.number !== undefined ? `${card.number} 番 ` : ""}${card.face.name} コスト ${card.face.cost.magic} 希少度 ${card.face.rarity}${card.reason ? `（${card.reason}）` : ""}`}
               aria-pressed={state === "selected"}
               onClick={() => onSelect?.(card.key)}
             >
@@ -331,6 +331,11 @@ export function HandCards({
                 <Front face={card.face} />
               </div>
             </button>
+            {/* 手札は表だけを見せるので、選ぶときに要るコストを左上の角に添える（裏の CostBand を開かずに比べられるように。
+                戦闘のアイテム選びで判断できなかった。2026-11-20 オーナー） */}
+            <span className={styles.handCost} aria-hidden="true">
+              {card.face.cost.magic}
+            </span>
             {card.number !== undefined && (
               <span className={styles.number} aria-hidden="true">
                 {card.number}

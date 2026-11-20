@@ -1,5 +1,5 @@
 // 格子の表示の計算（大きさ・収め方・拡大縮小）。部品（board-grid.tsx）から React を抜いた純粋な関数で、studio の app/boards/board-view.ts から
-// 写したもの（片方を変えたらもう片方もそろえる）。写したあとの違いは、マスの中心を枠の中央へ動かす centerOn を持たないこと（編集で使うもので、game では使わない）。
+// 写したもの（片方を変えたらもう片方もそろえる）。centerOn は game では対戦の画面のカメラ（駒を追う・止まったマスに寄る）に使う（game#119）。写したあとの違いは、game だけが持つ initialView。
 // 部品の中に置かないのは、JSX を含む .tsx は node --test で読めず、単体テストにできないため
 
 // マスの一辺とつながりの幅（px）。回す前の grid の大きさの計算にも使う
@@ -34,6 +34,21 @@ export function fitView(size: Size, width: number, height: number): View {
     scale,
     x: (size.width - scale * boundsW) / 2 + (scale * gridH) / Math.SQRT2,
     y: (size.height - scale * boundsH) / 2,
+  };
+}
+
+// 倍率を変えずに、マスの中心を枠の中央へ動かす（回す前の grid の中の中心を、fitView と同じ変換で枠の座標へ移す）
+export function centerOn(
+  view: View,
+  size: Size,
+  position: { x: number; y: number },
+): View {
+  const cx = position.x * (TILE + LINK) + TILE / 2;
+  const cy = position.y * (TILE + LINK) + TILE / 2;
+  return {
+    scale: view.scale,
+    x: size.width / 2 - (view.scale * (cx - cy)) / Math.SQRT2,
+    y: size.height / 2 - (view.scale * (cx + cy)) / Math.SQRT2 / 2,
   };
 }
 

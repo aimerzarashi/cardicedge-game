@@ -60,7 +60,8 @@
 }
 .tag {
   position: relative;
-  width: 168px;
+  /* 総魔力・魔力の右に増減の数を並べる分、広くとる（上へ浮かせると画面の上端で切れたため。2026-11-20 オーナー） */
+  width: 216px;
   height: 52px;
   box-sizing: border-box;
   display: flex;
@@ -424,5 +425,300 @@
   .bottom {
     right: var(--space-3);
     bottom: calc(var(--space-3) + 120px);
+  }
+}
+
+/* 動きと演出（デザインシステムの Motion）。値は ease-hop: cubic-bezier(.3,1.5,.5,1) ほか */
+
+/* 吹き出しの残りの歩数 */
+.steps {
+  margin-left: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 名札: 魔力が動いたら弾み、増減の数を浮かせて消す */
+.tag[data-bump="true"] {
+  animation: bump 420ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes bump {
+  40% {
+    transform: translateY(-6px) scale(1.04);
+  }
+}
+/* 増減の数: 総魔力・魔力の右に並べて出し、少し見せてから消す */
+.delta {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.3;
+  vertical-align: 1px;
+  pointer-events: none;
+  animation: deltaShow 1600ms ease-out both;
+}
+.magic .delta {
+  font-size: 10px;
+  line-height: 1.2;
+}
+.delta[data-sign="plus"] {
+  background: var(--honey);
+}
+.delta[data-sign="minus"] {
+  color: var(--danger);
+}
+@keyframes deltaShow {
+  0% {
+    opacity: 0;
+    transform: translateX(-6px) scale(0.8);
+  }
+  15% {
+    opacity: 1;
+    transform: translateX(0) scale(1.1);
+  }
+  25% {
+    transform: none;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* 速さの切り替えと、演出を飛ばすボタン */
+.speed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 2px 10px;
+  background: var(--glass);
+  backdrop-filter: blur(var(--blur-glass));
+  -webkit-backdrop-filter: blur(var(--blur-glass));
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+}
+.speed select {
+  font: inherit;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+  color: var(--ink);
+}
+
+/* 勝ち負けの発表: 紙の札が上から落ちて弾み、小さなカードの紙吹雪を降らせ続ける */
+.dialogTitle[data-drop="true"] {
+  animation: drop 520ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes drop {
+  from {
+    transform: translateY(-120px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+.confetti span {
+  position: absolute;
+  top: -24px;
+  width: 10px;
+  height: 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  animation: fall linear infinite;
+}
+@keyframes fall {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  25% {
+    transform: translate(12px, 25vh) rotate(90deg);
+  }
+  50% {
+    transform: translate(-10px, 50vh) rotate(180deg);
+  }
+  75% {
+    transform: translate(10px, 75vh) rotate(270deg);
+  }
+  100% {
+    transform: translate(0, 105vh) rotate(360deg);
+  }
+}
+
+/* 演出を省くときと prefers-reduced-motion のときは動かさない（終わりの形をすぐ出す） */
+.screen[data-motion="none"] :global(*),
+.screen[data-motion="none"] :global(*)::before {
+  /* biome-ignore lint/complexity/noImportantStyles: 中の部品（カード・盤面）の動きは、より強い選び方で当てているので、演出を省くときは必ず止める */
+  animation: none !important;
+  /* biome-ignore lint/complexity/noImportantStyles: 同上 */
+  transition: none !important;
+}
+.screen[data-motion="none"] .confetti,
+.screen[data-motion="none"] .delta {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tag[data-bump="true"],
+  .dialogTitle[data-drop="true"] {
+    animation: none;
+  }
+  .confetti,
+  .delta {
+    display: none;
+  }
+}
+
+/* 振ったサイコロ: 目が止まって最初の 1 歩を歩くまで、画面の中央に大きく出す（2026-11-20 オーナー） */
+.bigDice {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  z-index: 8;
+  transform: translate(-50%, -50%) scale(2);
+  pointer-events: none;
+}
+
+/* 引いたカードを 1 枚だけ大きく見せる */
+.drawn {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  z-index: 8;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+.drawn > :last-child {
+  animation: slideUp 260ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.drawnLabel {
+  margin: 0;
+  padding: 4px 12px;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  font-weight: 800;
+}
+
+/* 番が替わったら、honey の輪を次の人の名札へゆっくり移す（240ms） */
+.tag {
+  transition:
+    box-shadow 240ms ease-out,
+    background-color 240ms ease-out;
+}
+.bubble {
+  animation: slideIn 240ms ease-out both;
+}
+
+/* 戦闘の間は、戦う 2 人の名札だけを出し、攻める側を左半分・守る側を右半分の中央に置く */
+.topbar[data-battle="true"] {
+  justify-content: space-around;
+}
+.topbar[data-battle="true"] .round,
+.topbar[data-battle="true"] .tagWrap[data-battler="none"] {
+  display: none;
+}
+.topbar[data-battle="true"] .tagWrap[data-battler="attacker"] {
+  order: 1;
+}
+.topbar[data-battle="true"] .tagWrap[data-battler="defender"] {
+  order: 2;
+}
+
+/* 対戦の始まりの発表: 盤面の上に札が落ちてきて、順番が 1 人ずつ並び、少し見せて消える（2026-11-20 オーナー） */
+.intro {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  z-index: 9;
+  transform: translate(-50%, -50%);
+  min-width: 280px;
+  padding: var(--space-4) var(--space-6);
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+  pointer-events: none;
+  animation: introLife 2400ms ease-out both;
+}
+.introTitle {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: 40px;
+  line-height: 1.1;
+  animation: drop 520ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.introOrder {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 800;
+}
+.introOrder li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  animation: introItem 320ms ease-out both;
+}
+.introDot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+}
+.introRounds {
+  margin: var(--space-3) 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+@keyframes introLife {
+  0%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes introItem {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro {
+    display: none;
   }
 }

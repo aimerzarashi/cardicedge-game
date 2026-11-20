@@ -400,3 +400,30 @@ button.card {
   align-items: center;
   justify-content: center;
 }
+
+/* 手札のコスト: 左上の角に、魔力の数を honey の丸で添える */
+.handCost {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  z-index: 2;
+  min-width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-pill);
+  background: var(--honey);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.handItem[data-state="disabled"] .handCost {
+  opacity: 0.6;
+}

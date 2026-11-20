@@ -24,10 +24,13 @@ import {
   BattleItemPicker,
   BattleStageView,
 } from "./battle-stage-view";
+import { CountUp } from "./count-up";
 import {
   battleOnView,
   battleScene,
+  type FrameCard,
   type MatchFrame,
+  type PlayEvent,
 } from "./debug/match-frame";
 import { type MatchPlayerOperations, Operations } from "./debug/match-player";
 import {
@@ -36,12 +39,30 @@ import {
   selectableTerritories,
   selectTile,
 } from "./debug/stop-selection";
+import { DiceView } from "./dice-view";
 import {
+  CAMERA_CLOSE_UP_EVENTS,
+  CAMERA_MOVE_MS,
+  cameraReturnsAfter,
+  closesUpBefore,
+  closeUpPosition,
+  DEFAULT_MOTION_SPEEDS,
   frameCardInput,
   handChoices,
+  headingsFromEvents,
+  holdAfterMs,
+  holdFactor,
+  justRolled,
+  MOTION_SPEED_LABELS,
+  type MotionSpeed,
+  type MotionSpeeds,
   magicText,
-  screenEventDurationMs,
+  motionDurationMs,
+  motionFactor,
+  motionSpeedFor,
   showsBattleResult,
+  startFrame,
+  tileEffectKind,
   turnBubble,
 } from "./match-screen";
 import styles from "./match-screen.module.css";
@@ -49,8 +70,65 @@ import { useMatchPlayback } from "./use-match-playback";
 
 type Position = { x: number; y: number };
 
+const SPEEDS_KEY = "diecardomain.match.motionSpeeds";
+
+function loadSpeeds(): MotionSpeeds {
+  try {
+    const stored = JSON.parse(localStorage.getItem(SPEEDS_KEY) ?? "null");
+    if (
+      stored &&
+      stored.mine in MOTION_SPEED_LABELS &&
+      stored.others in MOTION_SPEED_LABELS
+    ) {
+      return stored;
+    }
+  } catch {}
+  return DEFAULT_MOTION_SPEEDS;
+}
+
+const SPEED_OPTIONS = (Object.keys(MOTION_SPEED_LABELS) as MotionSpeed[]).map(
+  (speed) => (
+    <option key={speed} value={speed}>
+      {MOTION_SPEED_LABELS[speed]}
+    </option>
+  ),
+);
+
+// 紙吹雪（画面に 40 枚まで。描き直すたびに散らばり方が変わらないよう、決まった並びで置く）
+const CONFETTI = Array.from({ length: 40 }, (_, index) => ({
+  key: index,
+  left: `${(index * 37) % 100}%`,
+  color: index % 5,
+  duration: `${3 + ((index * 7) % 10) / 10}s`,
+  delay: `${((index * 13) % 30) / 10}s`,
+}));
+
+// 魔力が減るのを見せてから、総魔力が領地の値の分だけ増えるのを見せるまで（ms。数え下げ 400ms ＋ 少し見せる）
+const ASSETS_AFTER_MAGIC_MS = 600;
+
 // 戦闘の結果の札を見せる間（ms）。再生が次の出来事を待たせる間（match-screen.ts の RESULT_HOLD_MS）と同じ
 const RESULT_SHOWN_MS = 1800;
+
+// 始まりの発表を見せる間（落ちてくる 500ms ＋ 順番が並ぶ ＋ 見せる ＋ 消える）
+const INTRO_MS = 2400;
+
+// 席の添字を、core の turnOrder の小さい順に並べる
+function turnOrderOf(frame: MatchFrame): number[] {
+  return frame.participants
+    .map((participant, seat) => ({ seat, turn: participant.turnOrder }))
+    .sort((a, b) => a.turn - b.turn)
+    .map((entry) => entry.seat);
+}
+
+// 名札の増減の数（「＋60」「−60」）
+function Delta({ value }: { value: number }) {
+  return (
+    <span className={styles.delta} data-sign={value > 0 ? "plus" : "minus"}>
+      {value > 0 ? "＋" : "−"}
+      {magicText(Math.abs(value))}
+    </span>
+  );
+}
 
 // 名札のアイコン。アバターの絵の値が core に無いので、頭と肩の仮の形を描く
 function AvatarIcon({ seat }: { seat: number }) {
@@ -74,28 +152,299 @@ export function MatchScreenView({
   latest,
   operations,
   roundLimit,
+  startingMagic,
   base,
   board,
   myIndex,
   roomId,
+  starting = false,
 }: {
   id: string;
   latest: MatchFrame;
   operations: MatchPlayerOperations;
   roundLimit: number;
+  // 開始時の魔力（始まった時点から再生するときの起点）
+  startingMagic: number;
   base: Position;
   board: Omit<ComponentProps<typeof BoardGrid>, "pieces" | "territories">;
   // 見ている人の席（参加していなければ -1）
   myIndex: number;
   roomId: string | null;
+  // 部屋の準備完了から移ってきた（対戦を始めたところ）。始まりの発表を出す
+  starting?: boolean;
 }) {
-  const { frame, connected, caughtUp } = useMatchPlayback({
-    id,
-    latest,
-    base,
-    durationOf: screenEventDurationMs,
-  });
+  // 演出の速さ（自分の番とほかの人の番で別々）。見ている人の好みなので、その人のブラウザに残す
+  const [speeds, setSpeeds] = useState<MotionSpeeds>(DEFAULT_MOTION_SPEEDS);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  useEffect(() => {
+    // ブラウザに残した速さは、ハイドレーションの後に読む（サーバーの描画とずれないように）
+    setSpeeds(loadSpeeds());
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReducedMotion(query.matches);
+    const onChange = () => setReducedMotion(query.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+  function changeSpeeds(next: MotionSpeeds) {
+    setSpeeds(next);
+    try {
+      localStorage.setItem(SPEEDS_KEY, JSON.stringify(next));
+    } catch {}
+  }
+  // 「演出を飛ばす」を押したら、その時点の最新の版まで待たずに当てる
+  const [skipTo, setSkipTo] = useState(0);
+  // 対戦の始まりの発表（部屋の準備完了から移ってきたときだけ）。出している間は再生を待たせ、閉じたら続ける（2026-11-20 オーナー）。
+  // 開いた時点の状態（ラウンド 1・領地なし）で決めると、NPC が先の番のときは core が NPC の番を先に進めていて出なかった
+  const [introOpen, setIntroOpen] = useState(starting);
+  useEffect(() => {
+    // 読み直しで出し直さないよう、URL から start を外す（描き直しは要らないので history で書き換える）。開いた時点で対戦が
+    // 終わっていて発表を出さないときも外す
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("start")) {
+      url.searchParams.delete("start");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, []);
+  useEffect(() => {
+    if (!introOpen) return;
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const timer = setTimeout(() => setIntroOpen(false), reduced ? 0 : INTRO_MS);
+    return () => clearTimeout(timer);
+  }, [introOpen]);
+  // 部屋の準備完了から移ってきたときは、始まった時点から再生する（開く前に進んだ NPC の番も見せる）
+  const [startFrom] = useState(() =>
+    starting ? startFrame(latest, base, startingMagic) : null,
+  );
+  const { frame, previous, connected, shown, caughtUp, last, next } =
+    useMatchPlayback({
+      startFrom,
+      paused: introOpen,
+      id,
+      latest,
+      base,
+      durationOf: (event, current, previous) =>
+        event.revision <= skipTo
+          ? 0
+          : motionDurationMs(
+              event,
+              current,
+              motionSpeedFor(current, myIndex, speeds, reducedMotion),
+              previous,
+            ),
+    });
+  const motion = motionSpeedFor(frame, myIndex, speeds, reducedMotion);
+  // カメラ: 駒が歩いたら駒を追い、配置・通行料・侵略・手放すでは止まったマスに寄る（1.6 倍。デザインシステムの Motion）。
+  // 寄ったら、見せる間（holdAfterMs）の後にいったん引き、引き終えてから次のカメラの動き（駒を追う・別のマスに寄る）と次の出来事へ
+  // 進む（再生の待ちにも引く間を入れてある。2026-11-20 オーナーのレビュー）。演出を省くときは動かさない
+  const [cameraZoomed, setCameraZoomed] = useState(false);
+  const factor = motionFactor(motion);
+  const cameraFactor = holdFactor(motion);
+  const lastRevision = last?.revision ?? 0;
+  const holdMs = holdAfterMs(last) * cameraFactor;
+  const backMs = (cameraReturnsAfter(last) ? CAMERA_MOVE_MS : 0) * cameraFactor;
+  const [cameraStage, setCameraStage] = useState<{
+    revision: number;
+    stage: "hold" | "back" | "ready";
+  }>({ revision: 0, stage: "ready" });
+  const stage =
+    holdMs + backMs === 0
+      ? "ready"
+      : cameraStage.revision === lastRevision
+        ? cameraStage.stage
+        : "hold";
+  useEffect(() => {
+    if (holdMs + backMs === 0) return;
+    const toBack = setTimeout(
+      () => setCameraStage({ revision: lastRevision, stage: "back" }),
+      holdMs,
+    );
+    const toReady = setTimeout(
+      () => setCameraStage({ revision: lastRevision, stage: "ready" }),
+      holdMs + backMs,
+    );
+    return () => {
+      clearTimeout(toBack);
+      clearTimeout(toReady);
+    };
+  }, [lastRevision, holdMs, backMs]);
+  const mover =
+    frame.currentParticipant === null
+      ? null
+      : frame.participants[frame.currentParticipant];
+  const cameraMs = Math.round(CAMERA_MOVE_MS * cameraFactor);
+  let camera: {
+    x: number;
+    y: number;
+    zoom: number;
+    key: string;
+    durationMs: number;
+  } | null = null;
+  const closeUpAt = (event: PlayEvent) =>
+    closeUpPosition(event) ?? mover?.position;
+  if (motion !== "none" && mover) {
+    const lastTarget = last ? closeUpAt(last) : undefined;
+    if (
+      last &&
+      lastTarget &&
+      CAMERA_CLOSE_UP_EVENTS.has(last.__typename) &&
+      (stage === "hold" || !cameraReturnsAfter(last))
+    ) {
+      // 寄って見せている間。手放す・領地コマンドは当てる前から同じ key で寄っているので動かない
+      camera = {
+        ...lastTarget,
+        zoom: 1.6,
+        key: `close-${last.revision}`,
+        durationMs: cameraMs,
+      };
+    } else if (stage === "ready" && next && closesUpBefore(next)) {
+      // 手放すときは、手放す領地に当てる前から寄る（当てた後はクリーチャーが消えているため。2026-11-20 オーナー）。
+      // 領地コマンドも、変わるところを寄って見せるため当てる前から寄る。前に寄っていたら、引き終えてから寄る
+      const target = closeUpPosition(next) ?? mover.position;
+      camera = {
+        ...target,
+        zoom: 1.6,
+        key: `close-${next.revision}`,
+        durationMs: cameraMs,
+      };
+    } else if (last && cameraReturnsAfter(last)) {
+      // 見せる間がたったら引く
+      camera = {
+        ...mover.position,
+        zoom: 1,
+        key: `back-${last.revision}`,
+        durationMs: cameraMs,
+      };
+    } else if (last?.__typename === "MatchTurnEndedEvent") {
+      // 番が替わったら、次の人の駒へ移る（最初の 1 歩で急に飛ばないように）
+      camera = {
+        ...mover.position,
+        zoom: 1,
+        key: `turn-${last.revision}`,
+        durationMs: cameraMs,
+      };
+    } else if (last?.__typename === "MatchPieceMovedEvent") {
+      camera = {
+        ...mover.position,
+        zoom: 1,
+        key: `follow-${last.revision}`,
+        durationMs: Math.round(380 * factor),
+      };
+    } else if (last && cameraZoomed) {
+      camera = {
+        ...mover.position,
+        zoom: 1,
+        key: `back-${last.revision}`,
+        durationMs: cameraMs,
+      };
+    }
+  }
+  // 重ねた部品の分を除いた「見えている盤面」（上の名札・右の操作の欄・手前の手札とリンク）。狭い画面は操作の欄が下に出る
+  const [wide, setWide] = useState(true);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 761px)");
+    setWide(query.matches);
+    const onChange = () => setWide(query.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+  const cameraInset = wide
+    ? { top: 110, right: 290, bottom: 200, left: 120 }
+    : { top: 90, right: 0, bottom: 320, left: 0 };
+  const zoomedNow = camera !== null && camera.zoom > 1;
+  if (camera && zoomedNow !== cameraZoomed) {
+    setCameraZoomed(zoomedNow);
+  }
+  // 自分がカードを引いたら、引いたカードを 1 枚だけ大きく見せる（次の出来事か 1.2 秒で消す）
+  const [drawnHidden, setDrawnHidden] = useState<number | null>(null);
+  const drawnCard =
+    motion !== "none" &&
+    last?.__typename === "MatchCardDrawnEvent" &&
+    last.participant === myIndex &&
+    drawnHidden !== last.revision
+      ? frame.participants[myIndex]?.hand.at(-1)
+      : undefined;
+  useEffect(() => {
+    if (!drawnCard || !last) return;
+    const revision = last.revision;
+    const timer = setTimeout(() => setDrawnHidden(revision), 1200);
+    return () => clearTimeout(timer);
+  }, [drawnCard, last]);
+  // 名札の魔力が動いたら、弾ませて増減の数を浮かせる（通行料・周回のボーナス など）。
+  // 総魔力のうち魔力でない分（領地の値）も同時に動いたとき（配置・土地のレベル）は、先に魔力が減るのを見せ、少し後に
+  // 総魔力が増えるのを見せる（減る → 増える。2026-11-20 オーナーのレビュー）
+  // 通行料は、クリーチャーが受け取るのを見せてカメラが引き始めるまで、名札を払う前の値で出す（2026-11-20 オーナーのレビュー）
+  const tollHeld =
+    motion !== "none" &&
+    last?.__typename === "MatchTollPaidEvent" &&
+    stage === "hold" &&
+    previous !== null;
+  const plates =
+    tollHeld && previous ? previous.participants : frame.participants;
+  const [magicSeen, setMagicSeen] = useState(() =>
+    frame.participants.map((participant) => ({
+      magic: participant.magic,
+      total: participant.totalMagic,
+    })),
+  );
+  const [magicDeltas, setMagicDeltas] = useState<{
+    revision: number;
+    deltas: number[];
+    // 総魔力の増減のうち、魔力の増減でない分（領地の値）
+    assets: number[];
+  } | null>(null);
+  const magicNow = plates.map((participant) => ({
+    magic: participant.magic,
+    total: participant.totalMagic,
+  }));
+  if (
+    magicNow.some(
+      (value, index) =>
+        value.magic !== magicSeen[index]?.magic ||
+        value.total !== magicSeen[index]?.total,
+    )
+  ) {
+    const deltas = magicNow.map(
+      (value, index) => value.magic - (magicSeen[index]?.magic ?? value.magic),
+    );
+    setMagicDeltas({
+      revision: frame.revision,
+      deltas,
+      assets: magicNow.map(
+        (value, index) =>
+          value.total -
+          (magicSeen[index]?.total ?? value.total) -
+          (deltas[index] ?? 0),
+      ),
+    });
+    setMagicSeen(magicNow);
+  }
+  // 領地の値の増減を見せ始めた版（それまでは総魔力も魔力の増減の分だけ動かす）
+  const [assetsShownAt, setAssetsShownAt] = useState(0);
+  const assetsPending =
+    magicDeltas !== null &&
+    assetsShownAt !== magicDeltas.revision &&
+    magicDeltas.assets.some((value) => value !== 0);
+  useEffect(() => {
+    if (!assetsPending || !magicDeltas) return;
+    const revision = magicDeltas.revision;
+    // 魔力の増減が無ければすぐ、あれば数え終えて少し見せてから
+    const waitMs = magicDeltas.deltas.some((value) => value !== 0)
+      ? ASSETS_AFTER_MAGIC_MS * holdFactor(motion)
+      : 0;
+    const timer = setTimeout(() => setAssetsShownAt(revision), waitMs);
+    return () => clearTimeout(timer);
+  }, [assetsPending, magicDeltas, motion]);
+  // 勝ち負けの発表の紙吹雪は、次の操作をするまで降らせ続ける
+  const [outcomeAt] = useState(() => (frame.outcome ? latest.revision : null));
+  const confettiOn =
+    frame.outcome !== null &&
+    (outcomeAt === null || latest.revision === outcomeAt) &&
+    motion !== "none";
   // 選んでいる途中のことは、対戦が進んだら捨てる（前の版の選択肢で送らないため。デバッグの画面と同じ）
+  // 参加者ごとの進んできた向き（当てたイベントの並びから出す。開く前の歩みも入るので、読み直しても自分の番の前からわかる）
+  const headings = headingsFromEvents(shown, base);
   const [selection, setSelection] = useState<StopSelection | null>(null);
   const [preview, setPreview] = useState<Position[] | null>(null);
   // 詳しく見る手札（右の欄に裏を出す）。見るだけの選択で、送る操作はボタンで選ぶ
@@ -152,6 +501,35 @@ export function MatchScreenView({
     }
   }
 
+  // 使ったアイテムのカード（戦闘ごと）。戦闘のフレームは名前しか持たないので、使った出来事のカードを控える
+  const [itemCards, setItemCards] = useState<{
+    key: string;
+    attackerItem: FrameCard | null;
+    defenderItem: FrameCard | null;
+  } | null>(null);
+  if (battleCards && itemCards?.key !== battleCards.key) {
+    setItemCards({
+      key: battleCards.key,
+      attackerItem: null,
+      defenderItem: null,
+    });
+  } else if (
+    battleCards &&
+    itemCards &&
+    last &&
+    (last.__typename === "MatchItemUsedEvent" ||
+      last.__typename === "MatchCreatureUsedAsItemEvent") &&
+    last.card
+  ) {
+    const role =
+      last.participant === battleCards.attackerSeat
+        ? "attackerItem"
+        : "defenderItem";
+    if (itemCards[role]?.id !== last.card.id) {
+      setItemCards({ ...itemCards, [role]: last.card });
+    }
+  }
+
   const selectable = caughtUp
     ? selectableTerritories(selection, operations)
     : [];
@@ -171,7 +549,6 @@ export function MatchScreenView({
   });
   const choosing = caughtUp && operations.mine && choices.spread;
   // 戦闘の間は、アイテムを選ぶ人の画面で選ぶ間だけ手札を出す（選ぶ前と選び終えた後はしまう。2026-11-20 オーナー）
-  const showsHand = me !== undefined && (choosing || (handOpen && !inBattle));
   const current =
     frame.currentParticipant === null
       ? null
@@ -188,6 +565,9 @@ export function MatchScreenView({
     actions.includes("DEFEND_WITH_ITEM") ||
     actions.includes("DEFEND_WITHOUT_ITEM");
   const picking = caughtUp && operations.mine && (attacking || defending);
+  // アイテムを選ぶ間は、使えるカードが無くても手札を全部出す（使えないカードは「使えない」の札。2026-11-20 オーナー）
+  const showsHand =
+    me !== undefined && (choosing || picking || (handOpen && !inBattle));
   const withItem =
     actions.includes("ATTACK_WITH_ITEM") ||
     actions.includes("DEFEND_WITH_ITEM");
@@ -217,10 +597,24 @@ export function MatchScreenView({
   const chosen = chosenCard === null ? undefined : hand[chosenCard];
 
   return (
-    <div className={styles.screen} data-testid="match-screen">
+    <div
+      className={styles.screen}
+      data-testid="match-screen"
+      data-motion={motion}
+    >
       <BoardGrid
         {...board}
         fill
+        camera={camera}
+        tileEffect={(() => {
+          // 寄って見せている間だけ、的のマスの動きを出す
+          const kind = last ? tileEffectKind(last) : null;
+          const at = last ? closeUpAt(last) : undefined;
+          return motion !== "none" && last && kind && at && stage === "hold"
+            ? { ...at, kind, key: `${kind}-${last.revision}` }
+            : null;
+        })()}
+        cameraInset={cameraInset}
         tiles={board.tiles.map((tile) => {
           const changed = frame.landElements.find(
             (candidate) =>
@@ -239,6 +633,12 @@ export function MatchScreenView({
         pieces={participantPieces(frame.participants).map((piece, index) => ({
           ...piece,
           current: index === frame.currentParticipant,
+          beckon: index === myIndex && caughtUp && operations.mine,
+          // 進行方向の矢印は、今の番の人の駒にだけ出す（全員に出すと盤面が矢印で埋まるため）
+          heading:
+            index === frame.currentParticipant
+              ? (headings[index] ?? undefined)
+              : undefined,
         }))}
         selectable={selectable}
         previewed={previewed}
@@ -249,7 +649,11 @@ export function MatchScreenView({
         }}
       />
 
-      <section className={styles.topbar} aria-label="ラウンドと参加者">
+      <section
+        className={styles.topbar}
+        aria-label="ラウンドと参加者"
+        data-battle={inBattle && battleCards !== null}
+      >
         <div className={styles.round} data-testid="match-round">
           <span className={styles.roundLabel}>ラウンド</span>
           <span className={styles.roundValue}>
@@ -257,14 +661,37 @@ export function MatchScreenView({
           </span>
         </div>
         {frame.participants.map((participant, index) => {
+          const plate = plates[index] ?? participant;
+          // 増減の数（総魔力・魔力の右に出す）。総魔力は、先に魔力の増減の分、領地の値の分は少し後に出し直す（減る → 増える）
+          const magicDelta = magicDeltas?.deltas[index] ?? 0;
+          const assetDelta = magicDeltas?.assets[index] ?? 0;
+          const assetsShown = !assetsPending && assetDelta !== 0;
+          const totalDelta = assetsShown ? assetDelta : magicDelta;
           const isCurrent = index === frame.currentParticipant;
           return (
-            <div key={participant.turnOrder} className={styles.tagWrap}>
+            <div
+              key={participant.turnOrder}
+              className={styles.tagWrap}
+              // 戦闘の間は、戦う 2 人の名札だけを出す（攻める側を左、守る側を右へ。下のカードと左右をそろえる）
+              data-battler={
+                !inBattle || !battleCards
+                  ? undefined
+                  : index === battleCards.attackerSeat
+                    ? "attacker"
+                    : index === battleCards.defenderSeat
+                      ? "defender"
+                      : "none"
+              }
+            >
               <section
+                key={`tag-${magicDeltas && (magicDeltas.deltas[index] ?? 0) !== 0 ? magicDeltas.revision : 0}`}
                 className={styles.tag}
+                data-bump={
+                  magicDeltas !== null && (magicDeltas.deltas[index] ?? 0) !== 0
+                }
                 data-current={isCurrent}
                 data-testid="match-name-tag"
-                aria-label={`席 ${index + 1} ${participant.avatar.name} 総魔力 ${magicText(participant.totalMagic)} 魔力 ${magicText(participant.magic)}${isCurrent ? " 今の番" : ""}`}
+                aria-label={`席 ${index + 1} ${participant.avatar.name} 総魔力 ${magicText(plate.totalMagic)} 魔力 ${magicText(plate.magic)}${isCurrent ? " 今の番" : ""}`}
               >
                 <AvatarIcon seat={index} />
                 <span className={styles.seat} aria-hidden>
@@ -274,11 +701,30 @@ export function MatchScreenView({
                   <span className={styles.name}>{participant.avatar.name}</span>
                   <span className={styles.total}>
                     <small>総</small>
-                    {magicText(participant.totalMagic)}
+                    <CountUp
+                      value={
+                        assetsPending && magicDeltas
+                          ? plate.totalMagic - (magicDeltas.assets[index] ?? 0)
+                          : plate.totalMagic
+                      }
+                      animate={motion !== "none"}
+                    />
+                    {totalDelta !== 0 && magicDeltas && (
+                      <Delta
+                        key={`total-${magicDeltas.revision}-${assetsShown ? "assets" : "magic"}`}
+                        value={totalDelta}
+                      />
+                    )}
                   </span>
                   <span className={styles.magic}>
                     <small>魔力</small>
-                    {magicText(participant.magic)}
+                    <CountUp value={plate.magic} animate={motion !== "none"} />
+                    {magicDelta !== 0 && magicDeltas && (
+                      <Delta
+                        key={`magic-${magicDeltas.revision}`}
+                        value={magicDelta}
+                      />
+                    )}
                   </span>
                 </span>
               </section>
@@ -291,11 +737,21 @@ export function MatchScreenView({
                   <span className={styles.bubbleWho}>{bubble.who}</span>
                   {bubble.what}
                   {frame.dice !== null && (
-                    <span className={styles.dice}>
-                      {frame.diceFaces.length > 1
-                        ? `${frame.diceFaces.join(" + ")} = ${frame.dice}`
-                        : frame.dice}
-                    </span>
+                    <>
+                      {" "}
+                      <DiceView
+                        // 吹き出しの中は小さく出し、回すのは中央の大きなサイコロだけにする
+                        small
+                        faces={frame.diceFaces}
+                        total={frame.dice}
+                        spinning={false}
+                      />
+                      {frame.remainingSteps > 0 && (
+                        <span className={styles.steps}>
+                          あと {frame.remainingSteps} マス
+                        </span>
+                      )}
+                    </>
                   )}
                 </div>
               )}
@@ -400,15 +856,118 @@ export function MatchScreenView({
           <Link className={styles.smallLink} href="/rooms">
             部屋の一覧へ
           </Link>
+          {!caughtUp && (
+            <button
+              type="button"
+              className={styles.smallLink}
+              onClick={() => setSkipTo(latest.revision)}
+            >
+              演出を飛ばす
+            </button>
+          )}
+          <span className={styles.speed}>
+            <label>
+              自分の番{" "}
+              <select
+                value={speeds.mine}
+                onChange={(event) =>
+                  changeSpeeds({
+                    ...speeds,
+                    mine: event.target.value as MotionSpeed,
+                  })
+                }
+              >
+                {SPEED_OPTIONS}
+              </select>
+            </label>
+            <label>
+              ほかの人の番{" "}
+              <select
+                value={speeds.others}
+                onChange={(event) =>
+                  changeSpeeds({
+                    ...speeds,
+                    others: event.target.value as MotionSpeed,
+                  })
+                }
+              >
+                {SPEED_OPTIONS}
+              </select>
+            </label>
+          </span>
           <Link className={styles.smallLink} href={`/matches/${id}/debug`}>
             デバッグの画面へ
           </Link>
         </div>
       </div>
 
+      {justRolled(frame) && frame.dice !== null && (
+        // 振ったサイコロは、目が止まって最初の 1 歩を歩くまで、画面の中央に大きく出す（2026-11-20 オーナー）
+        <div className={styles.bigDice}>
+          <DiceView
+            key={`${frame.round}-${frame.currentParticipant}-${frame.dice}-${frame.diceFaces.join("+")}`}
+            faces={frame.diceFaces}
+            total={frame.dice}
+            spinning={motion !== "none"}
+          />
+        </div>
+      )}
+      {drawnCard && (
+        <div className={styles.drawn} aria-live="polite">
+          <p className={styles.drawnLabel}>カードを引いた</p>
+          <Card face={cardFace(frameCardInput(drawnCard))} flippable={false} />
+        </div>
+      )}
+      {introOpen && (
+        <div className={styles.intro} data-testid="match-intro">
+          <p className={styles.introTitle}>対戦開始</p>
+          <ol className={styles.introOrder} aria-label="順番">
+            {turnOrderOf(latest).map((seat, order) => (
+              <li
+                key={seat}
+                style={{ animationDelay: `${400 + order * 160}ms` }}
+              >
+                <span
+                  className={styles.introDot}
+                  style={{ background: participantColor(seat) }}
+                />
+                {order + 1} 番手　{latest.participants[seat]?.avatar.name}
+              </li>
+            ))}
+          </ol>
+          <p className={styles.introRounds}>{roundLimit} ラウンド</p>
+        </div>
+      )}
       {frame.outcome && <div className={styles.scrim} aria-hidden />}
+      {confettiOn && (
+        <div className={styles.confetti} aria-hidden>
+          {CONFETTI.map((piece) => (
+            <span
+              key={piece.key}
+              style={{
+                left: piece.left,
+                background:
+                  piece.color < frame.participants.length
+                    ? participantColor(piece.color)
+                    : "var(--honey)",
+                animationDuration: piece.duration,
+                animationDelay: piece.delay,
+              }}
+            />
+          ))}
+        </div>
+      )}
       {battle && scene && inBattle && battleCards && !frame.outcome && (
-        <BattleStageView battle={battle} scene={scene} cards={battleCards} />
+        <BattleStageView
+          battle={battle}
+          scene={scene}
+          cards={{
+            ...battleCards,
+            attackerItem: itemCards?.attackerItem ?? null,
+            defenderItem: itemCards?.defenderItem ?? null,
+          }}
+          compact={picking}
+        />
       )}
       {picking && (
         <BattleItemPicker
@@ -430,7 +989,7 @@ export function MatchScreenView({
           aria-label="勝ち負けの発表"
           data-testid="match-outcome"
         >
-          <h2 className={styles.dialogTitle}>
+          <h2 className={styles.dialogTitle} data-drop="true">
             {frame.outcome.winners.includes(myIndex) ? "勝利！" : "対戦終了"}
           </h2>
           <p data-testid="match-winners">

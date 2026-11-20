@@ -1,7 +1,13 @@
 "use client";
 
 import { Button } from "@mantine/core";
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type PointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import styles from "./board.module.css";
 import {
   type Pair,
@@ -27,6 +33,8 @@ import {
 } from "./board-paint";
 import {
   boardShortcut,
+  centerOn,
+  clamp,
   initialView,
   type Size,
   span,
@@ -79,6 +87,9 @@ export function BoardGrid({
   onTile,
   legend = "below",
   fill = false,
+  camera,
+  cameraInset = { top: 0, right: 0, bottom: 0, left: 0 },
+  tileEffect,
 }: {
   width: number;
   height: number;
@@ -100,6 +111,20 @@ export function BoardGrid({
   legend?: "below" | "toggle";
   // 対戦の画面（game#117）で、置いた枠いっぱいに盤面を敷く。操作のボタンは盤面の左下に重ね、凡例は出さない
   fill?: boolean;
+  // カメラ（対戦の画面）。key が変わるたびに、そのマスを枠の中央へ、最初の倍率の zoom 倍で動かす（駒を追う・止まったマスに寄る。
+  // 見ている人がドラッグや拡大縮小をしても、次にカメラが動くときに合わせ直す。game#119）。durationMs は動かす時間（既定は拡大縮小と同じ）
+  camera?: {
+    x: number;
+    y: number;
+    zoom: number;
+    key: string;
+    durationMs?: number;
+  } | null;
+  // カメラが対象のマスをとらえる「見えている盤面」。重ねた部品（名札・操作の欄・手札）の分だけ枠の端から除き、残りの中央へ寄せる
+  cameraInset?: { top: number; right: number; bottom: number; left: number };
+  // マスの出来事の動き（対戦の画面）。key が変わるたびに 1 回出す。toll は駒から領地のクリーチャーへ硬貨が飛んで受け取る、
+  // land は土地が光る（レベル・属性の変更）、creature は土地が光ってクリーチャーが起き上がり直す（交換・移動）
+  tileEffect?: TileEffect | null;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   // 見るだけの切り替えなのでイベントにせず、ここで持つ（開き直すと通行料の表示に戻る）
@@ -124,13 +149,33 @@ export function BoardGrid({
 
   // 拡大・縮小・全体を表示は、新しい倍率と位置へなめらかに動かす（カメラワーク）。最初に開いたときは収まる位置にそのまま出し、
   // ドラッグの最中は指やマウスにそのまま付いてくるよう遅らせない
-  const [animated, setAnimated] = useState(false);
+  const [animated, setAnimated] = useState<number | false>(false);
   const [dragging, setDragging] = useState(false);
 
   // 対戦の画面（fill）は、全体が収まる倍率から 2 段階縮小した倍率で始める（重ねた名札・手札・操作に盤面の端が隠れないように。
   // 2026-11-20 オーナー）
   const shrinkSteps = fill ? FILL_SHRINK_STEPS : 0;
   const fitted = size ? initialView(size, width, height, shrinkSteps) : null;
+  const [cameraKey, setCameraKey] = useState<string | null>(null);
+  if (camera && size && camera.key !== cameraKey) {
+    setCameraKey(camera.key);
+    const start = initialView(size, width, height, shrinkSteps);
+    setAnimated(camera.durationMs ?? ZOOM_DURATION);
+    const visible = {
+      width: Math.max(size.width - cameraInset.left - cameraInset.right, 1),
+      height: Math.max(size.height - cameraInset.top - cameraInset.bottom, 1),
+    };
+    const centered = centerOn(
+      { ...start, scale: clamp(start.scale * camera.zoom) },
+      visible,
+      camera,
+    );
+    setView({
+      ...centered,
+      x: centered.x + cameraInset.left,
+      y: centered.y + cameraInset.top,
+    });
+  }
   const hasTerritories = territories !== undefined;
   const shown = view ?? fitted;
 
@@ -158,7 +203,7 @@ export function BoardGrid({
       event.preventDefault();
       const rect = element.getBoundingClientRect();
       const factor = event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
-      setAnimated(true);
+      setAnimated(ZOOM_DURATION);
       setView((current) =>
         zoomAt(
           current ?? initialView(size, width, height, shrinkSteps),
@@ -177,7 +222,7 @@ export function BoardGrid({
       return;
     }
     const zoomBy = (factor: number) => {
-      setAnimated(true);
+      setAnimated(ZOOM_DURATION);
       setView((current) =>
         zoomAt(
           current ?? initialView(size, width, height, shrinkSteps),
@@ -196,7 +241,7 @@ export function BoardGrid({
           zoomBy(1 / ZOOM_STEP);
           break;
         case "fit":
-          setAnimated(true);
+          setAnimated(ZOOM_DURATION);
           setView(null);
           break;
         case "toggleStats":
@@ -214,7 +259,7 @@ export function BoardGrid({
     if (!size || !shown) {
       return;
     }
-    setAnimated(true);
+    setAnimated(ZOOM_DURATION);
     setView(zoomAt(shown, factor, size.width / 2, size.height / 2));
   }
 
@@ -271,7 +316,12 @@ export function BoardGrid({
           // マスの無い所は描かない（間と同じく空白にして背景を見せる。空きは studio の編集で押す場所のためのもの）
           tile ? (
             <TileButton
-              key={key}
+              // 対戦の画面では、レベルが上がったらマスを作り直して板を落とす動きを 1 回出す
+              key={
+                fill
+                  ? `${key}-${territories?.find((t) => t.x === x && t.y === y)?.level ?? landLevels.find((l) => l.x === x && l.y === y)?.level ?? 1}`
+                  : key
+              }
               position={{ x, y }}
               tile={tile}
               pair={pairLabel({ tiles, pairs }, tile)}
@@ -297,6 +347,11 @@ export function BoardGrid({
                   ? onTile
                   : undefined
               }
+              effect={
+                tileEffect && tileEffect.x === x && tileEffect.y === y
+                  ? tileEffect
+                  : undefined
+              }
             />
           ) : (
             <span key={key} />
@@ -316,6 +371,8 @@ export function BoardGrid({
     <fieldset
       aria-label="ボードの格子"
       className={fill ? styles.fillFieldset : undefined}
+      // 押せるマスが多いときは、光の強弱の幅を小さくする（盤面が光で埋まらないように）
+      data-many={selectable.length > 6 || undefined}
       style={{ border: "none", margin: 0, padding: 0, minInlineSize: 0 }}
     >
       <div className={fill ? styles.fillControls : styles.controls}>
@@ -343,7 +400,7 @@ export function BoardGrid({
           title="キー: 0"
           aria-keyshortcuts="0"
           onClick={() => {
-            setAnimated(true);
+            setAnimated(ZOOM_DURATION);
             setView(null);
           }}
         >
@@ -405,7 +462,7 @@ export function BoardGrid({
             transformOrigin: "0 0",
             transition:
               animated && !dragging
-                ? `transform ${ZOOM_DURATION}ms ease-out`
+                ? `transform ${animated}ms ease-in-out`
                 : "none",
             transform: shown
               ? `translate(${shown.x}px, ${shown.y}px) scale(${shown.scale}) scaleY(0.5) rotate(45deg)`
@@ -435,13 +492,16 @@ function TileSymbolMark({ symbol }: { symbol: TileSymbol }) {
 function PlayerStandee({
   color,
   current,
+  beckon,
 }: {
   color: string;
   current: boolean;
+  beckon: boolean;
 }) {
   return (
     <svg
       className={styles.standee}
+      data-beckon={beckon || undefined}
       width="22"
       height="34"
       viewBox="0 0 28 44"
@@ -535,6 +595,13 @@ function CreatureStandee({ color }: { color: string }) {
 }
 
 // ふだんは表示だけで押せないが、マスの名前（aria-label）で見つけられるよう button のまま写している。領地を選ぶ順番でだけ押せる
+export type TileEffect = {
+  x: number;
+  y: number;
+  key: string;
+  kind: "toll" | "land" | "creature";
+};
+
 function TileButton({
   position,
   tile,
@@ -546,6 +613,7 @@ function TileButton({
   previewed,
   selected,
   onSelect,
+  effect,
 }: {
   position: Position;
   tile: Tile;
@@ -558,8 +626,12 @@ function TileButton({
   previewed: boolean;
   selected: boolean;
   onSelect: ((position: Position) => void) | undefined;
+  effect?: TileEffect;
 }) {
   const text = tileText(tile, pair);
+  const tollTaken = effect?.kind === "toll" ? effect.key : undefined;
+  const heading = pieces.find((piece) => piece.heading)?.heading;
+  const risen = effect?.kind === "creature" ? effect.key : undefined;
   const symbol = tileSymbol(tile);
   const pieceNames = pieces.map((piece) => `駒 ${piece.label}`).join(" ");
   const territoryName = territory
@@ -584,6 +656,7 @@ function TileButton({
       data-selectable={onSelect !== undefined ? "true" : undefined}
       data-previewed={previewed ? "true" : undefined}
       data-selected={selected ? "true" : undefined}
+      data-leveled={(territory?.level ?? landLevel) > 1 || undefined}
       onClick={() => onSelect?.(position)}
       style={{
         ...paint(tile),
@@ -609,7 +682,38 @@ function TileButton({
           className={styles.cornerUpright}
           style={{ top: "50%", left: "30%", marginTop: -14 }}
         >
-          <CreatureStandee color={territory.color} />
+          <span className={styles.rise} style={{ display: "block" }}>
+            {/* 起き上がる動きと重ならないよう、受け取る動きは内側の要素に当てる。key で通行料のたびに作り直して 1 回動かす */}
+            <span
+              key={tollTaken ?? risen ?? "still"}
+              className={
+                tollTaken ? styles.take : risen ? styles.rise : undefined
+              }
+              style={{ display: "block" }}
+            >
+              <CreatureStandee color={territory.color} />
+            </span>
+          </span>
+        </span>
+      )}
+      {effect && effect.kind !== "toll" && (
+        // 領地コマンドの的になったマス: 光の輪が広がる
+        <span
+          key={`burst-${effect.key}`}
+          aria-hidden
+          className={styles.burst}
+        />
+      )}
+      {territory && tollTaken && (
+        // 通行料の硬貨: 駒の頭の上から、弧を描いて領地のクリーチャーへ飛ぶ（デザインシステムの Motion「通行料」）
+        <span key={`coins-${tollTaken}`} aria-hidden className={styles.coins}>
+          {[0, 1, 2].map((index) => (
+            <span
+              key={index}
+              className={styles.coin}
+              style={{ animationDelay: `${index * 140}ms` }}
+            />
+          ))}
         </span>
       )}
       {territory && (
@@ -625,6 +729,34 @@ function TileButton({
             : territory.toll}
         </span>
       )}
+      {heading && (
+        // 進行方向の矢印: 床に描いた向きの印として、マスの縁の進む側に置く（盤面と一緒に傾くよう、立ち絵にしない）
+        <span
+          aria-hidden
+          data-testid="piece-heading"
+          className={styles.heading}
+          style={{
+            left: `${50 + heading.dx * 62}%`,
+            top: `${50 + heading.dy * 62}%`,
+            transform: `translate(-50%, -50%) rotate(${(Math.atan2(heading.dy, heading.dx) * 180) / Math.PI}deg)`,
+            ...({
+              "--nudge-x": heading.dx * 7,
+              "--nudge-y": heading.dy * 7,
+            } as CSSProperties),
+          }}
+        >
+          <svg
+            viewBox="0 0 36 24"
+            width="36"
+            height="24"
+            aria-hidden="true"
+            style={{ display: "block" }}
+          >
+            <path d="M3 3 14 12 3 21 7 12z" />
+            <path d="M17 3 28 12 17 21 21 12z" />
+          </svg>
+        </span>
+      )}
       {pieces.length > 0 && (
         // プレイヤーの駒は、マスの中央の少し右（回す前の右上寄り）に立てる。同じマスの人は左右に少しずつずらして並べる
         <span
@@ -638,6 +770,7 @@ function TileButton({
               key={piece.label}
               color={piece.color ?? "var(--piece-fallback)"}
               current={piece.current ?? false}
+              beckon={piece.beckon ?? false}
             />
           ))}
         </span>

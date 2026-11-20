@@ -84,34 +84,294 @@ export function magicText(value: number): string {
   return NUMBER.format(value);
 }
 
-// 対戦の画面の 1 歩の待ち。戦闘のアイテムを選ぶ過程（「アイテムを選んでいます」→ 伏せたアイテムが重なる）を、NPC どうしでも
-// 目で追えるよう、侵略の開始とアイテムを選ぶ・選ばないの出来事を長く見せる（2026-11-20 オーナー）。ほかはデバッグの画面と同じ
-const BATTLE_ENTER_MS = 1200;
-const ITEM_CHOICE_MS = 1500;
-const BATTLE_ENTER_EVENTS = new Set([
+// 対戦の画面の 1 歩の待ちは「当てる前の間」と「直前に当てた出来事を見せる間」の和。当てる前の間は、その出来事が来る前に見せておく
+// もの（戦闘のアイテムを選ぶ過程「アイテムを選んでいます」・手放す領地へカメラが寄る）。見せる間は、当てたときに始まる動き（立ち絵が
+// 起き上がる・名札の数が動く）が終わって目で追えるまで。以前は当てる前の間だけで、配置や通行料の動きが次の出来事の短い待ち（300ms）の間に
+// 打ち切られ、寄ったカメラも引かずに次へ進んでいた（2026-11-20 オーナーのレビュー）。ここに無い出来事はデバッグの画面と同じ
+const LEAD_IN_MS: Record<string, number> = {
+  // サイコロ: 出るまでの間（目が止まるまでは、次の最初の 1 歩を待たせる。DICE_SHOWN_MS）
+  MatchDiceRolledEvent: 400,
+  // 歩く: 1 マス跳ぶ 260ms ＋ 着地 120ms
+  MatchPieceMovedEvent: 380,
+  // 止まってから、配置・通行料などが起きるまでの一呼吸
+  MatchCreaturePlacedEvent: 400,
+  MatchTollPaidEvent: 400,
+  // 手放す・領地コマンド: 当てる前にカメラが的のマスへ寄る間（CAMERA_MOVE_MS ＋ 少し見せる）
+  MatchTerritoryRelinquishedEvent: 1000,
+  MatchLandLeveledUpEvent: 1000,
+  MatchLandElementChangedEvent: 1000,
+  MatchCreatureExchangedEvent: 1000,
+  MatchCreatureMovedEvent: 1000,
+  MatchTerritoryInvadedEvent: 1200,
+  MatchTerritoryInvadedByMoveEvent: 1200,
+  MatchItemUsedEvent: 1500,
+  MatchCreatureUsedAsItemEvent: 1500,
+  MatchItemSkippedEvent: 1500,
+  // 番が替わる前の一呼吸
+  MatchTurnEndedEvent: 600,
+  // 始まりの順番・配った手札は、描くものが無い（始まりの発表で順番を見せている）
+  MatchTurnOrderDecidedEvent: 0,
+  MatchHandsDealtEvent: 0,
+};
+
+// 当てた後に見せる間（当てたときに始まる動きの長さ ＋ 少し見せる）
+const HOLD_AFTER_MS: Record<string, number> = {
+  // 配置: 立ち絵が台座から起き上がる 600ms ＋ 見せる
+  MatchCreaturePlacedEvent: 1200,
+  // 通行料: 名札が弾んで数が動く ＋ 見せる
+  MatchTollPaidEvent: 1200,
+  // 手放す: クリーチャーが消えたのを見せる
+  MatchTerritoryRelinquishedEvent: 700,
+  // 領地コマンド: 板が落ちる・光の輪が広がる・クリーチャーが起き上がり直すのを見せる
+  MatchLandLeveledUpEvent: 1100,
+  MatchLandElementChangedEvent: 1100,
+  MatchCreatureExchangedEvent: 1100,
+  MatchCreatureMovedEvent: 1100,
+};
+
+const PRE_CLOSE_UP_EVENTS = new Set([
+  "MatchTerritoryRelinquishedEvent",
+  "MatchLandLeveledUpEvent",
+  "MatchLandElementChangedEvent",
+  "MatchCreatureExchangedEvent",
+  "MatchCreatureMovedEvent",
+]);
+
+// カメラの寄る・引くにかける時間（BoardGrid の camera の transition）
+export const CAMERA_MOVE_MS = 600;
+
+// カメラが寄る出来事（配置・通行料・侵略・手放す・領地コマンド）。侵略は戦闘の画面がそのまま開くので、ここでは引かない（戦闘の最初の
+// 出来事で引く）。領地コマンドも的のマスに寄る（2026-11-20 オーナーのレビュー）
+export const CAMERA_CLOSE_UP_EVENTS = new Set([
+  "MatchCreaturePlacedEvent",
+  "MatchTollPaidEvent",
   "MatchTerritoryInvadedEvent",
-  "MatchTerritoryInvadedByMoveEvent",
+  ...PRE_CLOSE_UP_EVENTS,
 ]);
-const ITEM_CHOICE_EVENTS = new Set([
-  "MatchItemUsedEvent",
-  "MatchCreatureUsedAsItemEvent",
-  "MatchItemSkippedEvent",
-]);
+
+// 当てる前から的のマスへ寄る出来事（手放すは当てた後にクリーチャーが消えているため、領地コマンドは変わるところを寄って見せるため）
+export function closesUpBefore(event: PlayEvent | null): boolean {
+  return event !== null && PRE_CLOSE_UP_EVENTS.has(event.__typename);
+}
+
+// カメラが寄るマス。止まったマスで起きる出来事（配置・通行料・侵略）は無いので、呼び出し側が駒の位置を使う
+export function closeUpPosition(
+  event: PlayEvent,
+): { x: number; y: number } | null {
+  if (event.__typename === "MatchCreatureMovedEvent") return event.to ?? null;
+  if (PRE_CLOSE_UP_EVENTS.has(event.__typename) && "position" in event) {
+    return event.position ?? null;
+  }
+  return null;
+}
+
+// 寄ったマスの動き（BoardGrid の tileEffect の種類）
+export function tileEffectKind(
+  event: PlayEvent,
+): "toll" | "land" | "creature" | null {
+  switch (event.__typename) {
+    case "MatchTollPaidEvent":
+      return "toll";
+    case "MatchLandLeveledUpEvent":
+    case "MatchLandElementChangedEvent":
+      return "land";
+    case "MatchCreatureExchangedEvent":
+    case "MatchCreatureMovedEvent":
+      return "creature";
+    default:
+      return null;
+  }
+}
+
+// 寄ったカメラを、見せる間がたったら引き、引き終わるまで次の出来事を待たせる出来事
+export function cameraReturnsAfter(event: PlayEvent | null): boolean {
+  return (
+    event !== null &&
+    CAMERA_CLOSE_UP_EVENTS.has(event.__typename) &&
+    event.__typename !== "MatchTerritoryInvadedEvent"
+  );
+}
+
+// 当てた後に見せる間（カメラが引き始めるまで）
+export function holdAfterMs(event: PlayEvent | null): number {
+  return event === null ? 0 : (HOLD_AFTER_MS[event.__typename] ?? 0);
+}
 
 // 戦闘の結果の札を見せる間（次の出来事を待たせて、裏でコマが進まないようにする。2026-11-20 オーナー）
-const RESULT_HOLD_MS = 1800;
+export const RESULT_HOLD_MS = 1800;
 
+// サイコロの目が止まるまで（600ms めまぐるしく変える ＋ 320ms 弾む ＋ 少し見せる）。最初の 1 歩をこの間待たせ、目が止まる前に駒が
+// 動き出さないようにする（2026-11-20 オーナー）
+export const DICE_SHOWN_MS = 1200;
+
+// 1 歩の待ちの内訳。lead は当てる前の間、hold は直前の出来事を見せる間とカメラが引く間
+function screenEventParts(
+  event: PlayEvent,
+  frame: MatchFrame | undefined,
+  last: PlayEvent | null,
+): { lead: number; hold: number } {
+  if (showsBattleResult(frame)) return { lead: RESULT_HOLD_MS, hold: 0 };
+  if (justRolled(frame)) return { lead: DICE_SHOWN_MS, hold: 0 };
+  // 続けて同じマスで起きるとき（通行料 → 手放す など）も、いったん引いてから次へ
+  const back = cameraReturnsAfter(last) ? CAMERA_MOVE_MS : 0;
+  return {
+    lead: LEAD_IN_MS[event.__typename] ?? eventDurationMs(event),
+    hold: holdAfterMs(last) + back,
+  };
+}
+
+// event は次に当てる出来事、frame は当てる前のフレーム、last は直前に当てた出来事
 export function screenEventDurationMs(
   event: PlayEvent,
   frame?: MatchFrame,
+  last: PlayEvent | null = null,
 ): number {
-  if (showsBattleResult(frame)) return RESULT_HOLD_MS;
-  if (ITEM_CHOICE_EVENTS.has(event.__typename)) return ITEM_CHOICE_MS;
-  if (BATTLE_ENTER_EVENTS.has(event.__typename)) return BATTLE_ENTER_MS;
-  return eventDurationMs(event);
+  const { lead, hold } = screenEventParts(event, frame, last);
+  return lead + hold;
+}
+
+// 最後の 1 歩の向き（進行方向の矢印）。隣のマスへの 1 歩だけを向きにし、転送円・橋などで離れたマスへ移ったときは向きにしない
+// （向きを決めるのは事実の前後の位置だけで、次にどこへ進むかの決まりは画面に持たない。止まりうるマスは core が返すようになってから）
+export function stepHeading(
+  from: { x: number; y: number } | undefined,
+  to: { x: number; y: number },
+): { dx: number; dy: number } | null {
+  if (!from) return null;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  return Math.abs(dx) + Math.abs(dy) === 1 ? { dx, dy } : null;
+}
+
+// 対戦が始まった時点（版 1 の前）のフレーム。部屋の準備完了から移ってきたときは、ここから始まりのイベントを順に再生する
+// （core が NPC の番を先に進めるので、開いた時点から再生すると NPC の最初の動きが見えなかった。2026-11-20 オーナー）。
+// 全員が拠点に立ち、魔力と総魔力は開始時の魔力、領地もレベルも無く、ラウンド 1 で順番の最初の人の番。参加者・ボード・順番は
+// 開いた時点の値と同じ。手札だけは始まりの中身がイベントに無い（配った枚数だけ）ので、開いた時点の手札のままにする
+// （再生するのは始まった直後の自分より前の NPC の番だけで、自分の手札は変わらず、NPC の手札は画面に出さない）。
+// 開いた時点の版まで再生したら、開いた時点のフレームにそろえ直す（use-match-playback.ts）ので、途中の違いは残らない
+export function startFrame(
+  latest: MatchFrame,
+  base: { x: number; y: number },
+  startingMagic: number,
+): MatchFrame {
+  const first = latest.participants
+    .map((participant, seat) => ({ seat, turn: participant.turnOrder }))
+    .sort((a, b) => a.turn - b.turn)[0]?.seat;
+  return {
+    ...latest,
+    revision: 0,
+    round: 1,
+    phase: null,
+    dice: null,
+    diceFaces: [],
+    remainingSteps: 0,
+    currentParticipant: first ?? null,
+    participants: latest.participants.map((participant) => ({
+      ...participant,
+      position: base,
+      magic: startingMagic,
+      totalMagic: startingMagic,
+      discardPile: [],
+      lastingSpellEffect: null,
+      passedCheckpoints: [],
+      rewardReceived: false,
+      rewardCards: [],
+    })),
+    territories: [],
+    invasion: null,
+    battle: null,
+    landLevels: [],
+    landElements: [],
+    outcome: null,
+  };
+}
+
+// 参加者ごとの最後の 1 歩の向きを、当てたイベントの並びから出す（全員が拠点から始まり、位置を変えるのは駒が進むイベントだけ）。
+// 画面を開く前の歩みも、開いたときに読むイベントに入っているので、読み直しても自分の番の前から向きがわかる
+export function headingsFromEvents(
+  events: PlayEvent[],
+  base: { x: number; y: number },
+): Record<number, { dx: number; dy: number } | null> {
+  const positions = new Map<number, { x: number; y: number }>();
+  const headings: Record<number, { dx: number; dy: number } | null> = {};
+  for (const event of [...events].sort((a, b) => a.revision - b.revision)) {
+    if (event.__typename !== "MatchPieceMovedEvent" || !event.to) continue;
+    const seat = event.participant ?? 0;
+    headings[seat] = stepHeading(positions.get(seat) ?? base, event.to);
+    positions.set(seat, event.to);
+  }
+  return headings;
+}
+
+// 演出の速さ（デザインシステムの Motion）。速いは時間を半分、演出を省くは動かさずに終わりの形へすぐ移す
+export type MotionSpeed = "normal" | "fast" | "none";
+export type MotionSpeeds = { mine: MotionSpeed; others: MotionSpeed };
+
+const SPEED_FACTORS: Record<MotionSpeed, number> = {
+  normal: 1,
+  fast: 0.5,
+  none: 0,
+};
+
+export const MOTION_SPEED_LABELS: Record<MotionSpeed, string> = {
+  normal: "通常",
+  fast: "速い",
+  none: "演出を省く",
+};
+
+// 既定は、自分の番は通常、ほかの人（NPC を含む）の番は速い（デザインシステムの提案）
+export const DEFAULT_MOTION_SPEEDS: MotionSpeeds = {
+  mine: "normal",
+  others: "fast",
+};
+
+// 出来事を当てる前の今の番で、自分の番かほかの人の番の速さを選ぶ。prefers-reduced-motion のときは演出を省く
+export function motionSpeedFor(
+  frame: MatchFrame,
+  myIndex: number,
+  speeds: MotionSpeeds,
+  reducedMotion: boolean,
+): MotionSpeed {
+  if (reducedMotion) return "none";
+  return frame.currentParticipant === myIndex ? speeds.mine : speeds.others;
+}
+
+export function motionDurationMs(
+  event: PlayEvent,
+  frame: MatchFrame,
+  speed: MotionSpeed,
+  last: PlayEvent | null = null,
+): number {
+  const { lead, hold } = screenEventParts(event, frame, last);
+  return Math.round(lead * SPEED_FACTORS[speed] + hold * HOLD_FACTORS[speed]);
+}
+
+export function motionFactor(speed: MotionSpeed): number {
+  return SPEED_FACTORS[speed];
+}
+
+// 寄って見せる間とカメラの寄る・引くは、速いでも 3/4 までにとどめる（半分では寄ってすぐ引き、何が起きたか目で追えなかった。
+// 2026-11-20 オーナーのレビュー）
+const HOLD_FACTORS: Record<MotionSpeed, number> = {
+  normal: 1,
+  fast: 0.75,
+  none: 0,
+};
+
+export function holdFactor(speed: MotionSpeed): number {
+  return HOLD_FACTORS[speed];
 }
 
 // 戦闘の結果が、直前の出来事で出たところか（結果の札を見せている間）。次の出来事を当てると highlight が消える
 export function showsBattleResult(frame: MatchFrame | undefined): boolean {
   return frame?.battle?.highlight?.part === "result";
+}
+
+// サイコロを振った直後か（まだ 1 歩も歩いていない）。サイコロを大きく見せている間
+export function justRolled(frame: MatchFrame | undefined): boolean {
+  return (
+    frame !== undefined &&
+    frame.dice !== null &&
+    frame.dice > 0 &&
+    frame.remainingSteps === frame.dice
+  );
 }
