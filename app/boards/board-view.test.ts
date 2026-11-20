@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   boardShortcut,
+  centerOn,
   clamp,
   fitView,
   initialView,
@@ -168,5 +169,24 @@ describe("initialView（最初の倍率）", () => {
     );
     assert.ok(Math.abs(shrunk.x - twice.x) < 1e-9);
     assert.ok(Math.abs(shrunk.y - twice.y) < 1e-9);
+  });
+});
+
+describe("centerOn（カメラ）", () => {
+  const size = { width: 800, height: 448 };
+
+  it("倍率は変えない", () => {
+    assert.equal(
+      centerOn({ scale: 0.7, x: 10, y: 20 }, size, { x: 3, y: 4 }).scale,
+      0.7,
+    );
+  });
+
+  it("(0, 0) のマスの中心を、枠の中央へ動かす", () => {
+    const view = centerOn({ scale: 1, x: 0, y: 0 }, size, { x: 0, y: 0 });
+    assert.ok(Math.abs(view.x - size.width / 2) < 1e-9);
+    assert.ok(
+      Math.abs(view.y - (size.height / 2 - (24 * 2) / Math.SQRT2 / 2)) < 1e-9,
+    );
   });
 });

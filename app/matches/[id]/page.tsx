@@ -1,5 +1,6 @@
 import { callCore } from "@/lib/core";
 import { currentPlayer } from "@/lib/player";
+import { first } from "@/lib/search-params";
 import { ErrorText, PageShell, TextLink } from "../../ui";
 import { matchDebugQuery } from "./debug/operations";
 import { matchScreenData } from "./match-screen-data";
@@ -23,8 +24,11 @@ function Message({ children }: { children: string }) {
 // 対戦の画面（game#117）。読むものはデバッグの画面と同じ match(id) で、表示はイベントの再生で作る（match-screen-view.tsx）
 export default async function MatchPage({
   params,
+  searchParams,
 }: PageProps<"/matches/[id]">) {
   const { id } = await params;
+  // 部屋の準備完了から移ってきたとき（対戦を始めたところ）だけ、始まりの発表を出す
+  const starting = first((await searchParams).start) === "1";
   if (!UUID_PATTERN.test(id)) {
     return <Message>この対戦は見つかりません</Message>;
   }
@@ -55,12 +59,14 @@ export default async function MatchPage({
       latest={latest}
       operations={operations}
       roundLimit={match.rules.roundLimit}
+      startingMagic={match.rules.startingMagic}
       base={base}
       board={board}
       myIndex={match.participants.findIndex(
         (participant) => participant.playerId === playerId,
       )}
       roomId={match.roomId ?? null}
+      starting={starting && match.outcome === null}
     />
   );
 }

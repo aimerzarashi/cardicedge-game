@@ -4,9 +4,10 @@
   position: absolute;
   inset: 0;
   z-index: 4;
-  background: color-mix(in srgb, var(--ink) 36%, transparent);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+  /* 盤面の駒・札が透けてカードと値の欄の邪魔にならないよう強くぼかす（6px では盤面が読めてしまった。2026-11-20 オーナー） */
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
 .stage {
@@ -16,11 +17,13 @@
   top: 40%;
   z-index: 6;
   transform: translate(-50%, -50%);
-  width: min(900px, calc(100% - 32px));
+  width: min(1080px, calc(100% - 32px));
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
+  /* 伏せたアイテムを、クリーチャーのカードから内側へずらす幅 */
+  --behind-shift: 36px;
 }
 
 .scene {
@@ -42,11 +45,12 @@
   paint-order: stroke fill;
 }
 
-/* 片方: カード（台座の上）と、そのすぐ内側の値の欄 */
+/* 片方: カード（台座の上）と、その内側の値の欄。伏せたアイテムが内側へはみ出す分（--behind-shift）に余白を足して離す
+   （アイテムが値の欄にかぶっていた。2026-11-20 オーナーのレビュー） */
 .side {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: calc(var(--behind-shift) + var(--space-6));
 }
 .side[data-side="defender"] {
   flex-direction: row-reverse;
@@ -60,7 +64,8 @@
 .cardWrap {
   /* カードの部品は --card-detail-width の幅で描くので、戦闘の間だけ小さくする（中の要素に幅を当てると、カードが枠からはみ出して
      値の欄を隠したため） */
-  --card-detail-width: 170px;
+  /* 名札・手札・番号の欄と重ならない大きさで、できるだけ大きく出す（画面の高さに合わせる。2026-11-20 オーナー） */
+  --card-detail-width: clamp(170px, 28vh, 260px);
   position: relative;
   flex: none;
   width: var(--card-detail-width);
@@ -76,17 +81,21 @@
     opacity 500ms ease-in;
 }
 
-/* 伏せたアイテム: クリーチャーの後ろに、内側へ 44px・上へ 34px ずらし、4° 傾けて重ねる */
+/* アイテムを選ぶ間は手札と番号の欄が下に出るので、少し小さくする */
+.stage[data-compact="true"] .cardWrap {
+  --card-detail-width: clamp(150px, 24vh, 220px);
+}
+/* 伏せたアイテム: クリーチャーの後ろに、内側へ --behind-shift・上へ 34px ずらし、4° 傾けて重ねる */
 .behind {
   position: absolute;
   top: -34px;
-  left: 44px;
+  left: var(--behind-shift);
   z-index: 0;
   transform: rotate(4deg);
 }
 .side[data-side="defender"] .behind {
   left: auto;
-  right: 44px;
+  right: var(--behind-shift);
   transform: rotate(-4deg);
 }
 .front {
@@ -187,6 +196,9 @@
   font-weight: 700;
 }
 .itemUsed {
+  /* 使ったアイテム: 表に返して honey の光を広げ、弱い縁を残す */
+  display: inline-block;
+  animation: useItem 900ms ease-out both;
   padding: 2px 6px;
   border: 1.5px solid var(--ink);
   border-radius: var(--radius-sm);
@@ -354,5 +366,176 @@
   .side,
   .side[data-side="defender"] {
     flex-direction: row;
+  }
+}
+
+@keyframes useItem {
+  0% {
+    transform: rotateY(90deg);
+    box-shadow: 0 0 0 2px var(--honey);
+  }
+  45% {
+    transform: none;
+    box-shadow:
+      0 0 0 3px var(--honey),
+      0 0 18px 6px var(--honey);
+  }
+  100% {
+    box-shadow: 0 0 0 2px var(--honey);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .itemUsed {
+    animation: none;
+  }
+}
+
+/* 攻撃: 攻撃する側のカードが相手へ踏み込んで戻る */
+.side[data-striking="true"] .cardWrap {
+  animation: lunge 420ms cubic-bezier(0.45, 0, 0.35, 1);
+}
+.side[data-side="defender"][data-striking="true"] .cardWrap {
+  animation-name: lungeLeft;
+}
+@keyframes lunge {
+  45% {
+    transform: translateX(48px) rotate(4deg);
+  }
+}
+@keyframes lungeLeft {
+  45% {
+    transform: translateX(-48px) rotate(-4deg);
+  }
+}
+
+/* 使ったアイテムの紙のカード: 前へ出して表に返し、光らせて後ろへ戻る（420ms ＋ 420ms ＋ 光 ＋ 戻る 580ms） */
+.usedCard {
+  position: absolute;
+  top: -34px;
+  left: var(--behind-shift);
+  z-index: 0;
+  width: calc(var(--card-detail-width) * 0.8);
+  aspect-ratio: 5 / 7;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 8px;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 2px var(--honey);
+  transform: rotate(4deg);
+  animation: useCard 1600ms cubic-bezier(0.45, 0, 0.35, 1) both;
+}
+.side[data-side="defender"] .usedCard {
+  left: auto;
+  right: var(--behind-shift);
+  transform: rotate(-4deg);
+}
+.usedCard span {
+  padding: 3px 6px;
+  background: var(--paper-raised);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-display);
+  font-size: 15px;
+}
+@keyframes useCard {
+  0% {
+    z-index: 0;
+    transform: translateY(0) rotateY(180deg);
+  }
+  25% {
+    z-index: 3;
+    transform: translate(-30px, 40px) rotateY(180deg) scale(1.05);
+  }
+  50% {
+    z-index: 3;
+    transform: translate(-30px, 40px) rotateY(0deg) scale(1.05);
+    box-shadow:
+      0 0 0 3px var(--honey),
+      0 0 24px 8px var(--honey);
+  }
+  75% {
+    z-index: 3;
+    transform: translate(-30px, 40px) scale(1.05);
+  }
+  100% {
+    z-index: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .side[data-striking="true"] .cardWrap,
+  .usedCard {
+    animation: none;
+  }
+}
+
+/* 使ったアイテムをカードで見せるとき: 紙の札の枠を外し、裏（伏せ札）と表（アイテムのカード）を背中合わせに置いて返す。
+   大きさはクリーチャーのカードと同じ（.cardWrap の --card-detail-width。2026-11-20 オーナー） */
+.usedCard[data-face="card"] {
+  width: var(--card-detail-width);
+  aspect-ratio: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  transform-style: preserve-3d;
+}
+.usedFront,
+.usedBack {
+  backface-visibility: hidden;
+}
+.usedBack {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+}
+
+/* 使わなかったとき: 伏せ札を前へ出して返すと「アイテムなし」の紙で、そのまま下へ落として消す（使ったときと同じ間で、
+   伏せている間は使ったか見分けさせない。2026-11-20 オーナー） */
+.noItem {
+  width: var(--card-detail-width);
+  aspect-ratio: 5 / 7;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper);
+  border: var(--stroke-ink) dashed var(--ink-muted);
+  border-radius: var(--radius-md);
+  font-family: var(--font-display);
+  font-size: 20px;
+  color: var(--ink-muted);
+}
+.usedCard[data-empty="true"] {
+  animation: useNone 1600ms cubic-bezier(0.45, 0, 0.35, 1) both;
+}
+@keyframes useNone {
+  0% {
+    z-index: 0;
+    transform: translateY(0) rotateY(180deg);
+  }
+  25% {
+    z-index: 3;
+    transform: translate(-30px, 40px) rotateY(180deg) scale(1.05);
+  }
+  50%,
+  70% {
+    z-index: 3;
+    opacity: 1;
+    transform: translate(-30px, 40px) rotateY(0deg) scale(1.05);
+  }
+  100% {
+    z-index: 3;
+    opacity: 0;
+    transform: translate(-30px, 140px) rotate(14deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .usedCard[data-empty="true"] {
+    animation: none;
+    opacity: 0;
   }
 }

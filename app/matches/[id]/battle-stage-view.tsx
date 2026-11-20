@@ -34,6 +34,9 @@ export type BattleCards = {
   defenderSeat: number;
   attackerOwner: string;
   defenderOwner: string;
+  // 使ったアイテム（援護のクリーチャーを含む）のカード。戦闘のフレームは名前しか持たないので、使った出来事のカードを画面が控えて渡す
+  attackerItem?: FrameCard | null;
+  defenderItem?: FrameCard | null;
 };
 
 // 領地のクリーチャーは名前と AT だけを持つので、希少度と属性の無い表にする（属性の色の代わりに land-neutral の地）
@@ -74,35 +77,82 @@ function Side({
   which: role,
   side,
   card,
+  itemCard,
   seat,
   owner,
   started,
   outcome,
   damage,
+  striking,
 }: {
   which: "attacker" | "defender";
   side: FrameBattleSide;
   card: FrameCard | { id: string; name: string; attack: number } | null;
+  itemCard: FrameCard | null;
   seat: number;
   owner: string;
   // 戦闘が始まった（アイテムを表に返して効果を当てた）か
   started: boolean;
   outcome: "win" | "lose" | null;
   damage: number | null;
+  // 相手へ攻撃した（相手のダメージが出た）ところ。相手へ踏み込む
+  striking: boolean;
 }) {
   const bar = hitPointsBar(side);
+  // アイテムを選び終えた（使う・使わないのどちらでも）。使わないときも伏せ札を重ね、戦闘が始まるまで相手に見分けさせない
+  // （駆け引きのため。2026-11-20 オーナー）
+  const chosen = side.item !== undefined;
   return (
     <div
       className={styles.side}
       data-side={role}
       data-outcome={outcome ?? undefined}
+      data-striking={striking || undefined}
       data-testid={`battle-${role}`}
     >
       <div className={styles.cardWrap}>
-        {/* 選んだアイテムは、戦闘が始まるまで伏せ札の覆いでクリーチャーの後ろに重ねる（中身を相手に見せない） */}
-        {side.item && !started && (
+        {/* 選んだアイテムは、戦闘が始まるまで伏せ札の覆いでクリーチャーの後ろに重ねる（中身を相手に見せない）。使わないときも同じ */}
+        {chosen && !started && (
           <div className={styles.behind}>
             <CardSleeve label="伏せたアイテム" />
+          </div>
+        )}
+        {/* 使ったアイテム: 持ち上げてクリーチャーの前へ出し、表に返して honey の光を広げ、表のまま後ろへ戻す。
+            裏は伏せ札の覆い、表はアイテムのカード（使った出来事のカード）。控えが無いとき（開いた時点で戦闘の途中）は名前の紙で見せる */}
+        {/* 使わなかった: 伏せ札を前へ出して返し、「アイテムなし」を見せて落とす */}
+        {side.item === null && started && (
+          <div
+            className={styles.usedCard}
+            data-face="card"
+            data-empty="true"
+            aria-hidden
+          >
+            <div className={`${styles.usedFront} ${styles.noItem}`}>
+              <span>アイテムなし</span>
+            </div>
+            <div className={styles.usedBack}>
+              <CardSleeve label="伏せたアイテム" />
+            </div>
+          </div>
+        )}
+        {side.item && started && (
+          <div
+            className={styles.usedCard}
+            data-face={itemCard ? "card" : undefined}
+            aria-hidden
+          >
+            {itemCard ? (
+              <>
+                <div className={styles.usedFront}>
+                  <Card face={faceOf(itemCard)} flippable={false} />
+                </div>
+                <div className={styles.usedBack}>
+                  <CardSleeve label={side.item} />
+                </div>
+              </>
+            ) : (
+              <span>{side.item}</span>
+            )}
           </div>
         )}
         <div className={styles.front}>
@@ -157,14 +207,14 @@ function Side({
           ))}
         </div>
         <div className={styles.item}>
-          {side.item === undefined ? (
+          {!chosen ? (
             "アイテム: 選んでいます"
+          ) : !started ? (
+            "アイテム: 伏せて置いた"
           ) : side.item === null ? (
             "アイテム: なし"
-          ) : started ? (
-            <span className={styles.itemUsed}>アイテム「{side.item}」</span>
           ) : (
-            "アイテム: 伏せて置いた"
+            <span className={styles.itemUsed}>アイテム「{side.item}」</span>
           )}
         </div>
       </div>
@@ -178,10 +228,13 @@ export function BattleStageView({
   battle,
   scene,
   cards,
+  compact = false,
 }: {
   battle: FrameBattle;
   scene: keyof typeof BATTLE_SCENE_LABELS;
   cards: BattleCards;
+  // アイテムを選ぶ手札と欄が下に出ている間は、カードを少し小さくする
+  compact?: boolean;
 }) {
   const started =
     scene === "firstStrike" || scene === "secondStrike" || scene === "result";
@@ -207,6 +260,7 @@ export function BattleStageView({
         aria-label="戦闘"
         data-testid="battle-stage"
         data-scene={scene}
+        data-compact={compact}
       >
         <p
           className={styles.scene}
@@ -219,11 +273,13 @@ export function BattleStageView({
           which="attacker"
           side={battle.attacker}
           card={cards.attacker}
+          itemCard={cards.attackerItem ?? null}
           seat={cards.attackerSeat}
           owner={cards.attackerOwner}
           started={started}
           outcome={outcomeOf("attacker")}
           damage={damageOf("ATTACKER", battle.attacker)}
+          striking={damageOf("DEFENDER", battle.defender) !== null}
         />
         <span className={styles.vs} aria-hidden>
           vs
@@ -232,11 +288,13 @@ export function BattleStageView({
           which="defender"
           side={battle.defender}
           card={cards.defender}
+          itemCard={cards.defenderItem ?? null}
           seat={cards.defenderSeat}
           owner={cards.defenderOwner}
           started={started}
           outcome={outcomeOf("defender")}
           damage={damageOf("DEFENDER", battle.defender)}
+          striking={damageOf("ATTACKER", battle.attacker) !== null}
         />
         {battle.result && (
           <p className={styles.result} data-testid="battle-result">

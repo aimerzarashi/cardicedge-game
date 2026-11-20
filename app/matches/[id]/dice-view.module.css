@@ -1,0 +1,64 @@
+/* 紙のサイコロ（デザインシステムの Motion の見本と同じ形）: paper-raised の箱に ink の線と数。少し上から現れ、
+   数をめまぐるしく変えてから ease-hop で弾んで止まる */
+.dice {
+  display: inline-flex;
+  gap: 6px;
+  vertical-align: middle;
+}
+.die {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  box-sizing: border-box;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  animation: appear 160ms ease-out both;
+}
+.die[data-done="true"] {
+  animation: land 320ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes land {
+  0% {
+    transform: scale(1.25) rotate(-8deg);
+  }
+  50% {
+    transform: scale(0.95) rotate(3deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .die,
+  .die[data-done="true"] {
+    animation: none;
+  }
+}
+
+/* 吹き出しの中の小さなサイコロ（動かさない） */
+.dice[data-small="true"] .die {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  font-size: 16px;
+  box-shadow: none;
+  animation: none;
+}

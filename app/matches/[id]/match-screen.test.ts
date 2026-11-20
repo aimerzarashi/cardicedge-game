@@ -1,11 +1,23 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  cameraReturnsAfter,
+  closesUpBefore,
+  closeUpPosition,
   frameCardInput,
   handChoices,
+  headingsFromEvents,
+  holdAfterMs,
+  justRolled,
+  MOTION_SPEED_LABELS,
   magicText,
+  motionDurationMs,
+  motionSpeedFor,
   screenEventDurationMs,
   showsBattleResult,
+  startFrame,
+  stepHeading,
+  tileEffectKind,
   turnBubble,
 } from "./match-screen.ts";
 
@@ -136,8 +148,47 @@ describe("screenEventDurationMs", () => {
     );
   });
 
+  it("close_up_is_held_then_camera_returns_before_next_event", () => {
+    // 配置を当てた後: 起き上がるのを見せる 1200ms ＋ カメラが引く 600ms ＋ 次の出来事の前の間
+    assert.equal(
+      screenEventDurationMs(
+        event("MatchCardDrawnEvent"),
+        undefined,
+        event("MatchCreaturePlacedEvent"),
+      ),
+      1200 + 600 + 300,
+    );
+    assert.equal(
+      screenEventDurationMs(
+        event("MatchPieceMovedEvent"),
+        undefined,
+        event("MatchTollPaidEvent"),
+      ),
+      1200 + 600 + 380,
+    );
+    // 続けて手放すときも、引いてから寄り直す（手放すの前の間に寄る）
+    assert.equal(
+      screenEventDurationMs(
+        event("MatchTerritoryRelinquishedEvent"),
+        undefined,
+        event("MatchTollPaidEvent"),
+      ),
+      1200 + 600 + 1000,
+    );
+  });
+
+  it("invasion_close_up_is_not_returned_before_battle", () => {
+    assert.equal(
+      cameraReturnsAfter(event("MatchTerritoryInvadedEvent")),
+      false,
+    );
+    assert.equal(cameraReturnsAfter(event("MatchCreaturePlacedEvent")), true);
+    assert.equal(cameraReturnsAfter(null), false);
+    assert.equal(holdAfterMs(event("MatchPieceMovedEvent")), 0);
+  });
+
   it("other_events_keep_debug_durations", () => {
-    assert.equal(screenEventDurationMs(event("MatchDiceRolledEvent")), 300);
+    assert.equal(screenEventDurationMs(event("MatchCardDrawnEvent")), 300);
     assert.equal(
       screenEventDurationMs(event("MatchCreatureStruckEvent")),
       1200,
@@ -168,5 +219,268 @@ describe("showsBattleResult", () => {
   it("after_next_event_result_is_closed", () => {
     assert.equal(showsBattleResult(frameWith(null)), false);
     assert.equal(showsBattleResult(undefined), false);
+  });
+});
+
+describe("motionDurationMs", () => {
+  const event = (__typename: string) =>
+    ({ __typename, revision: 1 }) as Parameters<typeof motionDurationMs>[0];
+  const frame = {
+    battle: null,
+    currentParticipant: 0,
+  } as unknown as Parameters<typeof motionDurationMs>[1];
+
+  it("walk_and_dice_follow_motion_values", () => {
+    assert.equal(
+      motionDurationMs(event("MatchPieceMovedEvent"), frame, "normal"),
+      380,
+    );
+    assert.equal(
+      motionDurationMs(event("MatchDiceRolledEvent"), frame, "normal"),
+      400,
+    );
+  });
+
+  it("fast_halves_lead_but_keeps_three_quarters_of_hold_and_camera", () => {
+    assert.equal(
+      motionDurationMs(
+        event("MatchTurnEndedEvent"),
+        frame,
+        "fast",
+        event("MatchCreaturePlacedEvent"),
+      ),
+      600 / 2 + ((1200 + 600) * 3) / 4,
+    );
+  });
+
+  it("fast_halves_and_none_skips", () => {
+    assert.equal(
+      motionDurationMs(event("MatchPieceMovedEvent"), frame, "fast"),
+      190,
+    );
+    assert.equal(
+      motionDurationMs(event("MatchPieceMovedEvent"), frame, "none"),
+      0,
+    );
+  });
+});
+
+describe("motionSpeedFor", () => {
+  const frame = (current: number) =>
+    ({ currentParticipant: current }) as unknown as Parameters<
+      typeof motionSpeedFor
+    >[0];
+  const speeds = { mine: "normal", others: "fast" } as const;
+
+  it("own_turn_uses_mine_and_others_turn_uses_others", () => {
+    assert.equal(motionSpeedFor(frame(0), 0, speeds, false), "normal");
+    assert.equal(motionSpeedFor(frame(1), 0, speeds, false), "fast");
+  });
+
+  it("reduced_motion_skips", () => {
+    assert.equal(motionSpeedFor(frame(0), 0, speeds, true), "none");
+  });
+
+  it("labels", () => {
+    assert.deepEqual(Object.values(MOTION_SPEED_LABELS), [
+      "通常",
+      "速い",
+      "演出を省く",
+    ]);
+  });
+});
+
+describe("justRolled", () => {
+  const frame = (dice: number | null, remainingSteps: number) =>
+    ({ dice, remainingSteps, battle: null }) as unknown as Parameters<
+      typeof justRolled
+    >[0];
+
+  it("first_step_waits_until_dice_stop", () => {
+    assert.equal(justRolled(frame(4, 4)), true);
+    assert.equal(
+      screenEventDurationMs(
+        { __typename: "MatchPieceMovedEvent", revision: 3 } as Parameters<
+          typeof screenEventDurationMs
+        >[0],
+        frame(4, 4),
+      ),
+      1200,
+    );
+  });
+
+  it("after_first_step_or_before_roll_is_not_just_rolled", () => {
+    assert.equal(justRolled(frame(4, 3)), false);
+    assert.equal(justRolled(frame(null, 0)), false);
+  });
+});
+
+describe("closeUpPosition", () => {
+  const event = (fields: Record<string, unknown>) =>
+    ({ revision: 1, ...fields }) as unknown as Parameters<
+      typeof closeUpPosition
+    >[0];
+
+  it("territory_commands_close_up_on_the_target_before_applied", () => {
+    for (const name of [
+      "MatchLandLeveledUpEvent",
+      "MatchLandElementChangedEvent",
+      "MatchCreatureExchangedEvent",
+      "MatchTerritoryRelinquishedEvent",
+    ]) {
+      const target = event({ __typename: name, position: { x: 2, y: 3 } });
+      assert.deepEqual(closeUpPosition(target), { x: 2, y: 3 });
+      assert.equal(closesUpBefore(target), true);
+    }
+  });
+
+  it("creature_move_closes_up_on_the_destination", () => {
+    assert.deepEqual(
+      closeUpPosition(
+        event({
+          __typename: "MatchCreatureMovedEvent",
+          from: { x: 0, y: 0 },
+          to: { x: 1, y: 0 },
+        }),
+      ),
+      { x: 1, y: 0 },
+    );
+  });
+
+  it("events_at_the_stopped_tile_use_the_piece", () => {
+    const toll = event({ __typename: "MatchTollPaidEvent" });
+    assert.equal(closeUpPosition(toll), null);
+    assert.equal(closesUpBefore(toll), false);
+    assert.equal(cameraReturnsAfter(toll), true);
+  });
+});
+
+describe("tileEffectKind", () => {
+  const event = (__typename: string) =>
+    ({ __typename, revision: 1 }) as Parameters<typeof tileEffectKind>[0];
+
+  it("toll_land_and_creature_effects", () => {
+    assert.equal(tileEffectKind(event("MatchTollPaidEvent")), "toll");
+    assert.equal(tileEffectKind(event("MatchLandLeveledUpEvent")), "land");
+    assert.equal(tileEffectKind(event("MatchLandElementChangedEvent")), "land");
+    assert.equal(
+      tileEffectKind(event("MatchCreatureExchangedEvent")),
+      "creature",
+    );
+    assert.equal(tileEffectKind(event("MatchCreatureMovedEvent")), "creature");
+    assert.equal(tileEffectKind(event("MatchPieceMovedEvent")), null);
+  });
+});
+
+describe("stepHeading", () => {
+  it("one_step_to_a_neighbor_is_the_heading", () => {
+    assert.deepEqual(stepHeading({ x: 2, y: 2 }, { x: 3, y: 2 }), {
+      dx: 1,
+      dy: 0,
+    });
+    assert.deepEqual(stepHeading({ x: 2, y: 2 }, { x: 2, y: 1 }), {
+      dx: 0,
+      dy: -1,
+    });
+  });
+
+  it("jumps_and_unknown_start_have_no_heading", () => {
+    assert.equal(stepHeading({ x: 0, y: 0 }, { x: 4, y: 3 }), null);
+    assert.equal(stepHeading({ x: 1, y: 1 }, { x: 2, y: 2 }), null);
+    assert.equal(stepHeading(undefined, { x: 1, y: 0 }), null);
+  });
+});
+
+describe("headingsFromEvents", () => {
+  const moved = (revision: number, participant: number, x: number, y: number) =>
+    ({
+      __typename: "MatchPieceMovedEvent",
+      revision,
+      participant,
+      to: { x, y },
+    }) as unknown as Parameters<typeof headingsFromEvents>[0][number];
+
+  it("each_participant_keeps_the_direction_of_the_last_step_from_base", () => {
+    const headings = headingsFromEvents(
+      [moved(3, 0, 1, 0), moved(2, 1, 0, 1), moved(4, 0, 2, 0)],
+      { x: 0, y: 0 },
+    );
+    assert.deepEqual(headings[0], { dx: 1, dy: 0 });
+    assert.deepEqual(headings[1], { dx: 0, dy: 1 });
+  });
+
+  it("jump_has_no_direction_and_unmoved_has_none", () => {
+    const headings = headingsFromEvents([moved(1, 0, 3, 3)], { x: 0, y: 0 });
+    assert.equal(headings[0], null);
+    assert.equal(headings[1], undefined);
+  });
+});
+
+describe("startFrame", () => {
+  const latest = {
+    revision: 12,
+    round: 1,
+    phase: "PLACING",
+    dice: 3,
+    diceFaces: [],
+    remainingSteps: 0,
+    currentParticipant: 1,
+    participants: [
+      {
+        turnOrder: 2,
+        position: { x: 3, y: 0 },
+        magic: 540,
+        totalMagic: 640,
+        hand: [{ id: "a" }],
+        discardPile: [{ id: "b", name: "b" }],
+        lastingSpellEffect: null,
+        passedCheckpoints: [{ x: 4, y: 0 }],
+        rewardReceived: false,
+        rewardCards: [],
+      },
+      {
+        turnOrder: 1,
+        position: { x: 2, y: 0 },
+        magic: 600,
+        totalMagic: 600,
+        hand: [{ id: "c" }],
+        discardPile: [],
+        lastingSpellEffect: null,
+        passedCheckpoints: [],
+        rewardReceived: false,
+        rewardCards: [],
+      },
+    ],
+    territories: [{ position: { x: 3, y: 0 } }],
+    invasion: null,
+    battle: null,
+    landLevels: [{ position: { x: 3, y: 0 }, level: 2 }],
+    landElements: [],
+    outcome: null,
+  } as unknown as Parameters<typeof startFrame>[0];
+
+  it("everyone_is_at_base_with_starting_magic_and_no_territories", () => {
+    const frame = startFrame(latest, { x: 0, y: 0 }, 600);
+    assert.equal(frame.revision, 0);
+    assert.equal(frame.round, 1);
+    assert.equal(frame.dice, null);
+    assert.deepEqual(frame.territories, []);
+    assert.deepEqual(frame.landLevels, []);
+    for (const participant of frame.participants) {
+      assert.deepEqual(participant.position, { x: 0, y: 0 });
+      assert.equal(participant.magic, 600);
+      assert.equal(participant.totalMagic, 600);
+      assert.deepEqual(participant.discardPile, []);
+      assert.deepEqual(participant.passedCheckpoints, []);
+    }
+  });
+
+  it("first_in_turn_order_starts_and_hands_are_kept_from_the_opened_frame", () => {
+    const frame = startFrame(latest, { x: 0, y: 0 }, 600);
+    assert.equal(frame.currentParticipant, 1);
+    assert.deepEqual(
+      frame.participants.map((participant) => participant.hand),
+      [[{ id: "a" }], [{ id: "c" }]],
+    );
   });
 });

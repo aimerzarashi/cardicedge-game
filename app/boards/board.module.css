@@ -237,3 +237,246 @@
   align-items: flex-start;
   gap: var(--space-2);
 }
+
+/* 動き（デザインシステムの Motion）。駒は 1 マスずつ弧を描いて跳び、着地で横に広がって縦に縮む。配置したクリーチャーは台座から起き上がる。
+   マスに置かれた（描き直された）ときに 1 回だけ動く。対戦の画面（fill）だけで、デバッグの画面とボードの詳細は動かさない */
+.fillFieldset .pieces > svg {
+  transform-origin: 50% 100%;
+  animation: hop 380ms cubic-bezier(0.45, 0, 0.35, 1);
+}
+@keyframes hop {
+  0% {
+    transform: translateY(0);
+  }
+  45% {
+    transform: translateY(-6px);
+  }
+  70% {
+    transform: translateY(0) scale(1.08, 0.88);
+  }
+  100% {
+    transform: none;
+  }
+}
+.fillFieldset .rise {
+  transform-origin: 50% 100%;
+  animation: rise 520ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes rise {
+  0% {
+    transform: scaleY(0);
+  }
+  70% {
+    transform: scaleY(1.12);
+  }
+  100% {
+    transform: none;
+  }
+}
+/* 自分の番で操作を待っている駒は、ときどき跳ねて居場所を知らせる（2026-11-20 オーナー） */
+.fillFieldset .pieces > svg[data-beckon="true"] {
+  animation: beckon 1.8s cubic-bezier(0.45, 0, 0.35, 1) infinite;
+}
+@keyframes beckon {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  72% {
+    transform: translateY(-9px);
+  }
+  84% {
+    transform: translateY(0) scale(1.08, 0.88);
+  }
+  92% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fillFieldset .pieces > svg,
+  .fillFieldset .pieces > svg[data-beckon="true"],
+  .fillFieldset .rise {
+    animation: none;
+  }
+}
+
+/* 土地のレベルが上がったら、板を上から落として積む（対戦の画面だけ。マスを作り直したときに 1 回） */
+.fillFieldset .tile[data-leveled="true"] {
+  animation: slab 360ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes slab {
+  from {
+    translate: -10px -10px;
+  }
+  to {
+    translate: 0 0;
+  }
+}
+/* 押せるマスが多いときは、光の強弱の幅を小さくする（不透明度 25% ⇄ 55% に相当） */
+.fillFieldset[data-many="true"] .selectable::before {
+  animation-name: glowSoft;
+}
+@keyframes glowSoft {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 3px
+      color-mix(in srgb, var(--mark-glow) 50%, transparent);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 3px color-mix(in srgb, var(--mark-glow) 80%, transparent),
+      inset 0 0 6px 2px color-mix(in srgb, var(--mark-glow) 60%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fillFieldset .tile[data-leveled="true"] {
+    animation: none;
+  }
+}
+
+/* 通行料: 駒の頭の上から 3 枚の硬貨が弧を描いて領地のクリーチャーへ飛び（駒は回す前の (50%, 30%)、クリーチャーは (30%, 50%)）、
+   クリーチャーが弾んで受け取る。対戦の画面だけ（2026-11-20 オーナーのレビュー）。名札の魔力が動くのは、カメラが引いてから */
+.coins {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.coin {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  width: 11px;
+  height: 11px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--honey);
+  opacity: 0;
+  animation: coinFly 620ms cubic-bezier(0.45, 0, 0.35, 1) both;
+}
+@keyframes coinFly {
+  0% {
+    top: 30%;
+    left: 50%;
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-45deg) scaleY(2) translateY(-22px)
+      scale(0.6);
+  }
+  15% {
+    opacity: 1;
+  }
+  55% {
+    top: 42%;
+    left: 38%;
+    transform: translate(-50%, -50%) rotate(-45deg) scaleY(2) translateY(-36px);
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    top: 50%;
+    left: 30%;
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-45deg) scaleY(2) translateY(-18px)
+      scale(0.5);
+  }
+}
+.take {
+  transform-origin: 50% 100%;
+  animation: take 520ms cubic-bezier(0.3, 1.5, 0.5, 1) 560ms both;
+}
+@keyframes take {
+  0%,
+  100% {
+    transform: none;
+    filter: none;
+  }
+  35% {
+    transform: scale(1.18, 0.86);
+    filter: drop-shadow(0 0 6px var(--honey));
+  }
+  70% {
+    transform: scale(0.94, 1.08);
+    filter: drop-shadow(0 0 4px var(--honey));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coins {
+    display: none;
+  }
+  .take {
+    animation: none;
+  }
+}
+
+/* 領地コマンドの的になったマス: honey の光の輪がマスの縁から外へ広がって消える（対戦の画面だけ） */
+.burst {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: burst 900ms ease-out both;
+}
+@keyframes burst {
+  0% {
+    box-shadow:
+      0 0 0 0 color-mix(in srgb, var(--honey) 90%, transparent),
+      inset 0 0 0 0 color-mix(in srgb, var(--honey) 0%, transparent);
+  }
+  30% {
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--honey) 80%, transparent),
+      inset 0 0 18px 6px color-mix(in srgb, var(--honey) 70%, transparent);
+  }
+  100% {
+    box-shadow:
+      0 0 0 18px color-mix(in srgb, var(--honey) 0%, transparent),
+      inset 0 0 0 0 color-mix(in srgb, var(--honey) 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .burst {
+    display: none;
+  }
+}
+
+/* 進行方向の矢印: 今の番の人の駒のマスから、進む側の隣のマスへ向けて、honey の二重の矢じりを床に描く（2026-11-20 オーナー。
+   縁の内側の小さな 1 つでは目立たなかったので、大きくして縁の外へ出し、白い縁取りと影で盤面から浮かせた） */
+.heading {
+  position: absolute;
+  z-index: 2;
+  width: 36px;
+  height: 24px;
+  pointer-events: none;
+  filter: drop-shadow(0 0 2px var(--paper-raised))
+    drop-shadow(0 2px 0 color-mix(in srgb, var(--ink) 45%, transparent));
+}
+.heading path {
+  fill: var(--honey);
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.heading path:first-child {
+  opacity: 0.55;
+}
+.fillFieldset .heading {
+  animation: headingNudge 900ms ease-in-out infinite;
+}
+@keyframes headingNudge {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: calc(var(--nudge-x, 0) * 1px) calc(var(--nudge-y, 0) * 1px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fillFieldset .heading {
+    animation: none;
+  }
+}
