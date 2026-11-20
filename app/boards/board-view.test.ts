@@ -4,12 +4,14 @@ import {
   boardShortcut,
   clamp,
   fitView,
+  initialView,
   LINK,
   MAX_SCALE,
   MIN_SCALE,
   span,
   TILE,
   tracks,
+  ZOOM_STEP,
   zoomAt,
 } from "./board-view.ts";
 
@@ -144,5 +146,27 @@ describe("boardShortcut", () => {
       boardShortcut(key("KeyZ", { target: { tagName: "BUTTON" } })),
       "zoomIn",
     );
+  });
+});
+
+describe("initialView（最初の倍率）", () => {
+  const size = { width: 800, height: 600 };
+
+  it("縮める段がなければ、全体が収まる倍率", () => {
+    assert.deepEqual(initialView(size, 5, 4), fitView(size, 5, 4));
+  });
+
+  it("2 段縮めると、縮小のボタンを 2 回押した倍率になり、中央はそのまま", () => {
+    const fit = fitView(size, 5, 4);
+    const shrunk = initialView(size, 5, 4, 2);
+    assert.ok(Math.abs(shrunk.scale - fit.scale / ZOOM_STEP ** 2) < 1e-9);
+    const twice = zoomAt(
+      zoomAt(fit, 1 / ZOOM_STEP, 400, 300),
+      1 / ZOOM_STEP,
+      400,
+      300,
+    );
+    assert.ok(Math.abs(shrunk.x - twice.x) < 1e-9);
+    assert.ok(Math.abs(shrunk.y - twice.y) < 1e-9);
   });
 });

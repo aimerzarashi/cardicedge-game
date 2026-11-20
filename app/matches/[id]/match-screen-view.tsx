@@ -1,7 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { type ComponentProps, type CSSProperties, useState } from "react";
+import {
+  type ComponentProps,
+  type CSSProperties,
+  useEffect,
+  useState,
+} from "react";
 import { BoardGrid } from "../../boards/board-grid";
 import { participantColor } from "../../boards/board-paint";
 import { Card, HandCards } from "../../cards/card";
@@ -13,8 +18,17 @@ import {
   territoryMarks,
   winnerNames,
 } from "../match-view";
-import { BattleView } from "./debug/battle-view";
-import type { MatchFrame } from "./debug/match-frame";
+import { itemPickNumbers } from "./battle-stage";
+import {
+  type BattleCards,
+  BattleItemPicker,
+  BattleStageView,
+} from "./battle-stage-view";
+import {
+  battleOnView,
+  battleScene,
+  type MatchFrame,
+} from "./debug/match-frame";
 import { type MatchPlayerOperations, Operations } from "./debug/match-player";
 import {
   previewedTiles,
@@ -26,12 +40,17 @@ import {
   frameCardInput,
   handChoices,
   magicText,
+  screenEventDurationMs,
+  showsBattleResult,
   turnBubble,
 } from "./match-screen";
 import styles from "./match-screen.module.css";
 import { useMatchPlayback } from "./use-match-playback";
 
 type Position = { x: number; y: number };
+
+// 戦闘の結果の札を見せる間（ms）。再生が次の出来事を待たせる間（match-screen.ts の RESULT_HOLD_MS）と同じ
+const RESULT_SHOWN_MS = 1800;
 
 // 名札のアイコン。アバターの絵の値が core に無いので、頭と肩の仮の形を描く
 function AvatarIcon({ seat }: { seat: number }) {
@@ -74,6 +93,7 @@ export function MatchScreenView({
     id,
     latest,
     base,
+    durationOf: screenEventDurationMs,
   });
   // 選んでいる途中のことは、対戦が進んだら捨てる（前の版の選択肢で送らないため。デバッグの画面と同じ）
   const [selection, setSelection] = useState<StopSelection | null>(null);
@@ -82,12 +102,54 @@ export function MatchScreenView({
   const [chosenCard, setChosenCard] = useState<number | null>(null);
   // 手札を選ぶ場面でないときに、「手札 N 枚」のボタンで広げて見る
   const [handOpen, setHandOpen] = useState(false);
+  const scene = battleScene(frame);
+  // 戦闘の画面は、結果の札を見せている間（次の出来事を待たせている間）だけ結果を出し、次の出来事を当てたら閉じる（その後の
+  // コマの動きを隠さないため。戦闘の値は次の侵略まで残るが、対戦の画面では出し続けない。2026-11-20 オーナー）
+  // 結果の後に次の出来事がすぐ来ないとき（自分の操作を待つ等）も、結果を見せる間がたったら閉じる
+  const [resultClosedAt, setResultClosedAt] = useState<number | null>(null);
+  const showingResult =
+    showsBattleResult(frame) && resultClosedAt !== frame.revision;
+  useEffect(() => {
+    if (!showingResult) return;
+    const timer = setTimeout(
+      () => setResultClosedAt(frame.revision),
+      RESULT_SHOWN_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [showingResult, frame.revision]);
+  const inBattle = scene !== null && (scene !== "result" || showingResult);
   const [selectedAt, setSelectedAt] = useState(latest.revision);
   if (selectedAt !== latest.revision) {
     setSelectedAt(latest.revision);
     setSelection(null);
     setPreview(null);
     setChosenCard(null);
+  }
+  // 戦う 2 枚のカードと持ち主。侵略の間だけフレームにあるので、結果を見せる間も描けるよう控えておく
+  const [battleCards, setBattleCards] = useState<
+    (BattleCards & { key: string }) | null
+  >(null);
+  if (frame.invasion) {
+    const { invasion } = frame;
+    const key = `${invasion.card.id}-${invasion.position.x}-${invasion.position.y}`;
+    if (battleCards?.key !== key) {
+      const defending = frame.territories.find(
+        (territory) =>
+          territory.position.x === invasion.position.x &&
+          territory.position.y === invasion.position.y,
+      );
+      const attackerSeat = frame.currentParticipant ?? 0;
+      const defenderSeat = defending?.owner ?? 0;
+      setBattleCards({
+        key,
+        attacker: invasion.card,
+        defender: defending?.creature.card ?? null,
+        attackerSeat,
+        defenderSeat,
+        attackerOwner: frame.participants[attackerSeat]?.avatar.name ?? "",
+        defenderOwner: frame.participants[defenderSeat]?.avatar.name ?? "",
+      });
+    }
   }
 
   const selectable = caughtUp
@@ -108,7 +170,8 @@ export function MatchScreenView({
     handCount: hand.length,
   });
   const choosing = caughtUp && operations.mine && choices.spread;
-  const showsHand = me !== undefined && (choosing || handOpen);
+  // 戦闘の間は、アイテムを選ぶ人の画面で選ぶ間だけ手札を出す（選ぶ前と選び終えた後はしまう。2026-11-20 オーナー）
+  const showsHand = me !== undefined && (choosing || (handOpen && !inBattle));
   const current =
     frame.currentParticipant === null
       ? null
@@ -116,7 +179,41 @@ export function MatchScreenView({
           index: frame.currentParticipant,
           name: frame.participants[frame.currentParticipant]?.avatar.name ?? "",
         };
-  const bubble = turnBubble(frame.phase, current, myIndex);
+  const actions = operations.actionChoices;
+  // 戦闘のアイテム選び（選ぶ人の画面だけ）。番号で選び、手札も欄も光らせない
+  const attacking =
+    actions.includes("ATTACK_WITH_ITEM") ||
+    actions.includes("ATTACK_WITHOUT_ITEM");
+  const defending =
+    actions.includes("DEFEND_WITH_ITEM") ||
+    actions.includes("DEFEND_WITHOUT_ITEM");
+  const picking = caughtUp && operations.mine && (attacking || defending);
+  const withItem =
+    actions.includes("ATTACK_WITH_ITEM") ||
+    actions.includes("DEFEND_WITH_ITEM");
+  const creatureAsItem = actions.includes("USE_CREATURE_AS_ITEM")
+    ? operations.creatureAsItemChoices
+    : [];
+  const pickNumbers = new Map(
+    itemPickNumbers(withItem ? operations.itemChoices : [], creatureAsItem).map(
+      (choice) => [choice.handIndex, choice.number],
+    ),
+  );
+  const turn = turnBubble(frame.phase, current, myIndex);
+  // ほかの人の画面には、アイテムを選んでいることだけを出す（どれを選ぶかは見せない）
+  const bubble =
+    turn &&
+    !operations.mine &&
+    (frame.phase === "ATTACKING" || frame.phase === "DEFENDING")
+      ? {
+          ...turn,
+          what:
+            frame.phase === "ATTACKING"
+              ? "攻める側がアイテムを選んでいます"
+              : "守る側がアイテムを選んでいます",
+        }
+      : turn;
+  const battle = battleOnView(frame);
   const chosen = chosenCard === null ? undefined : hand[chosenCard];
 
   return (
@@ -224,7 +321,7 @@ export function MatchScreenView({
             />
           </section>
         )}
-        {caughtUp ? (
+        {picking ? null : caughtUp ? (
           <section className={`${styles.panel} ${styles.operations}`}>
             <Operations
               id={id}
@@ -246,33 +343,46 @@ export function MatchScreenView({
 
       <div className={styles.bottom}>
         {showsHand && (
-          <div className={styles.hand}>
+          // アイテムを選ぶ手札は、手前の中央に出す（攻める側・守る側とも、選ぶ人の画面で。2026-11-20 オーナー）
+          <div className={picking ? styles.pickHand : styles.hand}>
             <HandCards
               label="手札"
               cards={hand.map((card, index) => ({
                 key: `${index}`,
                 face: cardFace(frameCardInput(card)),
-                state:
-                  chosenCard === index
+                number: picking ? pickNumbers.get(index) : undefined,
+                state: picking
+                  ? pickNumbers.has(index)
+                    ? "none"
+                    : "disabled"
+                  : chosenCard === index
                     ? "selected"
                     : choosing && choices.selectable.has(index)
                       ? "selectable"
                       : choosing
                         ? "disabled"
                         : "none",
-                reason:
-                  choosing && !choices.selectable.has(index)
+                reason: picking
+                  ? pickNumbers.has(index)
+                    ? undefined
+                    : "使えない"
+                  : choosing && !choices.selectable.has(index)
                     ? "選べない"
                     : undefined,
               }))}
-              onSelect={(key) =>
-                setChosenCard(chosenCard === Number(key) ? null : Number(key))
-              }
+              onSelect={(key) => {
+                // 戦闘のアイテム選びでは、カードを押しても選ばれない（番号で選ぶ）
+                if (!picking) {
+                  setChosenCard(
+                    chosenCard === Number(key) ? null : Number(key),
+                  );
+                }
+              }}
             />
           </div>
         )}
         <div className={styles.links}>
-          {me && !choosing && (
+          {me && !choosing && !inBattle && (
             <button
               type="button"
               className={styles.smallLink}
@@ -296,14 +406,23 @@ export function MatchScreenView({
         </div>
       </div>
 
-      {(frame.battle || frame.outcome) && (
-        <div className={styles.scrim} aria-hidden />
+      {frame.outcome && <div className={styles.scrim} aria-hidden />}
+      {battle && scene && inBattle && battleCards && !frame.outcome && (
+        <BattleStageView battle={battle} scene={scene} cards={battleCards} />
       )}
-      {frame.battle && !frame.outcome && (
-        <section className={styles.dialog} aria-label="戦闘">
-          <h2 className={styles.dialogTitle}>戦闘</h2>
-          <BattleView frame={frame} />
-        </section>
+      {picking && (
+        <BattleItemPicker
+          id={id}
+          revision={latest.revision}
+          attacking={attacking}
+          itemChoices={operations.itemChoices}
+          creatureAsItemChoices={creatureAsItem}
+          withItem={withItem}
+          withoutItem={
+            actions.includes("ATTACK_WITHOUT_ITEM") ||
+            actions.includes("DEFEND_WITHOUT_ITEM")
+          }
+        />
       )}
       {frame.outcome && (
         <section

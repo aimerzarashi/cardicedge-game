@@ -160,7 +160,7 @@ function Front({ face }: { face: CardFace }) {
       >
         <path d={SILHOUETTES[face.art]} />
       </svg>
-      <RarityTag rarity={face.rarity} />
+      {face.rarity && <RarityTag rarity={face.rarity} />}
       <div className={styles.namebar}>{face.name}</div>
     </div>
   );
@@ -286,6 +286,8 @@ export function HandCards({
     face: CardFace;
     state?: HandCardState;
     reason?: string;
+    // 戦闘のアイテム選びで、カードの上に出す番号
+    number?: number;
   }[];
   label?: string;
   onSelect?: (key: string) => void;
@@ -321,7 +323,7 @@ export function HandCards({
               className={styles.card}
               data-size="hand"
               data-side="front"
-              aria-label={`${card.face.name} 希少度 ${card.face.rarity}${card.reason ? `（${card.reason}）` : ""}`}
+              aria-label={`${card.number !== undefined ? `${card.number} 番 ` : ""}${card.face.name} 希少度 ${card.face.rarity}${card.reason ? `（${card.reason}）` : ""}`}
               aria-pressed={state === "selected"}
               onClick={() => onSelect?.(card.key)}
             >
@@ -329,6 +331,11 @@ export function HandCards({
                 <Front face={card.face} />
               </div>
             </button>
+            {card.number !== undefined && (
+              <span className={styles.number} aria-hidden="true">
+                {card.number}
+              </span>
+            )}
             {state === "disabled" && card.reason && (
               <span className={styles.reason} aria-hidden="true">
                 {card.reason}

@@ -1,0 +1,359 @@
+"use client";
+
+import { startTransition, useActionState, useEffect, useRef } from "react";
+import { participantColor } from "../../boards/board-paint";
+import { Card, CardSleeve } from "../../cards/card";
+import { type CardFace, cardFace } from "../../cards/card-face";
+import { BATTLE_SCENE_LABELS } from "../../messages";
+import {
+  attackMatchTerritory,
+  defendMatchTerritory,
+  useMatchCreatureAsItem,
+} from "./actions";
+import {
+  hitPointsBar,
+  itemPickNumbers,
+  maxHitPoints,
+  modifierTag,
+  resultTag,
+  stateTag,
+} from "./battle-stage";
+import styles from "./battle-stage.module.css";
+import type {
+  FrameBattle,
+  FrameBattleSide,
+  FrameCard,
+} from "./debug/match-frame";
+import { frameCardInput } from "./match-screen";
+
+export type BattleCards = {
+  attacker: FrameCard;
+  // 守る側は領地のクリーチャーで、フレームは名前と AT だけを持つ（希少度・属性は描かない）
+  defender: { id: string; name: string; attack: number } | null;
+  attackerSeat: number;
+  defenderSeat: number;
+  attackerOwner: string;
+  defenderOwner: string;
+};
+
+// 領地のクリーチャーは名前と AT だけを持つので、希少度と属性の無い表にする（属性の色の代わりに land-neutral の地）
+function faceOf(
+  card: FrameCard | { id: string; name: string; attack: number },
+): CardFace {
+  if ("rarity" in card) return cardFace(frameCardInput(card));
+  return {
+    name: card.name,
+    rarity: "",
+    kind: "creature",
+    art: "creature",
+    kindLabel: "クリーチャー",
+    elements: [],
+    cost: { magic: 0 },
+    stats: null,
+    abilities: [],
+    limits: [],
+    ariaLabel: card.name,
+  };
+}
+
+function Base({ seat }: { seat: number }) {
+  const color = participantColor(seat);
+  return (
+    <svg className={styles.base} viewBox="0 0 160 40" aria-hidden="true">
+      <path
+        d="M80 8 156 22 80 36 4 22z"
+        fill={`color-mix(in srgb, ${color} 62%, var(--ink))`}
+        transform="translate(0 3)"
+      />
+      <path d="M80 6 156 20 80 34 4 20z" fill={color} />
+    </svg>
+  );
+}
+
+function Side({
+  which: role,
+  side,
+  card,
+  seat,
+  owner,
+  started,
+  outcome,
+  damage,
+}: {
+  which: "attacker" | "defender";
+  side: FrameBattleSide;
+  card: FrameCard | { id: string; name: string; attack: number } | null;
+  seat: number;
+  owner: string;
+  // 戦闘が始まった（アイテムを表に返して効果を当てた）か
+  started: boolean;
+  outcome: "win" | "lose" | null;
+  damage: number | null;
+}) {
+  const bar = hitPointsBar(side);
+  return (
+    <div
+      className={styles.side}
+      data-side={role}
+      data-outcome={outcome ?? undefined}
+      data-testid={`battle-${role}`}
+    >
+      <div className={styles.cardWrap}>
+        {/* 選んだアイテムは、戦闘が始まるまで伏せ札の覆いでクリーチャーの後ろに重ねる（中身を相手に見せない） */}
+        {side.item && !started && (
+          <div className={styles.behind}>
+            <CardSleeve label="伏せたアイテム" />
+          </div>
+        )}
+        <div className={styles.front}>
+          {card ? (
+            <Card face={faceOf(card)} flippable={false} />
+          ) : (
+            <CardSleeve label={side.name} />
+          )}
+        </div>
+        <Base seat={seat} />
+        {damage !== null && (
+          <span key={damage} className={styles.damage} aria-hidden>
+            −{damage}
+          </span>
+        )}
+      </div>
+      <div className={styles.panel}>
+        <div className={styles.owner}>
+          <span
+            className={styles.dot}
+            style={{ background: participantColor(seat) }}
+          />
+          {role === "attacker" ? "攻める側" : "守る側"}・{owner}
+        </div>
+        <div className={styles.at} data-testid={`battle-${role}-attack`}>
+          <small>AT</small>
+          {side.current.attack}
+        </div>
+        <div className={styles.hp} data-testid={`battle-${role}-hit-points`}>
+          <small>HP</small>
+          {side.current.hitPoints} /{" "}
+          {Math.max(side.current.hitPoints, maxHitPoints(side))}
+        </div>
+        <div className={styles.bar}>
+          <div
+            className={styles.barFill}
+            data-low={bar.low}
+            style={{ width: `${bar.ratio * 100}%` }}
+          />
+        </div>
+        <div className={styles.tags}>
+          {side.modifiers.map((modifier, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: 増減は当てた順に積み、同じ出どころが重なることがある
+            <span key={index} className={styles.tag}>
+              {modifierTag(modifier)}
+            </span>
+          ))}
+          {side.states.map((state) => (
+            <span key={state} className={`${styles.tag} ${styles.stateTag}`}>
+              {stateTag(state)}
+            </span>
+          ))}
+        </div>
+        <div className={styles.item}>
+          {side.item === undefined ? (
+            "アイテム: 選んでいます"
+          ) : side.item === null ? (
+            "アイテム: なし"
+          ) : started ? (
+            <span className={styles.itemUsed}>アイテム「{side.item}」</span>
+          ) : (
+            "アイテム: 伏せて置いた"
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 戦闘の画面（デザインシステムの MatchScreenBattle）。盤面を暗くしてぼかし、攻める側と守る側のカードを左右に、持ち主の席の色の
+// 台座の上に並べる。値（AT・HP・増減・得た状態・受けたダメージ・結果）は再生のフレームの戦闘の値のまま描き、計算しない
+export function BattleStageView({
+  battle,
+  scene,
+  cards,
+}: {
+  battle: FrameBattle;
+  scene: keyof typeof BATTLE_SCENE_LABELS;
+  cards: BattleCards;
+}) {
+  const started =
+    scene === "firstStrike" || scene === "secondStrike" || scene === "result";
+  const highlight = battle.highlight;
+  const damageOf = (role: "ATTACKER" | "DEFENDER", side: FrameBattleSide) =>
+    highlight &&
+    "side" in highlight &&
+    highlight.side === role &&
+    highlight.part === "damage"
+      ? (side.damages[highlight.index] ?? null)
+      : null;
+  const outcomeOf = (role: "attacker" | "defender") =>
+    battle.result === null
+      ? null
+      : (battle.result === "conquered") === (role === "attacker")
+        ? "win"
+        : "lose";
+  return (
+    <>
+      <div className={styles.scrim} aria-hidden />
+      <section
+        className={styles.stage}
+        aria-label="戦闘"
+        data-testid="battle-stage"
+        data-scene={scene}
+      >
+        <p
+          className={styles.scene}
+          aria-live="polite"
+          data-testid="battle-scene"
+        >
+          {BATTLE_SCENE_LABELS[scene]}
+        </p>
+        <Side
+          which="attacker"
+          side={battle.attacker}
+          card={cards.attacker}
+          seat={cards.attackerSeat}
+          owner={cards.attackerOwner}
+          started={started}
+          outcome={outcomeOf("attacker")}
+          damage={damageOf("ATTACKER", battle.attacker)}
+        />
+        <span className={styles.vs} aria-hidden>
+          vs
+        </span>
+        <Side
+          which="defender"
+          side={battle.defender}
+          card={cards.defender}
+          seat={cards.defenderSeat}
+          owner={cards.defenderOwner}
+          started={started}
+          outcome={outcomeOf("defender")}
+          damage={damageOf("DEFENDER", battle.defender)}
+        />
+        {battle.result && (
+          <p className={styles.result} data-testid="battle-result">
+            {resultTag(battle.result)}
+          </p>
+        )}
+      </section>
+    </>
+  );
+}
+
+// 戦闘のアイテムを番号で選ぶ欄（選ぶ人の画面だけ）。手札の上の番号のキー（1〜9）を押すと、すぐそのアイテムで決め、0 のキーで
+// 「使わない」にする（2026-11-20 オーナー）。マウスや指でも選べるよう、番号のボタンも置く。0 は盤面の「全体を表示」のキーでもあるので、
+// 選んでいる間は先に受け取って盤面へ渡さない。
+// どれを選んだかを相手に知られないよう、手札も欄も光らせない（デザインシステムの MatchScreen「戦闘のアイテム選び」）
+export function BattleItemPicker({
+  id,
+  revision,
+  attacking,
+  itemChoices,
+  creatureAsItemChoices,
+  withItem,
+  withoutItem,
+}: {
+  id: string;
+  revision: number;
+  attacking: boolean;
+  itemChoices: number[];
+  creatureAsItemChoices: number[];
+  withItem: boolean;
+  withoutItem: boolean;
+}) {
+  const action = attacking ? attackMatchTerritory : defendMatchTerritory;
+  const [itemState, sendItem, itemPending] = useActionState(action, {});
+  const [creatureState, sendCreature, creaturePending] = useActionState(
+    useMatchCreatureAsItem,
+    {},
+  );
+  const pending = itemPending || creaturePending;
+  const numbers = itemPickNumbers(
+    withItem ? itemChoices : [],
+    creatureAsItemChoices,
+  );
+
+  function choose(number: number | null) {
+    if (pending) return;
+    const choice =
+      number === null
+        ? null
+        : numbers.find((candidate) => candidate.number === number);
+    if (number !== null && !choice) return;
+    const form = new FormData();
+    form.set("id", id);
+    form.set("revision", String(revision));
+    startTransition(() => {
+      if (choice?.asCreature) {
+        form.set("handIndex", String(choice.handIndex));
+        sendCreature(form);
+      } else {
+        if (choice) form.set("itemHandIndex", String(choice.handIndex));
+        sendItem(form);
+      }
+    });
+  }
+
+  // 番号のキーで決める。入力欄の中と修飾キーつきでは効かない（盤面のキーと同じ扱い）
+  const chooseRef = useRef(choose);
+  chooseRef.current = choose;
+  const withoutRef = useRef(withoutItem);
+  withoutRef.current = withoutItem;
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      if (event.key === "0" && withoutRef.current) {
+        event.preventDefault();
+        // 盤面の「全体を表示」（0 のキー）に渡さない。window の同じ段の listener より先に動くよう capture で受ける
+        event.stopImmediatePropagation();
+        chooseRef.current(null);
+        return;
+      }
+      if (!/^[1-9]$/.test(event.key)) return;
+      event.preventDefault();
+      chooseRef.current(Number(event.key));
+    };
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () =>
+      window.removeEventListener("keydown", onKeyDown, { capture: true });
+  }, []);
+
+  const error = itemState.error ?? creatureState.error;
+  return (
+    <section className={styles.picker} aria-label="アイテムを選ぶ">
+      <span>使うカードの番号のキーを押す</span>
+      {numbers.map((choice) => (
+        <button
+          key={choice.number}
+          type="button"
+          disabled={pending}
+          aria-keyshortcuts={String(choice.number)}
+          onClick={() => choose(choice.number)}
+        >
+          {choice.number}
+        </button>
+      ))}
+      {withoutItem && (
+        <button
+          type="button"
+          disabled={pending}
+          aria-keyshortcuts="0"
+          onClick={() => choose(null)}
+        >
+          0 使わない
+        </button>
+      )}
+      {error && <span role="alert">{error}</span>}
+    </section>
+  );
+}

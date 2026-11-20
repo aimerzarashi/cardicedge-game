@@ -20,10 +20,14 @@ export function useMatchPlayback({
   id,
   latest,
   base,
+  durationOf = eventDurationMs,
 }: {
   id: string;
   latest: MatchFrame;
   base: { x: number; y: number };
+  // 1 歩の待ち。対戦の画面は戦闘の場面を長く見せるため、デバッグの画面と変える
+  // 当てる前のフレームも渡す（戦闘の結果を見せている間は、次の出来事を待たせるため）
+  durationOf?: (event: PlayEvent, frame: MatchFrame) => number;
 }) {
   const router = useRouter();
   const [frame, setFrame] = useState(latest);
@@ -80,16 +84,19 @@ export function useMatchPlayback({
   useEffect(() => {
     const head = queue[0];
     if (!head) return;
-    const timer = setTimeout(() => {
-      setQueue((current) => current.slice(1));
-      setFrame((current) => applyEvent(current, head, base));
-      setShown((current) => mergeShown(current, [head]));
-      if (queue.length === 1) {
-        router.refresh();
-      }
-    }, eventDurationMs(head));
+    const timer = setTimeout(
+      () => {
+        setQueue((current) => current.slice(1));
+        setFrame((current) => applyEvent(current, head, base));
+        setShown((current) => mergeShown(current, [head]));
+        if (queue.length === 1) {
+          router.refresh();
+        }
+      },
+      durationOf(head, frame),
+    );
     return () => clearTimeout(timer);
-  }, [queue, base, router]);
+  }, [queue, base, router, durationOf, frame]);
 
   // 再生が最新の版に届くまで、操作は出さない（コマが着く前に次の操作をさせないため）
   const caughtUp = queue.length === 0 && frame.revision === latest.revision;

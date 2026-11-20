@@ -1,0 +1,358 @@
+/* 戦闘の画面（デザインシステムの MatchScreenBattle）。盤面を暗くしてぼかし、攻める側と守る側のカードを左右に並べる */
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: color-mix(in srgb, var(--ink) 36%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.stage {
+  position: absolute;
+  left: 50%;
+  /* アイテムを選ぶ手札と欄の場所をあけるため、真ん中より上に置く（2026-11-20 オーナー） */
+  top: 40%;
+  z-index: 6;
+  transform: translate(-50%, -50%);
+  width: min(900px, calc(100% - 32px));
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.scene {
+  grid-column: 1 / -1;
+  justify-self: center;
+  padding: 6px 14px;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  font-weight: 800;
+}
+
+.vs {
+  font-family: var(--font-display);
+  font-size: 40px;
+  color: var(--paper-raised);
+  -webkit-text-stroke: 4px var(--ink);
+  paint-order: stroke fill;
+}
+
+/* 片方: カード（台座の上）と、そのすぐ内側の値の欄 */
+.side {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.side[data-side="defender"] {
+  flex-direction: row-reverse;
+}
+.side[data-side="attacker"] {
+  animation: enterLeft 420ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+.side[data-side="defender"] {
+  animation: enterRight 420ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+.cardWrap {
+  /* カードの部品は --card-detail-width の幅で描くので、戦闘の間だけ小さくする（中の要素に幅を当てると、カードが枠からはみ出して
+     値の欄を隠したため） */
+  --card-detail-width: 170px;
+  position: relative;
+  flex: none;
+  width: var(--card-detail-width);
+}
+.side[data-outcome="win"] .cardWrap {
+  animation: bounce 600ms ease-out;
+}
+.side[data-outcome="lose"] .cardWrap {
+  transform: rotate(-8deg) translateY(12px);
+  opacity: 0.55;
+  transition:
+    transform 500ms ease-in,
+    opacity 500ms ease-in;
+}
+
+/* 伏せたアイテム: クリーチャーの後ろに、内側へ 44px・上へ 34px ずらし、4° 傾けて重ねる */
+.behind {
+  position: absolute;
+  top: -34px;
+  left: 44px;
+  z-index: 0;
+  transform: rotate(4deg);
+}
+.side[data-side="defender"] .behind {
+  left: auto;
+  right: 44px;
+  transform: rotate(-4deg);
+}
+.front {
+  position: relative;
+  z-index: 1;
+}
+/* 持ち主の席の色のひし形の台座 */
+.base {
+  display: block;
+  width: 160px;
+  height: 40px;
+  margin: -14px auto 0;
+}
+.base path {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.panel {
+  min-width: 170px;
+  padding: var(--space-3);
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  font-variant-numeric: tabular-nums;
+}
+.owner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+}
+.at {
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1;
+}
+.at small,
+.hp small {
+  margin-right: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.hp {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 800;
+}
+.bar {
+  height: 8px;
+  margin-top: 4px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-pill);
+  background: var(--paper-sunken);
+  overflow: hidden;
+}
+.barFill {
+  height: 100%;
+  background: var(--land-earth);
+  transition: width 400ms ease-out;
+}
+.barFill[data-low="true"] {
+  background: var(--danger);
+}
+.tags {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: var(--space-2);
+}
+.tag {
+  align-self: flex-start;
+  padding: 1px 6px;
+  background: var(--honey);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 800;
+  animation: pop 260ms ease-out both;
+}
+.stateTag {
+  background: var(--ink);
+  color: var(--honey);
+}
+.item {
+  margin-top: var(--space-2);
+  font-size: 12px;
+  font-weight: 700;
+}
+.itemUsed {
+  padding: 2px 6px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 2px var(--honey);
+  background: var(--paper-raised);
+}
+
+/* 結果の札 */
+.result {
+  grid-column: 1 / -1;
+  justify-self: center;
+  padding: var(--space-2) var(--space-6);
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lift);
+  font-family: var(--font-display);
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line-height);
+  animation: pop 320ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+/* ダメージの数: 相手の上に弾ませる */
+.damage {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  z-index: 3;
+  transform: translateX(-50%);
+  font-size: 44px;
+  font-weight: 900;
+  color: var(--danger);
+  -webkit-text-stroke: 4px var(--paper-raised);
+  paint-order: stroke fill;
+  animation: damage 700ms ease-out both;
+}
+
+/* アイテムを番号で選ぶ欄（選ぶ人の画面だけ）。手札のすぐ上の中央に出す。光らせない */
+.picker {
+  position: absolute;
+  left: 50%;
+  bottom: calc(6vh + 176px);
+  z-index: 7;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lift);
+  font-weight: 700;
+}
+.picker input {
+  width: 56px;
+  height: 36px;
+  box-sizing: border-box;
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: var(--paper-sunken);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 900;
+  text-align: center;
+}
+.picker button {
+  padding: 6px 14px;
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-card);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.picker button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.picker form:first-of-type button {
+  background: var(--honey);
+}
+
+@keyframes enterLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-80px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes enterRight {
+  from {
+    opacity: 0;
+    transform: translateX(80px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes bounce {
+  0%,
+  100% {
+    transform: none;
+  }
+  40% {
+    transform: translateY(-18px);
+  }
+  70% {
+    transform: translateY(0) scaleY(0.96);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes damage {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.6);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(-50%, -18px) scale(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -10px) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .side,
+  .tag,
+  .result,
+  .damage,
+  .side[data-outcome="win"] .cardWrap {
+    animation: none;
+  }
+  .side[data-outcome="lose"] .cardWrap {
+    transition: none;
+  }
+}
+@media (max-width: 760px) {
+  .stage {
+    grid-template-columns: 1fr;
+  }
+  .vs {
+    justify-self: center;
+  }
+  .cardWrap {
+    --card-detail-width: 140px;
+  }
+  .side,
+  .side[data-side="defender"] {
+    flex-direction: row;
+  }
+}

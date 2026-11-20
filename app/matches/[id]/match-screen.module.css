@@ -307,6 +307,26 @@
   padding: 16px 8px 4px;
   animation: slideUp 180ms ease-out both;
 }
+/* 戦闘のアイテムを選ぶ手札: 中央寄せで、画面の下端から少し上げる（番号を打ち込む欄はその上。2026-11-20 オーナー） */
+.pickHand {
+  /* 中央寄せは左右の端から決め、transform を使わない（出てくる動き（slideUp）の transform が上書きして、手札が右へずれて
+     画面の外に出たため） */
+  position: fixed;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: 6vh;
+  z-index: 7;
+  display: flex;
+  justify-content: center;
+  padding: 36px 8px 4px;
+  overflow-x: auto;
+  pointer-events: none;
+  animation: slideUp 180ms ease-out both;
+}
+.pickHand > ul {
+  justify-content: center;
+  pointer-events: auto;
+}
 .links {
   display: flex;
   flex-wrap: wrap;

@@ -173,7 +173,10 @@
 }
 .toll {
   padding: 1px 5px;
-  background: var(--paper-raised);
+  /* 地は透かし、下の領地のマスの色（持ち主の側面と属性）を見分けられるようにする。字は紙の縁取りで読ませる（2026-11-20 オーナー） */
+  background: color-mix(in srgb, var(--paper-raised) 35%, transparent);
+  -webkit-text-stroke: 3px var(--paper-raised);
+  paint-order: stroke fill;
   border: 1.5px solid var(--ink);
   border-radius: var(--radius-sm);
   color: var(--ink);

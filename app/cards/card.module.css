@@ -381,3 +381,22 @@ button.card {
     box-shadow: 0 0 0 3px var(--mark-glow);
   }
 }
+
+/* 戦闘のアイテム選びの番号（選べるカードの上に 1 から順に出す） */
+.number {
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  z-index: 3;
+  transform: translate(-50%, -100%);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper-raised);
+  font-weight: 900;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
