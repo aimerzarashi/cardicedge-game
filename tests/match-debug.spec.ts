@@ -5,10 +5,10 @@ import {
   decideRules,
   decideSeats,
   matchOperations,
+  openDebugScreen,
   openNewRoom,
   reloadUntilVisible,
   seatItem,
-  openDebugScreen,
 } from "./room-flow";
 
 test("デバッグの画面は、再生が追いつくまで操作を出さず、配置まで進めると領地が出て、最後のフレームが開き直した状態と同じになり、部屋からも開ける", async ({

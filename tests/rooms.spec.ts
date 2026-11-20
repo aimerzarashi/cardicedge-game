@@ -5,10 +5,10 @@ import {
   decidePlayerSeat,
   decideRules,
   decideSeats,
+  openDebugScreen,
   openNewRoom,
   reloadUntilVisible,
   seatItem,
-  openDebugScreen,
 } from "./room-flow";
 
 test("部屋を作り、席・対戦ルール・席の選択を決めて公開すると準備中になり、準備完了にすると対戦中になる", async ({

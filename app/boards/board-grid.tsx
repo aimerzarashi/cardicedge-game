@@ -27,7 +27,7 @@ import {
 } from "./board-paint";
 import {
   boardShortcut,
-  fitView,
+  initialView,
   type Size,
   span,
   TILE,
@@ -60,6 +60,8 @@ import {
 
 // 拡大・縮小で新しい倍率へ動く時間（ms）。続けて回したときも、動いている途中から次へ向かう
 const ZOOM_DURATION = 200;
+// 対戦の画面（fill）の最初の倍率を、全体が収まる倍率から何段階縮小するか
+const FILL_SHRINK_STEPS = 2;
 // 押してからこの距離（px）動いたらドラッグ
 const DRAG_THRESHOLD = 4;
 
@@ -125,7 +127,10 @@ export function BoardGrid({
   const [animated, setAnimated] = useState(false);
   const [dragging, setDragging] = useState(false);
 
-  const fitted = size ? fitView(size, width, height) : null;
+  // 対戦の画面（fill）は、全体が収まる倍率から 2 段階縮小した倍率で始める（重ねた名札・手札・操作に盤面の端が隠れないように。
+  // 2026-11-20 オーナー）
+  const shrinkSteps = fill ? FILL_SHRINK_STEPS : 0;
+  const fitted = size ? initialView(size, width, height, shrinkSteps) : null;
   const hasTerritories = territories !== undefined;
   const shown = view ?? fitted;
 
@@ -156,7 +161,7 @@ export function BoardGrid({
       setAnimated(true);
       setView((current) =>
         zoomAt(
-          current ?? fitView(size, width, height),
+          current ?? initialView(size, width, height, shrinkSteps),
           factor,
           event.clientX - rect.left,
           event.clientY - rect.top,
@@ -165,7 +170,7 @@ export function BoardGrid({
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [size, width, height]);
+  }, [size, width, height, shrinkSteps]);
 
   useEffect(() => {
     if (!size) {
@@ -175,7 +180,7 @@ export function BoardGrid({
       setAnimated(true);
       setView((current) =>
         zoomAt(
-          current ?? fitView(size, width, height),
+          current ?? initialView(size, width, height, shrinkSteps),
           factor,
           size.width / 2,
           size.height / 2,
@@ -203,7 +208,7 @@ export function BoardGrid({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [size, width, height, hasTerritories]);
+  }, [size, width, height, hasTerritories, shrinkSteps]);
 
   function zoom(factor: number) {
     if (!size || !shown) {
@@ -410,7 +415,7 @@ export function BoardGrid({
           {cells}
         </div>
       </div>
-      {legend === "below" && <BoardLegend />}
+      {legend === "below" && !fill && <BoardLegend />}
     </fieldset>
   );
 }

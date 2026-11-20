@@ -97,3 +97,18 @@ export function boardShortcut(event: {
   }
   return BOARD_SHORTCUTS[event.code];
 }
+
+// 最初と「全体を表示」の倍率。全体が収まる倍率から、縮小のボタンを steps 回押した倍率にする（中央を中心に縮める）
+export function initialView(
+  size: Size,
+  width: number,
+  height: number,
+  steps = 0,
+): View {
+  return zoomAt(
+    fitView(size, width, height),
+    ZOOM_STEP ** -steps,
+    size.width / 2,
+    size.height / 2,
+  );
+}

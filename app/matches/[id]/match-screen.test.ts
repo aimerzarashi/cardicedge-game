@@ -4,6 +4,8 @@ import {
   frameCardInput,
   handChoices,
   magicText,
+  screenEventDurationMs,
+  showsBattleResult,
   turnBubble,
 } from "./match-screen.ts";
 
@@ -108,5 +110,63 @@ describe("magicText", () => {
   it("adds_thousands_separator", () => {
     assert.equal(magicText(1480), "1,480");
     assert.equal(magicText(600), "600");
+  });
+});
+
+describe("screenEventDurationMs", () => {
+  const event = (__typename: string) =>
+    ({ __typename, revision: 1 }) as Parameters<
+      typeof screenEventDurationMs
+    >[0];
+
+  it("item_choice_events_are_shown_longer_than_battle_steps", () => {
+    for (const name of [
+      "MatchItemUsedEvent",
+      "MatchCreatureUsedAsItemEvent",
+      "MatchItemSkippedEvent",
+    ]) {
+      assert.equal(screenEventDurationMs(event(name)), 1500);
+    }
+  });
+
+  it("invasion_starts_the_battle_scene_slowly", () => {
+    assert.equal(
+      screenEventDurationMs(event("MatchTerritoryInvadedEvent")),
+      1200,
+    );
+  });
+
+  it("other_events_keep_debug_durations", () => {
+    assert.equal(screenEventDurationMs(event("MatchDiceRolledEvent")), 300);
+    assert.equal(
+      screenEventDurationMs(event("MatchCreatureStruckEvent")),
+      1200,
+    );
+  });
+});
+
+describe("showsBattleResult", () => {
+  const frameWith = (highlight: unknown) =>
+    ({ battle: { highlight } }) as unknown as Parameters<
+      typeof showsBattleResult
+    >[0];
+
+  it("result_just_shown_holds_next_event", () => {
+    const frame = frameWith({ part: "result" });
+    assert.equal(showsBattleResult(frame), true);
+    assert.equal(
+      screenEventDurationMs(
+        { __typename: "MatchTurnEndedEvent", revision: 2 } as Parameters<
+          typeof screenEventDurationMs
+        >[0],
+        frame,
+      ),
+      1800,
+    );
+  });
+
+  it("after_next_event_result_is_closed", () => {
+    assert.equal(showsBattleResult(frameWith(null)), false);
+    assert.equal(showsBattleResult(undefined), false);
   });
 });

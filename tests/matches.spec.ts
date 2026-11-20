@@ -5,10 +5,10 @@ import {
   decideRules,
   decideSeats,
   matchOperations,
+  openDebugScreen,
   openNewRoom,
   playMatchToEnd,
   seatItem,
-  openDebugScreen,
 } from "./room-flow";
 
 test("対戦の画面の操作だけでラウンドの上限まで進めると、操作が消えて勝った人と理由が出て、戦利品を受け取ったあと部屋で続けて 2 戦目を遊び、終えると休止中で一覧に残り、開いて再開すると準備中に戻る", async ({
