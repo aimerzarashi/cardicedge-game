@@ -1,8 +1,18 @@
-import Link from "next/link";
+import {
+  Table,
+  TableScrollContainer,
+  TableTbody,
+  TableTd,
+  TableTh,
+  TableThead,
+  TableTr,
+  Text,
+} from "@mantine/core";
 import { graphql } from "@/graphql";
 import type { NpcAvatarsQuery } from "@/graphql/graphql";
 import { callCore } from "@/lib/core";
 import { currentPlayer } from "@/lib/player";
+import { ErrorText, PageShell, TextLink } from "../ui";
 
 // currentPlayer の me には含めない。含めると、NPC を見せないページまで毎回 NPC を読むため。
 // 解放した NPC だけが返る（全員の一覧は無い）。数が少ないのでページ分けはしない
@@ -30,20 +40,19 @@ export default async function NpcAvatarsPage() {
   const result = player.ok ? await callCore(npcAvatarsQuery) : player;
 
   return (
-    <main>
-      <h1>NPC の一覧</h1>
-      <p>
-        <Link href="/">トップへ</Link>
-      </p>
+    <PageShell
+      title="NPC の一覧"
+      links={<TextLink href="/">トップへ</TextLink>}
+    >
       {result.ok ? (
         <NpcAvatars me={result.data.me} />
       ) : (
-        <p role="alert">
+        <ErrorText>
           core に接続できません。時間をおいて再読み込みしてください。{" "}
-          <Link href="/npc-avatars">再読み込み</Link>
-        </p>
+          <TextLink href="/npc-avatars">再読み込み</TextLink>
+        </ErrorText>
       )}
-    </main>
+    </PageShell>
   );
 }
 
@@ -53,26 +62,32 @@ function NpcAvatars({ me }: { me: NpcAvatarsQuery["me"] }) {
     throw new Error("player is not registered after registerPlayer");
   }
   if (me.npcAvatars.length === 0) {
-    return <p>まだ解放した NPC がいません</p>;
+    return <Text>まだ解放した NPC がいません</Text>;
   }
   return (
-    <table>
-      <thead>
-        <tr>
-          <th>名前</th>
-          <th>使うデッキ</th>
-        </tr>
-      </thead>
-      <tbody>
-        {me.npcAvatars.map((avatar) => (
-          <tr key={avatar.id}>
-            <td>
-              <Link href={`/npc-avatars/${avatar.id}`}>{avatar.name}</Link>
-            </td>
-            <td>{avatar.decks.map((deck) => deck.name).join("、")}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <TableScrollContainer minWidth={640}>
+      <Table>
+        <TableThead>
+          <TableTr>
+            <TableTh>名前</TableTh>
+            <TableTh>使うデッキ</TableTh>
+          </TableTr>
+        </TableThead>
+        <TableTbody>
+          {me.npcAvatars.map((avatar) => (
+            <TableTr key={avatar.id}>
+              <TableTd>
+                <TextLink href={`/npc-avatars/${avatar.id}`}>
+                  {avatar.name}
+                </TextLink>
+              </TableTd>
+              <TableTd>
+                {avatar.decks.map((deck) => deck.name).join("、")}
+              </TableTd>
+            </TableTr>
+          ))}
+        </TableTbody>
+      </Table>
+    </TableScrollContainer>
   );
 }

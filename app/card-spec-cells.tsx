@@ -1,3 +1,4 @@
+import { TableTd } from "@mantine/core";
 import type {
   BoardTileElement,
   CreatureElement,
@@ -49,38 +50,38 @@ export function CardSpecCells({ card }: { card: CardSpec }) {
     case "CreatureCardInfo":
       return (
         <>
-          <td>{elementsLabel(card.elements)}</td>
-          <td>{card.attack}</td>
-          <td>{card.hitPoints}</td>
-          <td>
+          <TableTd>{elementsLabel(card.elements)}</TableTd>
+          <TableTd>{card.attack}</TableTd>
+          <TableTd>{card.hitPoints}</TableTd>
+          <TableTd>
             {creatureSpecSummary({
               ...card,
               effects: card.effects.map(effectView),
             })}
-          </td>
+          </TableTd>
         </>
       );
     case "ItemCardInfo":
       return (
         <>
-          <td>—</td>
-          <td>—</td>
-          <td>—</td>
-          <td>
+          <TableTd>—</TableTd>
+          <TableTd>—</TableTd>
+          <TableTd>—</TableTd>
+          <TableTd>
             {itemSpecSummary({
               ...card,
               effects: card.effects.map(effectView),
             })}
-          </td>
+          </TableTd>
         </>
       );
     case "SpellCardInfo":
       return (
         <>
-          <td>—</td>
-          <td>—</td>
-          <td>—</td>
-          <td>{spellEffectLabel(card.effect)}</td>
+          <TableTd>—</TableTd>
+          <TableTd>—</TableTd>
+          <TableTd>—</TableTd>
+          <TableTd>{spellEffectLabel(card.effect)}</TableTd>
         </>
       );
   }

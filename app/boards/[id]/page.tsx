@@ -1,9 +1,10 @@
-import Link from "next/link";
+import { Text } from "@mantine/core";
 import { Fragment } from "react";
 import { graphql } from "@/graphql";
 import { callCore } from "@/lib/core";
 import { currentPlayer } from "@/lib/player";
 import { RULE_LABELS, type RuleField } from "../../messages";
+import { ErrorText, PageShell, SectionTitle, TextLink } from "../../ui";
 import { BoardGrid } from "../board-grid";
 
 const boardQuery = graphql(`
@@ -55,13 +56,12 @@ const UUID_PATTERN =
 
 function NotFound() {
   return (
-    <main>
-      <h1>ボード</h1>
-      <p>
-        <Link href="/boards">ボードの一覧へ</Link>
-      </p>
-      <p role="alert">このボードは見つかりません</p>
-    </main>
+    <PageShell
+      title="ボード"
+      links={<TextLink href="/boards">ボードの一覧へ</TextLink>}
+    >
+      <ErrorText>このボードは見つかりません</ErrorText>
+    </PageShell>
   );
 }
 
@@ -76,13 +76,12 @@ export default async function BoardPage({ params }: PageProps<"/boards/[id]">) {
   const result = player.ok ? await callCore(boardQuery, { id }) : player;
   if (!result.ok) {
     return (
-      <main>
-        <h1>ボード</h1>
-        <p role="alert">
+      <PageShell title="ボード">
+        <ErrorText>
           core に接続できません。時間をおいて再読み込みしてください。{" "}
-          <Link href={`/boards/${id}`}>再読み込み</Link>
-        </p>
-      </main>
+          <TextLink href={`/boards/${id}`}>再読み込み</TextLink>
+        </ErrorText>
+      </PageShell>
     );
   }
   const board = result.data.board;
@@ -97,12 +96,11 @@ export default async function BoardPage({ params }: PageProps<"/boards/[id]">) {
   }
 
   return (
-    <main>
-      <h1>{board.name}</h1>
-      <p>
-        <Link href="/boards">ボードの一覧へ</Link>
-      </p>
-      <dl>
+    <PageShell
+      title={board.name}
+      links={<TextLink href="/boards">ボードの一覧へ</TextLink>}
+    >
+      <dl className="ds-dl">
         <dt>大きさ</dt>
         <dd>
           {board.width}×{board.height}
@@ -115,9 +113,9 @@ export default async function BoardPage({ params }: PageProps<"/boards/[id]">) {
         pairs={board.pairs}
       />
       <section aria-labelledby="rules-heading">
-        <h2 id="rules-heading">既定のルール</h2>
-        <p>対戦を始めるときに変えられる、既定の値です。</p>
-        <dl>
+        <SectionTitle id="rules-heading">既定のルール</SectionTitle>
+        <Text>対戦を始めるときに変えられる、既定の値です。</Text>
+        <dl className="ds-dl">
           {(Object.keys(RULE_LABELS) as RuleField[]).map((field) => (
             <Fragment key={field}>
               <dt>{RULE_LABELS[field]}</dt>
@@ -126,6 +124,6 @@ export default async function BoardPage({ params }: PageProps<"/boards/[id]">) {
           ))}
         </dl>
       </section>
-    </main>
+    </PageShell>
   );
 }

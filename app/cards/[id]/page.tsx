@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Group } from "@mantine/core";
 import { graphql } from "@/graphql";
 import { callCore } from "@/lib/core";
 import { currentPlayer } from "@/lib/player";
@@ -13,6 +13,7 @@ import {
   RARITY_LABELS,
   spellEffectLabel,
 } from "../../messages";
+import { ErrorText, PageShell, TextLink } from "../../ui";
 
 const cardQuery = graphql(`
   query Card($id: UUID!) {
@@ -163,20 +164,19 @@ const UUID_PATTERN =
 // 移ってきた一覧（所持カード・デッキ・NPC）はいくつもあるので、戻り先はトップと所持カードの一覧にする
 function Navigation() {
   return (
-    <p>
-      <Link href="/">トップへ</Link>{" "}
-      <Link href="/collection">所持カードへ</Link>
-    </p>
+    <Group gap="md">
+      <TextLink href="/">トップへ</TextLink>
+      <TextLink href="/collection">所持カードへ</TextLink>
+    </Group>
   );
 }
 
 function NotFound() {
   return (
-    <main>
-      <h1>カード</h1>
+    <PageShell title="カード">
       <Navigation />
-      <p role="alert">このカードは見つかりません</p>
-    </main>
+      <ErrorText>このカードは見つかりません</ErrorText>
+    </PageShell>
   );
 }
 
@@ -191,14 +191,13 @@ export default async function CardPage({ params }: PageProps<"/cards/[id]">) {
   const result = player.ok ? await callCore(cardQuery, { id }) : player;
   if (!result.ok) {
     return (
-      <main>
-        <h1>カード</h1>
+      <PageShell title="カード">
         <Navigation />
-        <p role="alert">
+        <ErrorText>
           core に接続できません。時間をおいて再読み込みしてください。{" "}
-          <Link href={`/cards/${id}`}>再読み込み</Link>
-        </p>
-      </main>
+          <TextLink href={`/cards/${id}`}>再読み込み</TextLink>
+        </ErrorText>
+      </PageShell>
     );
   }
   const card = result.data.card;
@@ -211,10 +210,9 @@ export default async function CardPage({ params }: PageProps<"/cards/[id]">) {
   }
 
   return (
-    <main>
-      <h1>{card.name}</h1>
+    <PageShell title={card.name}>
       <Navigation />
-      <dl>
+      <dl className="ds-dl">
         <dt>種類</dt>
         <dd>{CARD_TYPE_LABELS[card.__typename]}</dd>
         <dt>コスト</dt>
@@ -252,6 +250,6 @@ export default async function CardPage({ params }: PageProps<"/cards/[id]">) {
           </>
         )}
       </dl>
-    </main>
+    </PageShell>
   );
 }

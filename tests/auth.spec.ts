@@ -21,7 +21,7 @@ test("seed のプレイヤーでログインするとトップ画面にログイ
   await page.goto("/login");
   await page.getByLabel("メールアドレス").fill(player.email);
   await page.getByLabel("パスワード").fill(player.password);
-  await page.getByRole("button", { name: "ログイン" }).click();
+  await page.getByRole("button", { name: "ログインする" }).click();
 
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByTestId("player-email")).toHaveText(player.email);
@@ -31,7 +31,7 @@ test("パスワードが誤っているとログインできない", async ({ pa
   await page.goto("/login");
   await page.getByLabel("メールアドレス").fill(player.email);
   await page.getByLabel("パスワード").fill("wrong-password");
-  await page.getByRole("button", { name: "ログイン" }).click();
+  await page.getByRole("button", { name: "ログインする" }).click();
 
   // getByRole("alert") は Next.js のルート読み上げ用の要素にも一致するため、文言で探す
   await expect(
@@ -46,7 +46,7 @@ test("ログアウトするとログイン画面に戻り、トップ画面を�
   await page.goto("/login");
   await page.getByLabel("メールアドレス").fill(player.email);
   await page.getByLabel("パスワード").fill(player.password);
-  await page.getByRole("button", { name: "ログイン" }).click();
+  await page.getByRole("button", { name: "ログインする" }).click();
   await expect(page.getByTestId("player-email")).toBeVisible();
 
   await page.getByRole("button", { name: "ログアウトする" }).click();
@@ -65,7 +65,9 @@ test("ハイドレーション前に送信してもパスワードが URL に載
   await page.getByLabel("メールアドレス").fill(player.email);
   await page.getByLabel("パスワード").fill(player.password);
 
-  await expect(page.getByRole("button", { name: "ログイン" })).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "ログインする" }),
+  ).toBeDisabled();
   await page.getByLabel("パスワード").press("Enter");
 
   await expect(page).toHaveURL(/\/login$/);
@@ -88,7 +90,7 @@ test("ログインの試行回数が多すぎるときは、パスワードの�
   await page.goto("/login");
   await page.getByLabel("メールアドレス").fill(player.email);
   await page.getByLabel("パスワード").fill(player.password);
-  await page.getByRole("button", { name: "ログイン" }).click();
+  await page.getByRole("button", { name: "ログインする" }).click();
 
   await expect(
     page.getByText(
@@ -108,7 +110,7 @@ test("ログインのクッキーはgameの名前で持ち、studioの名前の�
   await page.goto("/login");
   await page.getByLabel("メールアドレス").fill(player.email);
   await page.getByLabel("パスワード").fill(player.password);
-  await page.getByRole("button", { name: "ログイン" }).click();
+  await page.getByRole("button", { name: "ログインする" }).click();
   await expect(page.getByTestId("player-email")).toHaveText(player.email);
 
   const names = (await page.context().cookies()).map((cookie) => cookie.name);

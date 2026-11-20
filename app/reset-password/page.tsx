@@ -1,9 +1,10 @@
 "use client";
 
-import Link from "next/link";
+import { Button, Paper, Stack, TextInput } from "@mantine/core";
 import { type FormEvent, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { useHydrated } from "@/lib/use-hydrated";
+import { ErrorText, PageShell, StatusText, TextLink } from "../ui";
 
 // メールのリンク（better-auth の /api/auth/reset-password/:token）から、?token=... を付けて移ってくる。
 // トークンが期限切れ・使用済みのときは ?error=INVALID_TOKEN で移ってくる。
@@ -48,48 +49,47 @@ export default function ResetPasswordPage() {
 
   if (done) {
     return (
-      <main>
-        <h1>パスワードの設定</h1>
-        <p role="status">パスワードを設定しました。</p>
-        <p>
-          <Link href="/login">ログインする</Link>
-        </p>
-      </main>
+      <PageShell title="パスワードの設定" size="xs">
+        <StatusText>パスワードを設定しました。</StatusText>
+        <TextLink href="/login">ログインする</TextLink>
+      </PageShell>
     );
   }
 
   return (
-    <main>
-      <h1>パスワードの設定</h1>
-      <form method="post" onSubmit={handleSubmit}>
-        <label>
-          新しいパスワード
-          <input
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            minLength={8}
-            required
-          />
-        </label>
-        <label>
-          新しいパスワード（確認）
-          <input
-            name="confirm"
-            type="password"
-            autoComplete="new-password"
-            minLength={8}
-            required
-          />
-        </label>
-        <button type="submit" disabled={!hydrated || pending}>
-          設定する
-        </button>
-      </form>
-      {error && <p role="alert">{error}</p>}
-      <p>
-        <Link href="/forgot-password">メールを送り直す</Link>
-      </p>
-    </main>
+    <PageShell title="パスワードの設定" size="xs">
+      <Paper p="lg">
+        <form method="post" onSubmit={handleSubmit}>
+          <Stack>
+            <TextInput
+              label="新しいパスワード"
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              required
+            />
+            <TextInput
+              label="新しいパスワード（確認）"
+              name="confirm"
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              required
+            />
+            <Button
+              type="submit"
+              disabled={!hydrated}
+              loading={pending}
+              variant="filled"
+            >
+              設定する
+            </Button>
+          </Stack>
+        </form>
+      </Paper>
+      {error && <ErrorText>{error}</ErrorText>}
+      <TextLink href="/forgot-password">メールを送り直す</TextLink>
+    </PageShell>
   );
 }

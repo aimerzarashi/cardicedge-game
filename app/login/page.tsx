@@ -1,10 +1,11 @@
 "use client";
 
-import Link from "next/link";
+import { Button, Paper, Stack, TextInput } from "@mantine/core";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { useHydrated } from "@/lib/use-hydrated";
+import { ErrorText, PageShell, TextLink } from "../ui";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -39,35 +40,43 @@ export default function LoginPage() {
   }
 
   return (
-    <main>
-      <h1>game ログイン</h1>
-      {/* ハイドレーション前に送信されると、ブラウザ標準の GET で資格情報が URL に載るため、
-          POST にしたうえでハイドレーションまでボタンを押せないようにする */}
-      <form method="post" onSubmit={handleSubmit}>
-        <label>
-          メールアドレス
-          <input name="email" type="email" autoComplete="username" required />
-        </label>
-        <label>
-          パスワード
-          <input
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-          />
-        </label>
-        <button type="submit" disabled={!hydrated || pending}>
-          ログイン
-        </button>
-      </form>
-      {error && <p role="alert">{error}</p>}
-      <p>
-        <Link href="/forgot-password">パスワードを忘れた</Link>
-      </p>
-      <p>
-        <Link href="/signup">アカウントを作る</Link>
-      </p>
-    </main>
+    <PageShell title="game ログイン" size="xs">
+      <Paper p="lg">
+        {/* ハイドレーション前に送信されると、ブラウザ標準の GET で資格情報が URL に載るため、
+            POST にしたうえでハイドレーションまでボタンを押せないようにする */}
+        <form method="post" onSubmit={handleSubmit}>
+          <Stack>
+            <TextInput
+              label="メールアドレス"
+              name="email"
+              type="email"
+              autoComplete="username"
+              required
+            />
+            {/* PasswordInput は表示の切り替えのボタンを足し、ラベルで探す E2E と支援技術に余計な要素が増えるため使わない */}
+            <TextInput
+              label="パスワード"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              required
+            />
+            <Button
+              type="submit"
+              disabled={!hydrated}
+              loading={pending}
+              variant="filled"
+            >
+              ログインする
+            </Button>
+          </Stack>
+        </form>
+      </Paper>
+      {error && <ErrorText>{error}</ErrorText>}
+      <Stack gap="xs">
+        <TextLink href="/forgot-password">パスワードを忘れた</TextLink>
+        <TextLink href="/signup">アカウントを作る</TextLink>
+      </Stack>
+    </PageShell>
   );
 }

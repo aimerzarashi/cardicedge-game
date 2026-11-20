@@ -1,10 +1,20 @@
-import Link from "next/link";
+import {
+  Table,
+  TableScrollContainer,
+  TableTbody,
+  TableTd,
+  TableTh,
+  TableThead,
+  TableTr,
+  Text,
+} from "@mantine/core";
 import { graphql } from "@/graphql";
 import type { BoardsQuery } from "@/graphql/graphql";
 import { type CoreResult, callCore } from "@/lib/core";
 import { currentPlayer } from "@/lib/player";
 import { first } from "@/lib/search-params";
 import { RULE_LABELS, type RuleField } from "../messages";
+import { ErrorText, PageShell, TextLink } from "../ui";
 import { ELEMENT_LABELS, TILE_KIND_LABELS } from "./board-layout";
 
 // 属性ごとの数の項目名（core の tileCounts）。0 の属性も出して、ボードどうしで並びをそろえる
@@ -95,13 +105,12 @@ export default async function BoardsPage({
   const result = player.ok ? await callCore(boardsQuery, { after }) : player;
 
   return (
-    <main>
-      <h1>ボードの一覧</h1>
-      <p>
-        <Link href="/">トップへ</Link>
-      </p>
+    <PageShell
+      title="ボードの一覧"
+      links={<TextLink href="/">トップへ</TextLink>}
+    >
       <BoardsResult result={result} after={after} />
-    </main>
+    </PageShell>
   );
 }
 
@@ -114,19 +123,20 @@ function BoardsResult({
 }) {
   if (!result.ok) {
     return (
-      <p role="alert">
+      <ErrorText>
         core に接続できません。時間をおいて再読み込みしてください。{" "}
-        <Link href={pageURL(after)}>再読み込み</Link>
-      </p>
+        <TextLink href={pageURL(after)}>再読み込み</TextLink>
+      </ErrorText>
     );
   }
   const boards = result.data.boards;
   switch (boards.__typename) {
     case "ValidationErrors":
       return (
-        <p role="alert">
-          条件が正しくありません。 <Link href="/boards">最初のページへ</Link>
-        </p>
+        <ErrorText>
+          条件が正しくありません。{" "}
+          <TextLink href="/boards">最初のページへ</TextLink>
+        </ErrorText>
       );
     case "PlayerNotRegisteredError":
       // 登録の直後に未登録のままなのは、core の不具合（想定外）
@@ -135,65 +145,71 @@ function BoardsResult({
       return (
         <>
           {boards.edges.length === 0 ? (
-            <p>ボードがありません</p>
+            <Text>ボードがありません</Text>
           ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>名前</th>
-                  <th>大きさ</th>
-                  <th>マスの数</th>
-                </tr>
-              </thead>
-              {/* 1 つのボードを 2 行（マスの数までの段と、既定のルールの段）にし、ボードごとに tbody でまとめる */}
-              {boards.edges.map(({ node }) => (
-                <tbody key={node.id}>
-                  <tr>
-                    <td>
-                      <Link href={`/boards/${node.id}`}>{node.name}</Link>
-                    </td>
-                    <td>
-                      {node.width}×{node.height}
-                    </td>
-                    <td>
-                      拠点 {node.tileCounts.base}・チェックポイント{" "}
-                      {node.tileCounts.checkpoint}・土地 {node.tileCounts.land}
-                      （
-                      {ELEMENT_COUNTS.map(
-                        ([element, key]) =>
-                          `${ELEMENT_LABELS[element]} ${node.tileCounts[key]}`,
-                      ).join("・")}
-                      ）
-                      {SPECIAL_COUNTS.map(
-                        ([kind, key]) =>
-                          `・${TILE_KIND_LABELS[kind]} ${node.tileCounts[key]}`,
-                      ).join("")}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td colSpan={3}>
-                      既定のルール:{" "}
-                      {(Object.keys(RULE_LABELS) as RuleField[])
-                        .map(
-                          (field) =>
-                            `${RULE_LABELS[field]} ${node.defaultRules[field]}`,
-                        )
-                        .join("・")}
-                    </td>
-                  </tr>
-                </tbody>
-              ))}
-            </table>
+            <TableScrollContainer minWidth={640}>
+              <Table>
+                <TableThead>
+                  <TableTr>
+                    <TableTh>名前</TableTh>
+                    <TableTh>大きさ</TableTh>
+                    <TableTh>マスの数</TableTh>
+                  </TableTr>
+                </TableThead>
+                {/* 1 つのボードを 2 行（マスの数までの段と、既定のルールの段）にし、ボードごとに tbody でまとめる */}
+                {boards.edges.map(({ node }) => (
+                  <TableTbody key={node.id}>
+                    <TableTr>
+                      <TableTd>
+                        <TextLink href={`/boards/${node.id}`}>
+                          {node.name}
+                        </TextLink>
+                      </TableTd>
+                      <TableTd>
+                        {node.width}×{node.height}
+                      </TableTd>
+                      <TableTd>
+                        拠点 {node.tileCounts.base}・チェックポイント{" "}
+                        {node.tileCounts.checkpoint}・土地{" "}
+                        {node.tileCounts.land}（
+                        {ELEMENT_COUNTS.map(
+                          ([element, key]) =>
+                            `${ELEMENT_LABELS[element]} ${node.tileCounts[key]}`,
+                        ).join("・")}
+                        ）
+                        {SPECIAL_COUNTS.map(
+                          ([kind, key]) =>
+                            `・${TILE_KIND_LABELS[kind]} ${node.tileCounts[key]}`,
+                        ).join("")}
+                      </TableTd>
+                    </TableTr>
+                    <TableTr>
+                      <TableTd colSpan={3}>
+                        既定のルール:{" "}
+                        {(Object.keys(RULE_LABELS) as RuleField[])
+                          .map(
+                            (field) =>
+                              `${RULE_LABELS[field]} ${node.defaultRules[field]}`,
+                          )
+                          .join("・")}
+                      </TableTd>
+                    </TableTr>
+                  </TableTbody>
+                ))}
+              </Table>
+            </TableScrollContainer>
           )}
-          <p>
-            <Link href="/boards">最初のページへ</Link>
+          <Text>
+            <TextLink href="/boards">最初のページへ</TextLink>
             {boards.pageInfo.hasNextPage && boards.pageInfo.endCursor && (
               <>
                 {" "}
-                <Link href={pageURL(boards.pageInfo.endCursor)}>次へ</Link>
+                <TextLink href={pageURL(boards.pageInfo.endCursor)}>
+                  次へ
+                </TextLink>
               </>
             )}
-          </p>
+          </Text>
         </>
       );
   }

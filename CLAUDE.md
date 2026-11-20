@@ -28,6 +28,7 @@
 | scripts/check-migrations.sh | Atlas が検出しない migrations の違反の検査（core と同じものを置く。変えるときは core / studio と揃える） |
 | scripts/check-auth-schema.sh | better-auth の設定と DB（DATABASE_URL）のスキーマに差分が無いことの検査（マイグレーションの作り忘れを防ぐ） |
 | scripts/save-test-failure.sh | `make test` が落ちたときに、テスト用の環境を消す前に記録（test-results・ログ・DB の中身・落ちたテストのトレースとログ）を test-failures/ に移す |
+| app/ui.tsx | 対戦以外の画面の共通の部品（ページの枠・リンク・誤りと知らせの文・区切りの見出し。下の「見た目の作り方」） |
 | app/design | デザインシステムの値と Mantine のテーマ（tokens.json・生成した tokens.css・theme.ts・ds.css・provider.tsx。下の「見た目の作り方」） |
 | scripts/gen-tokens.ts | app/design/tokens.json から tokens.css を作る（`make gen-tokens`。`--check` でずれの検査） |
 | scripts/seed.ts | 開発・テスト用の、メールアドレスを確認済みのプレイヤーを作る（`pnpm db:seed`） |
@@ -62,6 +63,9 @@ studio の決まりに合わせる（game は studio と同じ構成にする。
 - テーマの `cssVariablesResolver` は関数で、Server Component の layout から Client Component に渡せないため、MantineProvider は app/design/provider.tsx（Client Component）で包む
 - 暗い基調（ダーク）は作らない。`forceColorScheme="light"` で、OS がダークでも紙の地とインクの文字のまま出す
 - 書体は `next/font/google` で、見出し・場面の一言は Yusei Magic（`--font-display`。太さは 400 だけなので太字にしない）、本文と UI は M PLUS Rounded 1c（`--font-sans`）。ボタン・表・カード・数は必ず `--font-sans`。日本語の書体は先読み（preload）しない（next/font の先読みは japanese の分け方を扱えないため）
+- 対戦以外の画面は app/ui.tsx の部品で組む（ページの枠 `PageShell`（見出しと、その下のほかの画面へのリンク）・`TextLink`・`LinkButton`・`ErrorText`（role="alert"。danger は文字にだけ使う）・`StatusText`・`SectionTitle`）。`next/link` を Mantine の `component` に渡すのは `TextLink`・`LinkButton`（Client Component）の中だけにする（Server Component から関数を Client Component に渡すと誤りになるため）。Server Component では Mantine の部品をドットの形（`Table.Tr`）でなく名前の形（`TableTr`）で読み込む（Client Component の読み込みは中の値をたどれないため）。game#114
+- 選ぶ欄は `NativeSelect`（ブラウザの select のまま。E2E の `selectOption` と支援技術の扱いが変わらない）、パスワードは `TextInput` の `type="password"`（`PasswordInput` は表示の切り替えのボタンを足し、ラベルで探すときに要素が増えるため）、表は `Table` を `TableScrollContainer` で包む（狭い画面で横に送る）。項目と値の並び（`dl`）は Mantine に部品が無いので `className="ds-dl"`（ds.css）
+- ボタンは「〜する」で終える短い動詞にする（デザインシステムの「言葉づかい」。「ログインする」「アバターを作る」「準備完了にする」）。主役の操作は honey の塗り（`variant="filled"`）、ふつうは `variant="default"`、取り消せない操作は danger の塗りに `ds-btn-danger`（rooms/[id]/room-action-button.tsx の `tone`）
 - AT・HP・魔力・通行料など縦に並ぶ数は `font-variant-numeric: tabular-nums` でそろえる
 
 - Next.js の仕様は、覚えている知識ではなく、入っている版に同梱された公式の文書（`node_modules/next/dist/docs`）を探して読んで確かめる（版ごとの変化が大きいため）

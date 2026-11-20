@@ -33,7 +33,7 @@ test("部屋を作り、席・対戦ルール・席の選択を決めて公開�
   await expect(
     page.getByRole("button", { name: /^席 \d を決める$/ }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "準備完了" }).click();
+  await page.getByRole("button", { name: "準備完了にする" }).click();
 
   // プレイヤーは自分だけなので、自分の準備完了で全員がそろい、対戦が始まる。対戦の画面へ移る
   await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
@@ -81,7 +81,9 @@ test("部屋を作り、席・対戦ルール・席の選択を決めて公開�
   await page.goBack();
   await expect(page.getByTestId("room-status")).toHaveText("対戦中");
   await expect(page.getByTestId("participants")).toContainText("準備完了");
-  await expect(page.getByRole("button", { name: "準備完了" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "準備完了にする" }),
+  ).toHaveCount(0);
   await expect(page.getByRole("button", { name: "部屋を閉じる" })).toHaveCount(
     0,
   );
@@ -89,10 +91,14 @@ test("部屋を作り、席・対戦ルール・席の選択を決めて公開�
   await expect(page).toHaveURL(matchUrl);
 
   await page.getByRole("link", { name: "部屋の一覧へ" }).first().click();
-  await expect(page.getByTestId("rooms").getByRole("listitem")).toHaveCount(1);
-  await expect(page.getByTestId("rooms")).toContainText(
-    "対戦中・席 2・公開中A",
-  );
+  const roomRows = page.getByTestId("rooms").locator("tbody tr");
+  await expect(roomRows).toHaveCount(1);
+  await expect(roomRows.first().getByRole("cell")).toHaveText([
+    "確認用の部屋",
+    "対戦中",
+    "2",
+    "公開中A",
+  ]);
 
   // 参加していないプレイヤーには、対戦の存在を明かさず「見つからない」になる。形の違う ID も同じ
   await page.goto("/");
@@ -113,14 +119,20 @@ test("公開前に決めなかったものは準備中に決められ、決め�
   await decideSeats(page);
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
-  await expect(page.getByRole("button", { name: "準備完了" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "準備完了にする" }),
+  ).toHaveCount(0);
 
   await decideRules(page);
   await decidePlayerSeat(page);
-  await expect(page.getByRole("button", { name: "準備完了" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "準備完了にする" }),
+  ).toHaveCount(0);
   await decideNpcSeat(page);
-  await expect(page.getByRole("button", { name: "準備完了" })).toBeVisible();
-  await page.getByRole("button", { name: "準備完了" }).click();
+  await expect(
+    page.getByRole("button", { name: "準備完了にする" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "準備完了にする" }).click();
 
   await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
   // 準備完了のあとは、決めたものを選び直せない
@@ -180,7 +192,7 @@ test("アバターが無いと部屋の一覧に作るフォームが出ず、�
   await requirements.getByRole("link", { name: "アバターを作る" }).click();
   await expect(page).toHaveURL(/\/avatars$/);
   await page.getByLabel("名前").fill("部屋用");
-  await page.getByRole("button", { name: "作る" }).click();
+  await page.getByRole("button", { name: "アバターを作る" }).click();
   await expect(page.getByTestId("avatars").getByRole("listitem")).toHaveText([
     "部屋用",
   ]);

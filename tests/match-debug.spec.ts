@@ -23,7 +23,7 @@ test("デバッグの画面は、再生が追いつくまで操作を出さず�
   await decideNpcSeat(page);
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
-  await page.getByRole("button", { name: "準備完了" }).click();
+  await page.getByRole("button", { name: "準備完了にする" }).click();
   await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
   await expect(page.getByTestId("match-frame")).toBeVisible();
   // フレームが変わるたびに、版と領地の数を記録する
@@ -152,7 +152,7 @@ test("他人の領地に止まると通行料か侵略かを選べ、侵略す�
   await decideNpcSeat(page);
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
-  await page.getByRole("button", { name: "準備完了" }).click();
+  await page.getByRole("button", { name: "準備完了にする" }).click();
   await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
 
   const frame = page.getByTestId("match-frame");
@@ -221,7 +221,7 @@ test("振る前に手札のスペルを使うと、コストを払ってカー�
   await decideNpcSeat(page);
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
-  await page.getByRole("button", { name: "準備完了" }).click();
+  await page.getByRole("button", { name: "準備完了にする" }).click();
   await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
 
   const frame = page.getByTestId("match-frame");
@@ -273,7 +273,7 @@ test("サイコロの目を固定するスペルを相手に使うと、相手�
   await decideNpcSeat(page);
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
-  await page.getByRole("button", { name: "準備完了" }).click();
+  await page.getByRole("button", { name: "準備完了にする" }).click();
   await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
 
   const frame = page.getByTestId("match-frame");
@@ -351,7 +351,7 @@ test("ダメージのスペルを相手のクリーチャーに使うと、HP �
   await decideNpcSeat(page);
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
-  await page.getByRole("button", { name: "準備完了" }).click();
+  await page.getByRole("button", { name: "準備完了にする" }).click();
   await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
 
   const frame = page.getByTestId("match-frame");

@@ -1,9 +1,19 @@
+import { Paper, SimpleGrid, Text } from "@mantine/core";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { currentPlayer } from "@/lib/player";
 import { LogoutButton } from "./logout-button";
+import { ErrorText, LinkButton, PageShell } from "./ui";
+
+const MENU = [
+  { href: "/avatars", label: "アバター" },
+  { href: "/boards", label: "ボード" },
+  { href: "/npc-avatars", label: "NPC" },
+  { href: "/decks", label: "デッキ" },
+  { href: "/collection", label: "所持カード" },
+  { href: "/rooms", label: "部屋" },
+] as const;
 
 export default async function Home() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -13,53 +23,35 @@ export default async function Home() {
   const player = await currentPlayer();
 
   return (
-    <main>
-      <h1>game</h1>
-      <p>
+    <PageShell title="game" size="md">
+      <Text>
         ログイン中: <span data-testid="player-email">{session.user.email}</span>
-      </p>
+      </Text>
       {player.ok ? (
-        <p data-testid="starter-grant">
+        <Text data-testid="starter-grant">
           {player.data.starterGrant === "COMPLETED"
             ? "スターターを受け取りました"
             : "スターターを受け取っています。しばらくしてから再読み込みしてください"}
-        </p>
-      ) : null}
-      {player.ok ? (
-        <p>
-          <Link href="/avatars">アバター</Link>
-        </p>
+        </Text>
       ) : (
-        <p role="alert">
+        <ErrorText>
           core に接続できません。時間をおいて再読み込みしてください。
-        </p>
+        </ErrorText>
       )}
-      {player.ok ? (
-        <p>
-          <Link href="/boards">ボード</Link>
-        </p>
-      ) : null}
-      {player.ok ? (
-        <p>
-          <Link href="/npc-avatars">NPC</Link>
-        </p>
-      ) : null}
-      {player.ok ? (
-        <p>
-          <Link href="/decks">デッキ</Link>
-        </p>
-      ) : null}
-      {player.ok ? (
-        <p>
-          <Link href="/collection">所持カード</Link>
-        </p>
-      ) : null}
-      {player.ok ? (
-        <p>
-          <Link href="/rooms">部屋</Link>
-        </p>
-      ) : null}
-      <LogoutButton />
-    </main>
+      {player.ok && (
+        <Paper p="lg">
+          <SimpleGrid cols={{ base: 2, sm: 3 }}>
+            {MENU.map((item) => (
+              <LinkButton key={item.href} href={item.href} size="md">
+                {item.label}
+              </LinkButton>
+            ))}
+          </SimpleGrid>
+        </Paper>
+      )}
+      <div>
+        <LogoutButton />
+      </div>
+    </PageShell>
   );
 }

@@ -1,7 +1,17 @@
 "use client";
 
+import {
+  Button,
+  NativeSelect,
+  Paper,
+  SimpleGrid,
+  Stack,
+  Text,
+  TextInput,
+} from "@mantine/core";
 import { useActionState, useState } from "react";
 import { RULE_LABELS, type RuleField, ruleStep } from "../../messages";
+import { ErrorText } from "../../ui";
 import { changeMatchRules, type RoomActionState } from "./actions";
 
 type Rules = Record<RuleField, number>;
@@ -44,53 +54,58 @@ export function MatchRulesForm({
   );
 
   if (!boardId || !values) {
-    return <p>解放したボードがありません</p>;
+    return <Text>解放したボードがありません</Text>;
   }
 
   return (
-    <form action={formAction}>
-      <input type="hidden" name="id" value={id} />
-      <input type="hidden" name="revision" value={revision} />
-      {state.error && <p role="alert">{state.error}</p>}
-      <label>
-        ボード
-        <select
-          name="boardId"
-          value={boardId}
-          onChange={(event) => {
-            setBoardId(event.target.value);
-            // 7 つの値は、選んだボードの既定のルールから始める（選び直したら既定に戻す）
-            const board = boards.find((b) => b.id === event.target.value);
-            if (board) {
-              setValues(toInputs(board.defaultRules));
-            }
-          }}
-        >
-          {boards.map((board) => (
-            <option key={board.id} value={board.id}>
-              {board.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {FIELDS.map((field) => (
-        <label key={field}>
-          {RULE_LABELS[field]}
-          <input
-            name={field}
-            type="number"
-            step={ruleStep(field)}
-            required
-            value={values[field]}
-            onChange={(event) =>
-              setValues({ ...values, [field]: event.target.value })
-            }
-          />
-        </label>
-      ))}
-      <button type="submit" disabled={isPending}>
-        対戦ルールを決める
-      </button>
-    </form>
+    <Paper p="md">
+      <form action={formAction}>
+        <input type="hidden" name="id" value={id} />
+        <input type="hidden" name="revision" value={revision} />
+        <Stack gap="sm">
+          {state.error && <ErrorText>{state.error}</ErrorText>}
+          <NativeSelect
+            label="ボード"
+            name="boardId"
+            value={boardId}
+            onChange={(event) => {
+              setBoardId(event.target.value);
+              // 7 つの値は、選んだボードの既定のルールから始める（選び直したら既定に戻す）
+              const board = boards.find((b) => b.id === event.target.value);
+              if (board) {
+                setValues(toInputs(board.defaultRules));
+              }
+            }}
+          >
+            {boards.map((board) => (
+              <option key={board.id} value={board.id}>
+                {board.name}
+              </option>
+            ))}
+          </NativeSelect>
+          <SimpleGrid cols={{ base: 1, xs: 2, sm: 3 }}>
+            {FIELDS.map((field) => (
+              <TextInput
+                key={field}
+                label={RULE_LABELS[field]}
+                name={field}
+                type="number"
+                step={ruleStep(field)}
+                required
+                value={values[field]}
+                onChange={(event) =>
+                  setValues({ ...values, [field]: event.target.value })
+                }
+              />
+            ))}
+          </SimpleGrid>
+          <div>
+            <Button type="submit" variant="default" loading={isPending}>
+              対戦ルールを決める
+            </Button>
+          </div>
+        </Stack>
+      </form>
+    </Paper>
   );
 }
