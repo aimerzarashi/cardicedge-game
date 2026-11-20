@@ -11,7 +11,13 @@ import {
 import { graphql } from "@/graphql";
 import { callCore } from "@/lib/core";
 import { currentPlayer } from "@/lib/player";
+import { first } from "@/lib/search-params";
 import { CARD_SPEC_HEADERS, CardSpecCells } from "../../card-spec-cells";
+import {
+  CardGallery,
+  CardListViewSwitch,
+  cardListView,
+} from "../../cards/card-gallery";
 import { CARD_TYPE_LABELS, RARITY_LABELS } from "../../messages";
 import { ErrorText, PageShell, TextLink } from "../../ui";
 
@@ -181,8 +187,12 @@ function NotFound() {
   );
 }
 
-export default async function DeckPage({ params }: PageProps<"/decks/[id]">) {
+export default async function DeckPage({
+  params,
+  searchParams,
+}: PageProps<"/decks/[id]">) {
   const { id } = await params;
+  const view = cardListView(first((await searchParams).view));
   if (!UUID_PATTERN.test(id)) {
     return <NotFound />;
   }
@@ -217,36 +227,50 @@ export default async function DeckPage({ params }: PageProps<"/decks/[id]">) {
       links={<TextLink href="/decks">デッキの一覧へ</TextLink>}
     >
       <Text>合計 {deck.totalCount} 枚</Text>
-      <TableScrollContainer minWidth={640}>
-        <Table>
-          <TableThead>
-            <TableTr>
-              <TableTh>カード名</TableTh>
-              <TableTh>種類</TableTh>
-              <TableTh>コスト</TableTh>
-              <TableTh>希少度</TableTh>
-              {CARD_SPEC_HEADERS.map((header) => (
-                <TableTh key={header}>{header}</TableTh>
-              ))}
-              <TableTh>枚数</TableTh>
-            </TableTr>
-          </TableThead>
-          <TableTbody>
-            {deck.cards.map(({ card, count }) => (
-              <TableTr key={card.id}>
-                <TableTd>
-                  <TextLink href={`/cards/${card.id}`}>{card.name}</TextLink>
-                </TableTd>
-                <TableTd>{CARD_TYPE_LABELS[card.__typename]}</TableTd>
-                <TableTd>{card.cost}</TableTd>
-                <TableTd>{RARITY_LABELS[card.rarity]}</TableTd>
-                <CardSpecCells card={card} />
-                <TableTd>{count}</TableTd>
+      <CardListViewSwitch
+        view={view}
+        hrefs={{ table: `/decks/${id}`, cards: `/decks/${id}?view=cards` }}
+      />
+      {view === "cards" ? (
+        <CardGallery
+          cards={deck.cards.map(({ card, count }) => ({
+            id: card.id,
+            card,
+            count,
+          }))}
+        />
+      ) : (
+        <TableScrollContainer minWidth={640}>
+          <Table>
+            <TableThead>
+              <TableTr>
+                <TableTh>カード名</TableTh>
+                <TableTh>種類</TableTh>
+                <TableTh>コスト</TableTh>
+                <TableTh>希少度</TableTh>
+                {CARD_SPEC_HEADERS.map((header) => (
+                  <TableTh key={header}>{header}</TableTh>
+                ))}
+                <TableTh>枚数</TableTh>
               </TableTr>
-            ))}
-          </TableTbody>
-        </Table>
-      </TableScrollContainer>
+            </TableThead>
+            <TableTbody>
+              {deck.cards.map(({ card, count }) => (
+                <TableTr key={card.id}>
+                  <TableTd>
+                    <TextLink href={`/cards/${card.id}`}>{card.name}</TextLink>
+                  </TableTd>
+                  <TableTd>{CARD_TYPE_LABELS[card.__typename]}</TableTd>
+                  <TableTd>{card.cost}</TableTd>
+                  <TableTd>{RARITY_LABELS[card.rarity]}</TableTd>
+                  <CardSpecCells card={card} />
+                  <TableTd>{count}</TableTd>
+                </TableTr>
+              ))}
+            </TableTbody>
+          </Table>
+        </TableScrollContainer>
+      )}
     </PageShell>
   );
 }

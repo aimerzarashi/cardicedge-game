@@ -19,7 +19,6 @@ export type BoardOption = { id: string; name: string; defaultRules: Rules };
 
 const FIELDS = Object.keys(RULE_LABELS) as RuleField[];
 
-// 入力中の値は文字列のまま持つ（打ち直しで欄を空にした間は valueAsNumber が NaN になり、value に入れられないため）。
 // 送るのはフォームの値なので、数にするのも正誤も送った先に任せる
 type RuleInputs = Record<RuleField, string>;
 
@@ -45,21 +44,38 @@ export function MatchRulesForm({
     RoomActionState,
     FormData
   >(changeMatchRules, {});
-  const [boardId, setBoardId] = useState<string | undefined>(
-    current?.boardId ?? boards[0]?.id,
-  );
+  const initialBoardId = current?.boardId ?? boards[0]?.id;
   const initial = current ?? boards[0]?.defaultRules;
-  const [values, setValues] = useState<RuleInputs | undefined>(
-    initial && toInputs(initial),
-  );
+  // 欄の初めの値。count はボードを選び直した回数で、値の欄を作り直して、選んだボードの既定のルールから始める
+  const [draft, setDraft] = useState<{
+    count: number;
+    boardId?: string;
+    values?: RuleInputs;
+  }>({ count: 0 });
 
-  if (!boardId || !values) {
+  if (!initialBoardId || !initial) {
     return <Text>解放したボードがありません</Text>;
   }
+  // 欄は制御しない（defaultValue）。制御すると、ハイドレーションの前に選んだ・打った値を、ハイドレーションで初めの値に戻してしまう
+  // （開いた直後に選ぶ E2E で、選んだボードが送られずに落ちた。game#114 で Mantine を入れて読み込みが重くなり起きやすくなった）
+  const values = draft.values ?? toInputs(initial);
 
   return (
     <Paper p="md">
-      <form action={formAction}>
+      <form
+        action={formAction}
+        // 送った後、React は制御しない欄を初めの値に戻すため、誤りのときに打った値が残るよう、送る値を初めの値にしておく
+        onSubmit={(event) => {
+          const form = new FormData(event.currentTarget);
+          setDraft({
+            count: draft.count,
+            boardId: String(form.get("boardId")),
+            values: Object.fromEntries(
+              FIELDS.map((field) => [field, String(form.get(field) ?? "")]),
+            ) as RuleInputs,
+          });
+        }}
+      >
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="revision" value={revision} />
         <Stack gap="sm">
@@ -67,13 +83,16 @@ export function MatchRulesForm({
           <NativeSelect
             label="ボード"
             name="boardId"
-            value={boardId}
+            defaultValue={draft.boardId ?? initialBoardId}
             onChange={(event) => {
-              setBoardId(event.target.value);
-              // 7 つの値は、選んだボードの既定のルールから始める（選び直したら既定に戻す）
+              // 値は、選んだボードの既定のルールから始める（選び直したら既定に戻す）
               const board = boards.find((b) => b.id === event.target.value);
               if (board) {
-                setValues(toInputs(board.defaultRules));
+                setDraft({
+                  count: draft.count + 1,
+                  boardId: board.id,
+                  values: toInputs(board.defaultRules),
+                });
               }
             }}
           >
@@ -86,16 +105,13 @@ export function MatchRulesForm({
           <SimpleGrid cols={{ base: 1, xs: 2, sm: 3 }}>
             {FIELDS.map((field) => (
               <TextInput
-                key={field}
+                key={`${field}-${draft.count}`}
                 label={RULE_LABELS[field]}
                 name={field}
                 type="number"
                 step={ruleStep(field)}
                 required
-                value={values[field]}
-                onChange={(event) =>
-                  setValues({ ...values, [field]: event.target.value })
-                }
+                defaultValue={values[field]}
               />
             ))}
           </SimpleGrid>

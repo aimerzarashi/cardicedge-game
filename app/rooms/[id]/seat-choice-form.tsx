@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Group, NativeSelect, Text } from "@mantine/core";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { ErrorText } from "../../ui";
 import { changeSeatChoice, type RoomActionState } from "./actions";
 
@@ -35,25 +35,49 @@ export function SeatChoiceForm({
     RoomActionState,
     FormData
   >(changeSeatChoice, {});
-  const [avatarId, setAvatarId] = useState<string | undefined>(
-    currentAvatarId ?? avatars[0]?.id,
-  );
+  const initialAvatarId = currentAvatarId ?? avatars[0]?.id;
+  const [avatarId, setAvatarId] = useState(initialAvatarId);
+  // 欄は制御しない（defaultValue）。制御すると、ハイドレーションの前に選んだ値を、ハイドレーションで初めの値に戻してしまう
+  // （開いた直後に選ぶ E2E で、選んだボードが送られずに落ちた。game#114 で Mantine を入れて読み込みが重くなり起きやすくなった）。
+  // ハイドレーションの前にアバターを選び直していたら、デッキ・思考パターンの選択肢をそのアバターのものにそろえる
+  const avatarSelect = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    const chosen = avatarSelect.current?.value;
+    if (chosen && chosen !== initialAvatarId) {
+      setAvatarId(chosen);
+    }
+  }, [initialAvatarId]);
   const selectedAvatar = avatars.find((avatar) => avatar.id === avatarId);
   const decks = selectedAvatar?.decks ?? [];
   const mindsets = selectedAvatar?.mindsets;
-  const [deckId, setDeckId] = useState<string | undefined>(
-    currentDeckId ?? decks[0]?.id,
-  );
-  const [mindsetId, setMindsetId] = useState<string | undefined>(
-    currentMindsetId ?? mindsets?.[0]?.id,
-  );
+  // 送った後、React は制御しない欄を初めの値に戻すため、誤りのときに選んだ値が残るよう、送った値を初めの値にする
+  const [submitted, setSubmitted] = useState<{
+    avatarId: string;
+    deckId: string;
+    mindsetId?: string;
+  }>();
+  // 今のアバターのままなら、決めてあるデッキ・思考パターンから始める（選び直したら先頭）
+  const unchanged = avatarId === currentAvatarId;
+  const sent = submitted?.avatarId === avatarId ? submitted : undefined;
 
-  if (!avatarId || !deckId || (mindsets && !mindsetId)) {
+  if (!avatarId || decks.length === 0 || (mindsets && mindsets.length === 0)) {
     return <Text>選べるアバター・デッキ・思考パターンがありません</Text>;
   }
 
   return (
-    <form action={formAction}>
+    <form
+      action={formAction}
+      onSubmit={(event) => {
+        const form = new FormData(event.currentTarget);
+        setSubmitted({
+          avatarId: String(form.get("avatarId")),
+          deckId: String(form.get("deckId")),
+          mindsetId: form.has("mindsetId")
+            ? String(form.get("mindsetId"))
+            : undefined,
+        });
+      }}
+    >
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="revision" value={revision} />
       <input type="hidden" name="seat" value={seat} />
@@ -62,14 +86,10 @@ export function SeatChoiceForm({
         <NativeSelect
           label="アバター"
           name="avatarId"
-          value={avatarId}
-          onChange={(event) => {
-            setAvatarId(event.target.value);
-            // デッキはアバターごとに選べるものが違うため、先頭に戻す
-            const next = avatars.find((a) => a.id === event.target.value);
-            setDeckId(next?.decks[0]?.id);
-            setMindsetId(next?.mindsets?.[0]?.id);
-          }}
+          ref={avatarSelect}
+          defaultValue={submitted?.avatarId ?? initialAvatarId}
+          // デッキはアバターごとに選べるものが違うため、選び直したら先頭に戻す（下の欄の key で作り直す）
+          onChange={(event) => setAvatarId(event.target.value)}
         >
           {avatars.map((avatar) => (
             <option key={avatar.id} value={avatar.id}>
@@ -79,9 +99,11 @@ export function SeatChoiceForm({
         </NativeSelect>
         <NativeSelect
           label="デッキ"
+          key={`deck-${avatarId}`}
           name="deckId"
-          value={deckId}
-          onChange={(event) => setDeckId(event.target.value)}
+          defaultValue={
+            sent?.deckId ?? (unchanged ? currentDeckId : decks[0]?.id)
+          }
         >
           {decks.map((deck) => (
             <option key={deck.id} value={deck.id}>
@@ -92,9 +114,12 @@ export function SeatChoiceForm({
         {mindsets && (
           <NativeSelect
             label="思考パターン"
+            key={`mindset-${avatarId}`}
             name="mindsetId"
-            value={mindsetId}
-            onChange={(event) => setMindsetId(event.target.value)}
+            defaultValue={
+              sent?.mindsetId ??
+              (unchanged ? currentMindsetId : mindsets[0]?.id)
+            }
           >
             {mindsets.map((mindset) => (
               <option key={mindset.id} value={mindset.id}>

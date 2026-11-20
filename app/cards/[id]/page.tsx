@@ -14,6 +14,8 @@ import {
   spellEffectLabel,
 } from "../../messages";
 import { ErrorText, PageShell, TextLink } from "../../ui";
+import { Card } from "../card";
+import { cardFace } from "../card-face";
 
 const cardQuery = graphql(`
   query Card($id: UUID!) {
@@ -212,44 +214,47 @@ export default async function CardPage({ params }: PageProps<"/cards/[id]">) {
   return (
     <PageShell title={card.name}>
       <Navigation />
-      <dl className="ds-dl">
-        <dt>種類</dt>
-        <dd>{CARD_TYPE_LABELS[card.__typename]}</dd>
-        <dt>コスト</dt>
-        <dd>{card.cost}</dd>
-        <dt>希少度</dt>
-        <dd>{RARITY_LABELS[card.rarity]}</dd>
-        {card.__typename === "CreatureCardInfo" && (
-          <>
-            <dt>属性</dt>
-            <dd>{elementsLabel(card.elements)}</dd>
-            <dt>AT</dt>
-            <dd>{card.attack}</dd>
-            <dt>HP</dt>
-            <dd>{card.hitPoints}</dd>
-            <dt>アイテム制限</dt>
-            <dd>{itemRestrictionsLabel(card.itemRestrictions)}</dd>
-            <dt>配置制限</dt>
-            <dd>{placementRestrictionsLabel(card.placementRestrictions)}</dd>
-            <dt>効果</dt>
-            <dd>{effectsLabel(card.effects.map(effectView))}</dd>
-          </>
-        )}
-        {card.__typename === "ItemCardInfo" && (
-          <>
-            <dt>分類</dt>
-            <dd>{ITEM_CATEGORY_LABELS[card.category]}</dd>
-            <dt>効果</dt>
-            <dd>{effectsLabel(card.effects.map(effectView))}</dd>
-          </>
-        )}
-        {card.__typename === "SpellCardInfo" && (
-          <>
-            <dt>効果</dt>
-            <dd>{spellEffectLabel(card.effect)}</dd>
-          </>
-        )}
-      </dl>
+      <Group align="flex-start" gap="xl">
+        <Card face={cardFace(card)} />
+        <dl className="ds-dl">
+          <dt>種類</dt>
+          <dd>{CARD_TYPE_LABELS[card.__typename]}</dd>
+          <dt>コスト</dt>
+          <dd>{card.cost}</dd>
+          <dt>希少度</dt>
+          <dd>{RARITY_LABELS[card.rarity]}</dd>
+          {card.__typename === "CreatureCardInfo" && (
+            <>
+              <dt>属性</dt>
+              <dd>{elementsLabel(card.elements)}</dd>
+              <dt>AT</dt>
+              <dd>{card.attack}</dd>
+              <dt>HP</dt>
+              <dd>{card.hitPoints}</dd>
+              <dt>アイテム制限</dt>
+              <dd>{itemRestrictionsLabel(card.itemRestrictions)}</dd>
+              <dt>配置制限</dt>
+              <dd>{placementRestrictionsLabel(card.placementRestrictions)}</dd>
+              <dt>効果</dt>
+              <dd>{effectsLabel(card.effects.map(effectView))}</dd>
+            </>
+          )}
+          {card.__typename === "ItemCardInfo" && (
+            <>
+              <dt>分類</dt>
+              <dd>{ITEM_CATEGORY_LABELS[card.category]}</dd>
+              <dt>効果</dt>
+              <dd>{effectsLabel(card.effects.map(effectView))}</dd>
+            </>
+          )}
+          {card.__typename === "SpellCardInfo" && (
+            <>
+              <dt>効果</dt>
+              <dd>{spellEffectLabel(card.effect)}</dd>
+            </>
+          )}
+        </dl>
+      </Group>
     </PageShell>
   );
 }

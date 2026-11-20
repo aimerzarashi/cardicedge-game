@@ -25,6 +25,12 @@ import { currentPlayer } from "@/lib/player";
 import { all, first } from "@/lib/search-params";
 import { CARD_SPEC_HEADERS, CardSpecCells } from "../card-spec-cells";
 import {
+  CardGallery,
+  type CardListView,
+  CardListViewSwitch,
+  cardListView,
+} from "../cards/card-gallery";
+import {
   CARD_TYPE_FILTERS,
   CARD_TYPE_LABELS,
   isCardType,
@@ -192,10 +198,17 @@ const collectionQuery = graphql(`
 `);
 
 // 条件は URL に持つ（再読み込み・共有で同じ一覧に戻るため）
-function pageURL(types: CardType[], after?: string): string {
+function pageURL(
+  types: CardType[],
+  view: CardListView,
+  after?: string,
+): string {
   const params = new URLSearchParams();
   for (const type of types) {
     params.append("type", type);
+  }
+  if (view !== "table") {
+    params.set("view", view);
   }
   if (after !== undefined) {
     params.set("after", after);
@@ -211,6 +224,7 @@ export default async function CollectionPage({
   // 形だけを確かめる（知らない値を core に渡すと GraphQL の誤りになり、想定外として扱われるため）
   const types = all(params.type).filter(isCardType);
   const after = first(params.after);
+  const view = cardListView(first(params.view));
 
   const variables: CollectionQueryVariables = {
     // 1 つも選ばなければすべての種類（core は空のリストを入力の誤りにするため送らない）
@@ -230,6 +244,8 @@ export default async function CollectionPage({
     >
       <Paper p="md">
         <Form action="/collection">
+          {/* 絞り込んでも見せ方を変えない */}
+          {view !== "table" && <input type="hidden" name="view" value={view} />}
           <Group align="flex-end">
             <Fieldset legend="種類" variant="unstyled">
               <Group gap="md">
@@ -250,7 +266,14 @@ export default async function CollectionPage({
           </Group>
         </Form>
       </Paper>
-      <CollectionResult result={result} types={types} />
+      <CardListViewSwitch
+        view={view}
+        hrefs={{
+          table: pageURL(types, "table"),
+          cards: pageURL(types, "cards"),
+        }}
+      />
+      <CollectionResult result={result} types={types} view={view} />
     </PageShell>
   );
 }
@@ -258,15 +281,17 @@ export default async function CollectionPage({
 function CollectionResult({
   result,
   types,
+  view,
 }: {
   result: CoreResult<CollectionQuery>;
   types: CardType[];
+  view: CardListView;
 }) {
   if (!result.ok) {
     return (
       <ErrorText>
         core に接続できません。時間をおいて再読み込みしてください。{" "}
-        <TextLink href={pageURL(types)}>再読み込み</TextLink>
+        <TextLink href={pageURL(types, view)}>再読み込み</TextLink>
       </ErrorText>
     );
   }
@@ -289,6 +314,14 @@ function CollectionResult({
         <>
           {collection.edges.length === 0 ? (
             <Text>カードを持っていません</Text>
+          ) : view === "cards" ? (
+            <CardGallery
+              cards={collection.edges.map(({ node: { card, count } }) => ({
+                id: card.id,
+                card,
+                count,
+              }))}
+            />
           ) : (
             <TableScrollContainer minWidth={640}>
               <Table>
@@ -324,13 +357,13 @@ function CollectionResult({
             </TableScrollContainer>
           )}
           <Text>
-            <TextLink href={pageURL(types)}>最初のページへ</TextLink>
+            <TextLink href={pageURL(types, view)}>最初のページへ</TextLink>
             {collection.pageInfo.hasNextPage &&
               collection.pageInfo.endCursor && (
                 <>
                   {" "}
                   <TextLink
-                    href={pageURL(types, collection.pageInfo.endCursor)}
+                    href={pageURL(types, view, collection.pageInfo.endCursor)}
                   >
                     次へ
                   </TextLink>
