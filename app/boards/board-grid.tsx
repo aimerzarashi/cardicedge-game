@@ -76,6 +76,7 @@ export function BoardGrid({
   selected = [],
   onTile,
   legend = "below",
+  fill = false,
 }: {
   width: number;
   height: number;
@@ -95,6 +96,8 @@ export function BoardGrid({
   // 凡例の出し方。below は盤面の下にいつも出す、toggle は操作の並びのボタンで開閉する（対戦の画面は盤面の下に戦闘を出すため。
   // game だけの違い。2026-11-14 オーナー。game#98）
   legend?: "below" | "toggle";
+  // 対戦の画面（game#117）で、置いた枠いっぱいに盤面を敷く。操作のボタンは盤面の左下に重ね、凡例は出さない
+  fill?: boolean;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   // 見るだけの切り替えなのでイベントにせず、ここで持つ（開き直すと通行料の表示に戻る）
@@ -307,9 +310,10 @@ export function BoardGrid({
     // fieldset の既定の min-inline-size（min-content）だと、中身の幅に合わせて広がり、枠からはみ出して隠れるため 0 にする
     <fieldset
       aria-label="ボードの格子"
+      className={fill ? styles.fillFieldset : undefined}
       style={{ border: "none", margin: 0, padding: 0, minInlineSize: 0 }}
     >
-      <div className={styles.controls}>
+      <div className={fill ? styles.fillControls : styles.controls}>
         <Button
           size="xs"
           variant="default"
@@ -366,7 +370,7 @@ export function BoardGrid({
       {legend === "toggle" && showsLegend && <BoardLegend />}
       <div
         ref={viewport}
-        className={styles.viewport}
+        className={`${styles.viewport} ${fill ? styles.fillViewport : ""}`}
         data-scale={shown ? shown.scale.toFixed(3) : undefined}
         onPointerDown={pointerDown}
         onPointerMove={pointerMove}

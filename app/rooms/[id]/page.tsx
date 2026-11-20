@@ -211,9 +211,7 @@ export default async function RoomPage({ params }: PageProps<"/rooms/[id]">) {
           <TextLink href="/rooms">部屋の一覧へ</TextLink>
           {room.match && (
             // 準備完了のあと対戦の画面へ移るが、対戦の投影が追いついていなかったときの行き先
-            <TextLink href={`/matches/${room.match.id}/debug`}>
-              対戦の画面へ
-            </TextLink>
+            <TextLink href={`/matches/${room.match.id}`}>対戦の画面へ</TextLink>
           )}
         </>
       }
@@ -390,7 +388,7 @@ export default async function RoomPage({ params }: PageProps<"/rooms/[id]">) {
           <List type="ordered" data-testid="room-matches">
             {room.matches.map((match) => (
               <ListItem key={match.id}>
-                <TextLink href={`/matches/${match.id}/debug`}>
+                <TextLink href={`/matches/${match.id}`}>
                   {matchNumberLabel(match.number)}
                 </TextLink>
               </ListItem>

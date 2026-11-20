@@ -8,6 +8,7 @@ import {
   openNewRoom,
   reloadUntilVisible,
   seatItem,
+  openDebugScreen,
 } from "./room-flow";
 
 test("部屋を作り、席・対戦ルール・席の選択を決めて公開すると準備中になり、準備完了にすると対戦中になる", async ({
@@ -36,8 +37,16 @@ test("部屋を作り、席・対戦ルール・席の選択を決めて公開�
   await page.getByRole("button", { name: "準備完了にする" }).click();
 
   // プレイヤーは自分だけなので、自分の準備完了で全員がそろい、対戦が始まる。対戦の画面へ移る
-  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
+  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}$/);
+  // 対戦の画面: 盤面を画面いっぱいに敷き、上にラウンドの札と参加者の名札を出す。記録（イベントの欄）は出さない（game#117）
+  await expect(page.getByTestId("match-screen")).toBeVisible();
+  await expect(page.getByTestId("match-round")).toHaveText(
+    /ラウンド\s*1\s*\/\s*30/,
+  );
+  await expect(page.getByTestId("match-name-tag")).toHaveCount(2);
+  await expect(page.getByTestId("match-events")).toHaveCount(0);
   const matchUrl = page.url();
+  await openDebugScreen(page);
   await expect(page.getByTestId("match-round")).toHaveText("ラウンド 1 / 30");
   // 順番は core が決めるため、今の番は 2 人のどちらか、参加者の一覧（順番に並ぶ）は 2 人そろい今の番の印が 1 つあることだけを確かめる
   await expect(page.getByTestId("match-current")).toHaveText(/部屋用|炎の剣士/);
@@ -78,6 +87,8 @@ test("部屋を作り、席・対戦ルール・席の選択を決めて公開�
   ).toBeVisible();
 
   // 部屋に戻ると対戦中で、対戦の画面へのリンクがある。対戦中は閉じられない
+  // デバッグの画面 → 対戦の画面 → 部屋の順に戻る（準備完了の後は対戦の画面に移り、そこからデバッグの画面を開いているため）
+  await page.goBack();
   await page.goBack();
   await expect(page.getByTestId("room-status")).toHaveText("対戦中");
   await expect(page.getByTestId("participants")).toContainText("準備完了");
@@ -89,6 +100,8 @@ test("部屋を作り、席・対戦ルール・席の選択を決めて公開�
   );
   await page.getByRole("link", { name: "対戦の画面へ" }).click();
   await expect(page).toHaveURL(matchUrl);
+  await expect(page.getByTestId("match-screen")).toBeVisible();
+  await expect(page.getByTestId("match-screen")).toBeVisible();
 
   await page.getByRole("link", { name: "部屋の一覧へ" }).first().click();
   const roomRows = page.getByTestId("rooms").locator("tbody tr");
@@ -134,8 +147,10 @@ test("公開前に決めなかったものは準備中に決められ、決め�
   ).toBeVisible();
   await page.getByRole("button", { name: "準備完了にする" }).click();
 
-  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
+  await openDebugScreen(page);
   // 準備完了のあとは、決めたものを選び直せない
+  // デバッグの画面 → 対戦の画面 → 部屋の順に戻る（準備完了の後は対戦の画面に移り、そこからデバッグの画面を開いているため）
+  await page.goBack();
   await page.goBack();
   await expect(page.getByTestId("participants")).toContainText("準備完了");
   await expect(page.getByRole("button", { name: /を決める$/ })).toHaveCount(0);

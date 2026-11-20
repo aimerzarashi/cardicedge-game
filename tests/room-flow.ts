@@ -37,6 +37,15 @@ export async function reloadUntilVisible(page: Page, target: Locator) {
   }).toPass();
 }
 
+// 準備完了で対戦が始まると、対戦の画面（/matches/[id]）に移る。操作と結果の確かめは、参加者の詳しい欄とイベントの欄がある
+// デバッグの画面（/matches/[id]/debug）で行う（対戦の画面は記録を出さない。game#117）
+export async function openDebugScreen(page: Page) {
+  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}$/);
+  await expect(page.getByTestId("match-screen")).toBeVisible();
+  await page.goto(`${new URL(page.url()).pathname}/debug`);
+  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
+}
+
 export function seatItem(page: Page, index: number) {
   return page.getByTestId("seats").getByRole("listitem").nth(index);
 }
