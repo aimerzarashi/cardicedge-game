@@ -1,0 +1,342 @@
+"use client";
+
+import { type CSSProperties, type KeyboardEvent, useState } from "react";
+import type { CreatureElement } from "@/graphql/graphql";
+import styles from "./card.module.css";
+import { type CardArt, type CardFace, handJitter } from "./card-face";
+
+const ELEMENT_COLORS: Record<CreatureElement, string> = {
+  FIRE: "var(--land-fire)",
+  EARTH: "var(--land-earth)",
+  WATER: "var(--land-water)",
+  WIND: "var(--land-wind)",
+  NEUTRAL: "var(--land-neutral)",
+};
+
+// 種類の行のひし形は火・地・水・風の順に並べる（デザインシステムの Card）
+const ELEMENT_ORDER: CreatureElement[] = [
+  "FIRE",
+  "EARTH",
+  "WATER",
+  "WIND",
+  "NEUTRAL",
+];
+
+// 絵が入るまでの仮の影絵。クリーチャー・スペルはデザインシステムの Card の見本と同じ形。武器は、見本の細い線の剣では
+// 武器に見えにくかったため、刃・つば・柄・柄頭のある剣に描き直した（2026-11-20 オーナー）。防具（盾）と巻物は足した形
+const SILHOUETTES: Record<CardArt, string> = {
+  creature:
+    "M30 70c-6-10-4-24 6-30l-4-14 12 8c6-3 14-3 20 0l12-8-4 14c10 6 12 20 6 30z",
+  weapon:
+    "M50 3 56 12V47H44V12zM50 14V45M32 47H68a3 3 0 0 1 0 6H32a3 3 0 0 1 0-6zM46 53h8v14h-8zM50 67a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9z",
+  armor: "M50 8 76 18c0 28-10 44-26 54-16-10-26-26-26-54zM50 20v42M36 34h28",
+  scroll:
+    "M30 14h42a8 8 0 0 1 0 16h-4v30a8 8 0 0 1-8 8H28a8 8 0 0 1 0-16h4V22a8 8 0 0 1 8-8zM42 32h18M42 42h18M42 52h10",
+  spell:
+    "M50 14a26 26 0 1 1 0 52 26 26 0 0 1 0-52zM50 26l4 10 10 4-10 4-4 10-4-10-10-4 10-4z",
+};
+
+function artBackground(face: CardFace): string {
+  if (face.kind === "item") return "var(--land-neutral)";
+  if (face.kind === "spell") return "var(--tile-facility)";
+  const colors = face.elements.map((e) => ELEMENT_COLORS[e]);
+  if (colors.length <= 1) return colors[0] ?? "var(--land-neutral)";
+  // 複数の属性は斜めに分けて塗る
+  const step = 100 / colors.length;
+  return `linear-gradient(135deg, ${colors.map((c, i) => `${c} ${i * step}% ${(i + 1) * step}%`).join(", ")})`;
+}
+
+export function RarityTag({ rarity }: { rarity: string }) {
+  return (
+    <span className={styles.rarity} data-rarity={rarity}>
+      {rarity}
+    </span>
+  );
+}
+
+function Diamond({ element }: { element: CreatureElement }) {
+  return (
+    <svg className={styles.diamond} viewBox="0 0 14 14" aria-hidden="true">
+      <path
+        d="M7 1.2 12.8 7 7 12.8 1.2 7z"
+        style={{ fill: ELEMENT_COLORS[element] }}
+      />
+    </svg>
+  );
+}
+
+function HandMark() {
+  return (
+    <svg className={styles.handMark} viewBox="0 0 11 15" aria-hidden="true">
+      <rect
+        className={styles.body}
+        x=".8"
+        y=".8"
+        width="9.4"
+        height="13.4"
+        rx="2"
+      />
+      <rect
+        className={styles.frame}
+        x="2.6"
+        y="2.6"
+        width="5.8"
+        height="9.8"
+        rx="1"
+      />
+    </svg>
+  );
+}
+
+function LandMark({ element }: { element: CreatureElement }) {
+  const color = ELEMENT_COLORS[element];
+  return (
+    <svg className={styles.landMark} viewBox="0 0 17 14" aria-hidden="true">
+      <path
+        d="M1 5.5 8.5 9.5 16 5.5V8.5L8.5 12.5 1 8.5z"
+        style={{ fill: `color-mix(in srgb, ${color} 62%, var(--ink))` }}
+      />
+      <path d="M8.5 1.5 16 5.5 8.5 9.5 1 5.5z" style={{ fill: color }} />
+    </svg>
+  );
+}
+
+// コストの帯。魔力 ＋ 手札の小さなカード ＋ 領地の厚みのある板。いまの core は魔力だけなので、手札と領地は値が来たら渡す
+export function CostBand({
+  magic,
+  hand = 0,
+  lands = [],
+}: {
+  magic: number;
+  hand?: number;
+  lands?: { element: CreatureElement; count: number }[];
+}) {
+  // 要らない項目は「＋」ごと出さない
+  const plus = (
+    <span className={styles.plus} aria-hidden="true">
+      ＋
+    </span>
+  );
+  return (
+    <div className={styles.cost}>
+      <span className={styles.costLabel}>コスト</span>
+      <span className={styles.magic}>{magic}</span>
+      {hand > 0 && (
+        <>
+          {plus}
+          <span className={styles.marks}>
+            {Array.from({ length: hand }, (_, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: 同じ記号を数だけ並べる
+              <HandMark key={i} />
+            ))}
+          </span>
+        </>
+      )}
+      {lands.length > 0 && (
+        <>
+          {plus}
+          <span className={styles.marks}>
+            {lands.flatMap(({ element, count }) =>
+              Array.from({ length: count }, (_, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: 同じ記号を数だけ並べる
+                <LandMark key={`${element}-${i}`} element={element} />
+              )),
+            )}
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Front({ face }: { face: CardFace }) {
+  return (
+    <div className={`${styles.face} ${styles.front}`}>
+      <div className={styles.art} style={{ background: artBackground(face) }} />
+      <svg
+        className={styles.silhouette}
+        viewBox="0 0 100 80"
+        aria-hidden="true"
+      >
+        <path d={SILHOUETTES[face.art]} />
+      </svg>
+      <RarityTag rarity={face.rarity} />
+      <div className={styles.namebar}>{face.name}</div>
+    </div>
+  );
+}
+
+function Back({ face }: { face: CardFace }) {
+  const elements = ELEMENT_ORDER.filter((e) => face.elements.includes(e));
+  return (
+    <div className={`${styles.face} ${styles.back}`}>
+      <div className={styles.head}>
+        <span className={styles.backName}>{face.name}</span>
+        <RarityTag rarity={face.rarity} />
+      </div>
+      <div className={styles.kind}>
+        {face.kindLabel}
+        {elements.length > 0 && (
+          <span className={styles.marks}>
+            {elements.map((e) => (
+              <Diamond key={e} element={e} />
+            ))}
+          </span>
+        )}
+      </div>
+      <CostBand magic={face.cost.magic} />
+      {face.stats && (
+        <div className={styles.stats}>
+          <span className={styles.attack}>AT {face.stats.attack}</span>
+          <span className={styles.hitPoints}>HP {face.stats.hitPoints}</span>
+        </div>
+      )}
+      <div className={styles.abilities}>
+        {face.abilities.map((a, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: 能力は core が並べた順で、同じ効果が重なることがある
+          <div key={i}>
+            {a.name && <b>{a.name}</b>}
+            {a.name && a.text && "　"}
+            {a.text}
+          </div>
+        ))}
+      </div>
+      {face.limits.length > 0 && (
+        <div className={styles.limits}>{face.limits.join("／")}</div>
+      )}
+    </div>
+  );
+}
+
+// 表と裏のあるカード。flippable なら押すと裏返る（Y 軸、320ms）。裏の中身は aria-label に文字で書く（記号に文字が無いため）
+export function Card({
+  face,
+  size = "detail",
+  initialSide = "front",
+  flippable = true,
+}: {
+  face: CardFace;
+  size?: "detail" | "hand";
+  initialSide?: "front" | "back";
+  flippable?: boolean;
+}) {
+  const [side, setSide] = useState(initialSide);
+  const inner = (
+    <div className={styles.inner}>
+      <Front face={face} />
+      <Back face={face} />
+    </div>
+  );
+  if (!flippable) {
+    return (
+      <div
+        className={styles.card}
+        data-size={size}
+        data-side={side}
+        role="img"
+        aria-label={face.ariaLabel}
+      >
+        {inner}
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className={styles.card}
+      data-size={size}
+      data-side={side}
+      aria-label={`${face.ariaLabel}。押すと${side === "front" ? "裏" : "表"}を見せる`}
+      aria-pressed={side === "back"}
+      onClick={() => setSide(side === "front" ? "back" : "front")}
+    >
+      {inner}
+    </button>
+  );
+}
+
+// 伏せ札の覆い（相手に中身を見せずに置くとき）。表も性能の面も見せない
+export function CardSleeve({
+  size = "detail",
+  label = "伏せたカード",
+}: {
+  size?: "detail" | "hand";
+  label?: string;
+}) {
+  return (
+    <div className={styles.card} data-size={size} role="img" aria-label={label}>
+      <div className={styles.inner}>
+        <div className={`${styles.face} ${styles.sleeve}`} />
+      </div>
+    </div>
+  );
+}
+
+export type HandCardState = "none" | "selectable" | "selected" | "disabled";
+
+// 手札。表を小さくしたカードを、重ねずに少しばらつかせて並べる。選べる（光がゆっくり強弱）・選んだ（shadow-selected）・
+// 選べない（色を抜いて理由の札）を見せる。矢印のキーで隣のカードへ移る
+export function HandCards({
+  cards,
+  label = "手札",
+  onSelect,
+}: {
+  cards: {
+    key: string;
+    face: CardFace;
+    state?: HandCardState;
+    reason?: string;
+  }[];
+  label?: string;
+  onSelect?: (key: string) => void;
+}) {
+  function moveFocus(event: KeyboardEvent<HTMLUListElement>) {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    const buttons = [
+      ...event.currentTarget.querySelectorAll<HTMLButtonElement>("button"),
+    ];
+    const index = buttons.indexOf(event.target as HTMLButtonElement);
+    if (index < 0) return;
+    const next = buttons[index + (event.key === "ArrowRight" ? 1 : -1)];
+    next?.focus();
+    event.preventDefault();
+  }
+  return (
+    // 中のボタンの間を矢印のキーで移るため、並びで受ける
+    <ul className={styles.hand} aria-label={label} onKeyDown={moveFocus}>
+      {cards.map((card, index) => {
+        const { tilt, lift } = handJitter(index);
+        const state = card.state ?? "none";
+        return (
+          <li
+            key={card.key}
+            className={styles.handItem}
+            data-state={state}
+            style={
+              { "--tilt": `${tilt}deg`, "--lift": `${lift}px` } as CSSProperties
+            }
+          >
+            <button
+              type="button"
+              className={styles.card}
+              data-size="hand"
+              data-side="front"
+              aria-label={`${card.face.name} 希少度 ${card.face.rarity}${card.reason ? `（${card.reason}）` : ""}`}
+              aria-pressed={state === "selected"}
+              onClick={() => onSelect?.(card.key)}
+            >
+              <div className={styles.inner}>
+                <Front face={card.face} />
+              </div>
+            </button>
+            {state === "disabled" && card.reason && (
+              <span className={styles.reason} aria-hidden="true">
+                {card.reason}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

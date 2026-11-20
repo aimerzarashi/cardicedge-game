@@ -5,7 +5,7 @@ import { expect, test } from "./fixtures";
 // （カードごとに多いほうの枚数。A 4・B 3・C 1・E 1・F 1・G 1。startergrant の collectionOf）。A・B・C はクリーチャーで、性能は
 // A（10・N）・B（20・S）・C（30・R）。E・F・G はスペル（10・N。E はカードを 1 枚引く、F はサイコロの目を 6 に固定する（1 ターン）、G はクリーチャーに 20 ダメージ）
 
-test("スターターを受け取ると所持カードに枚数つきで出て、種類で絞れ、カード名から詳細へ移れる", async ({
+test("スターターを受け取ると所持カードに枚数つきで出て、カードで見ると押して裏返せ、種類で絞れ、カード名から詳細へ移れる", async ({
   page,
   request,
 }) => {
@@ -40,6 +40,18 @@ test("スターターを受け取ると所持カードに枚数つきで出て�
   await expect(rows.nth(5)).toHaveText(
     /G\s*スペル\s*10\s*N\s*—\s*—\s*—\s*対象のクリーチャーに 20 ダメージ\s*1/,
   );
+
+  // カードで見ると、カードの表が並び、押すと裏返る（裏の中身は読み上げの名前に文字で書く）
+  await page.getByRole("link", { name: "カードで見る" }).click();
+  await expect(page).toHaveURL(/\/collection\?view=cards$/);
+  const cardC = page.getByTestId("card-gallery").getByRole("button", {
+    name: /^C 希少度 R。クリーチャー 属性 火・水。コスト 魔力 30。AT 30 HP 40/,
+  });
+  await expect(cardC).toHaveAttribute("aria-pressed", "false");
+  await cardC.click();
+  await expect(cardC).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("link", { name: "表で見る" }).click();
+  await expect(page).toHaveURL(/\/collection$/);
 
   await page.getByLabel("アイテム").check();
   await page.getByRole("button", { name: "絞り込む" }).click();
