@@ -480,3 +480,49 @@
     animation: none;
   }
 }
+
+/* 一覧のマスの数: 札と数を 7 個ずつ 2 段に並べ、どのボードでも同じ位置に同じ種類が来るようにする */
+.counts {
+  display: grid;
+  grid-template-columns: repeat(7, max-content);
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+.counts li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.counts .legendSample {
+  width: 18px;
+  height: 18px;
+}
+.counts .legendSample .symbol {
+  width: 13px;
+  height: 13px;
+}
+.countZero {
+  opacity: 0.35;
+}
+
+/* 一覧の既定のルールの列: 2 段の見出しは小さめの文字で中央にそろえ、数は右にそろえる。
+   見出しの改行の位置は page.tsx の名前の中の改行で決める（日本語は 1 文字ずつ折れるため）。
+   ds.css の .ds-on .ds-th（折り返さない）より強くするため、印の ds-on から書く */
+:global(.ds-on) th.ruleHead {
+  text-align: center;
+  white-space: pre-line;
+  /* 決めた改行の位置だけで折る（日本語の 1 文字ずつの折り返しを止める） */
+  word-break: keep-all;
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line-height);
+}
+.ruleValue {
+  text-align: right;
+}
+/* 名前・状態・大きさは短いので折り返さない（ルールの列に幅を取られて 1 文字ずつ折れるため） */
+.nowrap {
+  white-space: nowrap;
+}
