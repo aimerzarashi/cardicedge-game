@@ -106,6 +106,9 @@ const CONFETTI = Array.from({ length: 40 }, (_, index) => ({
 // 魔力が減るのを見せてから、総魔力が領地の値の分だけ増えるのを見せるまで（ms。数え下げ 400ms ＋ 少し見せる）
 const ASSETS_AFTER_MAGIC_MS = 600;
 
+// 領地の通行料と AT・HP の表示を自動で切り替える間隔（ms。仮の値。game#125）
+const STATS_CYCLE_MS = 3000;
+
 // 戦闘の結果の札を見せる間（ms）。再生が次の出来事を待たせる間（match-screen.ts の RESULT_HOLD_MS）と同じ
 const RESULT_SHOWN_MS = 1800;
 
@@ -605,6 +608,7 @@ export function MatchScreenView({
       <BoardGrid
         {...board}
         fill
+        statsCycleMs={STATS_CYCLE_MS}
         camera={camera}
         tileEffect={(() => {
           // 寄って見せている間だけ、的のマスの動きを出す
@@ -777,7 +781,11 @@ export function MatchScreenView({
             />
           </section>
         )}
-        {picking ? null : caughtUp ? (
+        {picking ||
+        (caughtUp &&
+          latest.outcome &&
+          operations.rewardPacks.length === 0) ? null : caughtUp ? (
+          // 終わった後の操作は戦利品のパックだけなので、選べるパックが無ければ（見ているだけ・受け取り済み）欄ごと出さない
           <section className={`${styles.panel} ${styles.operations}`}>
             <Operations
               id={id}
@@ -996,7 +1004,8 @@ export function MatchScreenView({
             勝った人: {winnerNames(frame.participants, frame.outcome.winners)}（
             {MATCH_END_REASON_LABELS[frame.outcome.reason]}）
           </p>
-          <ol>
+          {/* 同じ順位が並ぶことがあるので、一覧の番号は出さず core の順位を書く */}
+          <ol className={styles.ranks}>
             {reviewRows(frame.participants, frame.outcome.ranks).map((row) => (
               <li key={row.seat}>
                 {row.rank} 位 {row.name} 総魔力 {magicText(row.totalMagic)}

@@ -347,10 +347,11 @@
   position: absolute;
   top: 30%;
   left: 50%;
-  width: 11px;
-  height: 11px;
+  width: 16px;
+  height: 16px;
   box-sizing: border-box;
-  border: 1.5px solid var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 0 0 6px 1px color-mix(in srgb, var(--honey) 70%, transparent);
   border-radius: 50%;
   background: var(--honey);
   opacity: 0;
@@ -394,12 +395,12 @@
     filter: none;
   }
   35% {
-    transform: scale(1.18, 0.86);
-    filter: drop-shadow(0 0 6px var(--honey));
+    transform: scale(1.28, 0.8);
+    filter: drop-shadow(0 0 14px var(--honey)) drop-shadow(0 0 4px var(--honey));
   }
   70% {
-    transform: scale(0.94, 1.08);
-    filter: drop-shadow(0 0 4px var(--honey));
+    transform: scale(0.9, 1.12);
+    filter: drop-shadow(0 0 8px var(--honey));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -411,7 +412,8 @@
   }
 }
 
-/* 領地コマンドの的になったマス: honey の光の輪がマスの縁から外へ広がって消える（対戦の画面だけ） */
+/* 領地コマンドの的になったマス: honey の光の輪がマスの縁から外へ広がって消える（対戦の画面だけ）。
+   輪の太さ・広がり・内側の光は、細く小さいと盤面の中で見落としたので強めた（2026-11-21 オーナー。game#125）。時間は再生の待ちに合わせて変えない */
 .burst {
   position: absolute;
   inset: 0;
@@ -424,16 +426,19 @@
   0% {
     box-shadow:
       0 0 0 0 color-mix(in srgb, var(--honey) 90%, transparent),
+      0 0 0 0 color-mix(in srgb, var(--honey) 0%, transparent),
       inset 0 0 0 0 color-mix(in srgb, var(--honey) 0%, transparent);
   }
   30% {
     box-shadow:
-      0 0 0 4px color-mix(in srgb, var(--honey) 80%, transparent),
-      inset 0 0 18px 6px color-mix(in srgb, var(--honey) 70%, transparent);
+      0 0 0 8px color-mix(in srgb, var(--honey) 85%, transparent),
+      0 0 24px 10px color-mix(in srgb, var(--honey) 55%, transparent),
+      inset 0 0 24px 10px color-mix(in srgb, var(--honey) 80%, transparent);
   }
   100% {
     box-shadow:
-      0 0 0 18px color-mix(in srgb, var(--honey) 0%, transparent),
+      0 0 0 40px color-mix(in srgb, var(--honey) 0%, transparent),
+      0 0 48px 24px color-mix(in srgb, var(--honey) 0%, transparent),
       inset 0 0 0 0 color-mix(in srgb, var(--honey) 0%, transparent);
   }
 }

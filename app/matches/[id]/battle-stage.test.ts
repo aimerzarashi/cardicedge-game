@@ -44,6 +44,21 @@ describe("modifierTag", () => {
     );
   });
 
+  it("item_multiplier_adds_effect_label", () => {
+    assert.equal(
+      modifierTag({
+        source: {
+          kind: "item",
+          name: "ファイアダガー",
+          effect: "ATTACK_MULTIPLIER",
+        },
+        attackDelta: 32,
+        hitPointsDelta: 0,
+      }),
+      "アイテム「ファイアダガー」の強打 AT ＋32",
+    );
+  });
+
   it("creature_effect_uses_effect_label", () => {
     assert.equal(
       modifierTag({

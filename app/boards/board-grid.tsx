@@ -89,6 +89,7 @@ export function BoardGrid({
   camera,
   cameraInset = { top: 0, right: 0, bottom: 0, left: 0 },
   tileEffect,
+  statsCycleMs,
 }: {
   width: number;
   height: number;
@@ -124,6 +125,9 @@ export function BoardGrid({
   // マスの出来事の動き（対戦の画面）。key が変わるたびに 1 回出す。toll は駒から領地のクリーチャーへ硬貨が飛んで受け取る、
   // land は土地が光る（レベル・属性の変更）、creature は土地が光ってクリーチャーが起き上がり直す（交換・移動）
   tileEffect?: TileEffect | null;
+  // 領地の通行料と AT・HP の表示を、この間隔（ms）ごとに自動で切り替える（対戦の画面。game#125）。手で切り替えたら、そこから数え直す。
+  // デバッグの画面は渡さない（手で切り替える流れを E2E で確かめていて、勝手に切り替わると確かめられないため）
+  statsCycleMs?: number;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   // 見るだけの切り替えなのでイベントにせず、ここで持つ（開き直すと通行料の表示に戻る）
@@ -177,6 +181,15 @@ export function BoardGrid({
   }
   const hasTerritories = territories !== undefined;
   const shown = view ?? fitted;
+
+  // showsStats が変わるたびに数え直すので、間隔ではなく 1 回ずつのタイマーにする
+  useEffect(() => {
+    if (!statsCycleMs || !territories?.length) {
+      return;
+    }
+    const timer = setTimeout(() => setShowsStats(!showsStats), statsCycleMs);
+    return () => clearTimeout(timer);
+  }, [statsCycleMs, territories?.length, showsStats]);
 
   // ホイールの既定のスクロールを止めるには passive でない listener が要り、React の onWheel では付けられないため DOM に付ける
   useEffect(() => {
@@ -694,13 +707,14 @@ function TileButton({
         />
       )}
       {territory && tollTaken && (
-        // 通行料の硬貨: 駒の頭の上から、弧を描いて領地のクリーチャーへ飛ぶ（デザインシステムの Motion「通行料」）
+        // 通行料の硬貨: 駒の頭の上から、弧を描いて領地のクリーチャーへ飛ぶ（デザインシステムの Motion「通行料」）。
+        // 3 枚では目立たなかったので 5 枚にし、飛び終わる時刻が変わらないよう間を詰めた（2026-11-21 オーナー。game#125）
         <span key={`coins-${tollTaken}`} aria-hidden className={styles.coins}>
-          {[0, 1, 2].map((index) => (
+          {[0, 1, 2, 3, 4].map((index) => (
             <span
               key={index}
               className={styles.coin}
-              style={{ animationDelay: `${index * 140}ms` }}
+              style={{ animationDelay: `${index * 70}ms` }}
             />
           ))}
         </span>
