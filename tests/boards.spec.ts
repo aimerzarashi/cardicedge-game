@@ -17,42 +17,85 @@ async function scaleOf(page: Page) {
   return Number(await scale(page).getAttribute("data-scale"));
 }
 
+// 一覧は 1 ボード 1 行（studio と同じ形）
+function boardRows(page: Page) {
+  return page.locator("tbody tr");
+}
+
+// マスの数の札（凡例と同じ並び。種類の名前は読み上げ用の見えない文字）
+function tileCounts(
+  base: number,
+  checkpoint: number,
+  lands: [number, number, number, number, number, number],
+  specials: [number, number, number, number, number, number],
+) {
+  const landNames = ["火", "地", "水", "風", "無", "複"].map(
+    (element) => `${element}属性の土地`,
+  );
+  const specialNames = ["転送円", "橋", "聖堂", "ほこら", "占い館", "カード屋"];
+  return [
+    `拠点 ${base}`,
+    `チェックポイント ${checkpoint}`,
+    ...landNames.map((name, i) => `${name} ${lands[i]}`),
+    ...specialNames.map((name, i) => `${name} ${specials[i]}`),
+  ];
+}
+
 test("一覧に公開中のボードが名前の順に出て、使用不可のボードは出ない", async ({
   page,
 }) => {
   await openBoards(page);
 
-  const rows = page.getByRole("row");
-  await expect(rows.nth(1)).toContainText("公開中A");
-  await expect(rows.nth(1)).toContainText("2×1");
-  await expect(rows.nth(3)).toContainText("公開中B");
-  await expect(rows.nth(3)).toContainText("3×2");
-  await expect(rows.nth(5)).toContainText("公開中C");
-  await expect(rows.nth(5)).toContainText("6×2");
-  await expect(rows.nth(7)).toContainText("公開中D");
-  await expect(rows.nth(7)).toContainText("8×1");
+  const rows = boardRows(page);
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toContainText("公開中A");
+  await expect(rows.nth(0)).toContainText("2×1");
+  await expect(rows.nth(1)).toContainText("公開中B");
+  await expect(rows.nth(1)).toContainText("3×2");
+  await expect(rows.nth(2)).toContainText("公開中C");
+  await expect(rows.nth(2)).toContainText("6×2");
+  await expect(rows.nth(3)).toContainText("公開中D");
+  await expect(rows.nth(3)).toContainText("8×1");
   await expect(page.getByText("使用不可")).toHaveCount(0);
 });
 
 test("一覧に、ボードごとのマスの数と既定のルールが出る", async ({ page }) => {
   await openBoards(page);
 
-  const rows = page.getByRole("row");
-  await expect(rows.nth(1)).toContainText(
-    "拠点 1・チェックポイント 1・土地 0（火 0・地 0・水 0・風 0・無 0・複 0）・転送円 0・橋 0・聖堂 0・ほこら 0・占い館 0・カード屋 0",
+  const rows = boardRows(page);
+  const counts = (row: number) =>
+    rows.nth(row).getByRole("list", { name: "マスの数" }).getByRole("listitem");
+  await expect(counts(0)).toHaveText(
+    tileCounts(1, 1, [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]),
   );
-  await expect(rows.nth(2)).toContainText(
-    "既定のルール: 目標の魔力 8000・開始時の魔力 600・周回のボーナス 300・チェックポイントのボーナス 100・ラウンドの上限 30・サイコロの目（最小） 1・サイコロの目（最大） 6",
+  await expect(counts(1)).toHaveText(
+    tileCounts(1, 1, [1, 0, 0, 0, 0, 1], [0, 0, 0, 0, 0, 0]),
   );
-  await expect(rows.nth(3)).toContainText(
-    "拠点 1・チェックポイント 1・土地 2（火 1・地 0・水 0・風 0・無 0・複 1）・転送円 0・橋 0・聖堂 0・ほこら 0・占い館 0・カード屋 0",
+  await expect(counts(2)).toHaveText(
+    tileCounts(1, 1, [0, 0, 0, 0, 0, 0], [4, 2, 1, 1, 1, 1]),
   );
-  await expect(rows.nth(4)).toContainText(
-    "既定のルール: 目標の魔力 5000・開始時の魔力 0・周回のボーナス 200・チェックポイントのボーナス 50・ラウンドの上限 20・サイコロの目（最小） 2・サイコロの目（最大） 12",
-  );
-  await expect(rows.nth(5)).toContainText(
-    "拠点 1・チェックポイント 1・土地 0（火 0・地 0・水 0・風 0・無 0・複 0）・転送円 4・橋 2・聖堂 1・ほこら 1・占い館 1・カード屋 1",
-  );
+  // 既定のルールは 1 項目 1 列（見出しの並び: 目標・開始時・周回・領地 1 つあたり・チェックポイント・ラウンドの上限・最小・最大・土地の基本の値）
+  await expect(
+    page.getByRole("columnheader", { name: "目標の魔力" }),
+  ).toBeVisible();
+  await expect(rows.nth(0).getByRole("cell")).toContainText([
+    "8000",
+    "600",
+    "300",
+    "100",
+    "30",
+    "1",
+    "6",
+  ]);
+  await expect(rows.nth(1).getByRole("cell")).toContainText([
+    "5000",
+    "0",
+    "200",
+    "50",
+    "20",
+    "2",
+    "12",
+  ]);
 });
 
 test("詳細に、既定のルールの 8 つの値が出る", async ({ page }) => {

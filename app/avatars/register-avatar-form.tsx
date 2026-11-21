@@ -29,17 +29,15 @@ export function RegisterAvatarForm() {
             name="name"
             required
             defaultValue={state.value}
-            aria-invalid={state.nameError ? true : undefined}
-            aria-describedby={state.nameError ? "name-error" : undefined}
+            // Mantine は渡した aria-invalid・aria-describedby を自分の値で上書きするので、誤りは error で欄の下に出して結ぶ（studio#102）
+            error={state.nameError}
+            errorProps={{ id: "name-error", role: "alert" }}
           />
           <Button type="submit" loading={isPending} mt={28}>
             アバターを作る
           </Button>
         </Group>
       </form>
-      {state.nameError && (
-        <ErrorText id="name-error">{state.nameError}</ErrorText>
-      )}
     </Stack>
   );
 }

@@ -24,8 +24,6 @@ import {
   darken,
   LEGEND,
   paint,
-  TILE_SYMBOLS,
-  type TileSymbol,
   tileName,
   tileSide,
   tileSymbol,
@@ -44,6 +42,7 @@ import {
   ZOOM_STEP,
   zoomAt,
 } from "./board-view";
+import { TileSample, TileSymbolMark } from "./tile-sample";
 
 // ボードを斜め見下ろしで見せる格子。studio の app/boards/board-grid.tsx から写したもの（片方を変えたらもう片方もそろえる）。
 // 写したあとの違いは、つながりを押す操作（onConnection）を持たないことと、
@@ -477,16 +476,6 @@ export function BoardGrid({
   );
 }
 
-// マスの線画の記号。紙の色の太い線を下に敷き、その上にインクの線を引く（暗いマスの上でも線が沈まないように）
-function TileSymbolMark({ symbol }: { symbol: TileSymbol }) {
-  return (
-    <svg className={styles.symbol} viewBox="0 0 24 24" aria-hidden="true">
-      <path className={styles.symbolHalo} d={TILE_SYMBOLS[symbol]} />
-      <path className={styles.symbolLine} d={TILE_SYMBOLS[symbol]} />
-    </svg>
-  );
-}
-
 // プレイヤーの駒: 角丸の厚紙の立ち絵を、席の色の丸い台に立てる。今の番の人は台のまわりを honey の輪で囲む。
 // アバターの絵の値が core に無いので、仮の人の形を描く
 function PlayerStandee({
@@ -783,21 +772,12 @@ function TileButton({
 export function BoardLegend() {
   return (
     <ul aria-label="凡例" className={styles.legend}>
-      {LEGEND.map((sample) => {
-        const symbol = tileSymbol(sample);
-        return (
-          <li key={tileLabel(sample)}>
-            <span
-              aria-hidden
-              className={styles.legendSample}
-              style={{ ...paint(sample), borderRadius: "var(--radius-sm)" }}
-            >
-              {symbol && <TileSymbolMark symbol={symbol} />}
-            </span>
-            {tileLabel(sample)}
-          </li>
-        );
-      })}
+      {LEGEND.map((sample) => (
+        <li key={tileLabel(sample)}>
+          <TileSample tile={sample} />
+          {tileLabel(sample)}
+        </li>
+      ))}
     </ul>
   );
 }
