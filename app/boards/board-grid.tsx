@@ -601,7 +601,12 @@ export type TileEffect = {
   x: number;
   y: number;
   key: string;
-  kind: "toll" | "land" | "creature";
+  // lift: 交換で戻るクリーチャーがカードになって手札へ飛ぶ間、立ち絵を隠す。fall: 侵略で倒された守るクリーチャー（color の
+  // 立ち絵）が揺れて倒れ、続けて今の領地の立ち絵が起き上がる（game#133）
+  kind: "toll" | "land" | "creature" | "lift" | "fall";
+  color?: string;
+  fallMs?: number;
+  riseMs?: number;
 };
 
 function TileButton({
@@ -633,7 +638,11 @@ function TileButton({
   const text = tileText(tile, pair);
   const tollTaken = effect?.kind === "toll" ? effect.key : undefined;
   const heading = pieces.find((piece) => piece.heading)?.heading;
-  const risen = effect?.kind === "creature" ? effect.key : undefined;
+  const risen =
+    effect?.kind === "creature" || effect?.kind === "fall"
+      ? effect.key
+      : undefined;
+  const fall = effect?.kind === "fall" ? effect : undefined;
   const symbol = tileSymbol(tile);
   const pieceNames = pieces.map((piece) => `駒 ${piece.label}`).join(" ");
   const territoryName = territory
@@ -682,7 +691,12 @@ function TileButton({
           aria-hidden
           data-testid="territory"
           className={styles.cornerUpright}
-          style={{ top: "50%", left: "30%", marginTop: -14 }}
+          style={{
+            top: "50%",
+            left: "30%",
+            marginTop: -14,
+            visibility: effect?.kind === "lift" ? "hidden" : undefined,
+          }}
         >
           <span className={styles.rise} style={{ display: "block" }}>
             {/* 起き上がる動きと重ならないよう、受け取る動きは内側の要素に当てる。key で通行料のたびに作り直して 1 回動かす */}
@@ -691,14 +705,52 @@ function TileButton({
               className={
                 tollTaken ? styles.take : risen ? styles.rise : undefined
               }
-              style={{ display: "block" }}
+              style={{
+                display: "block",
+                // 倒れるのを見せ終えてから起き上がる（それまでは寝かせておく）
+                ...(fall && {
+                  animationDelay: `${fall.fallMs ?? 0}ms`,
+                  animationDuration: `${fall.riseMs ?? 520}ms`,
+                  animationFillMode: "backwards",
+                }),
+              }}
             >
               <CreatureStandee color={territory.color} />
             </span>
           </span>
         </span>
       )}
-      {effect && effect.kind !== "toll" && (
+      {fall && (
+        // 倒された守るクリーチャー: 揺れて倒れ、インクの粒を散らして消える（game#133）
+        <span
+          key={`fall-${fall.key}`}
+          aria-hidden
+          data-testid="fallen-creature"
+          className={`${styles.cornerUpright} ${styles.fallen}`}
+          style={
+            {
+              top: "50%",
+              left: "30%",
+              marginTop: -14,
+              "--fall-ms": `${fall.fallMs ?? 600}ms`,
+            } as CSSProperties
+          }
+        >
+          <span className={styles.fall} style={{ display: "block" }}>
+            <CreatureStandee color={fall.color ?? "var(--ink)"} />
+          </span>
+          {[0, 1, 2, 3, 4, 5].map((index) => (
+            <span
+              key={index}
+              className={styles.ink}
+              style={
+                { "--ink-angle": `${index * 60 + 15}deg` } as CSSProperties
+              }
+            />
+          ))}
+        </span>
+      )}
+      {effect && (effect.kind === "land" || effect.kind === "creature") && (
         // 領地コマンドの的になったマス: 光の輪が広がる
         <span
           key={`burst-${effect.key}`}

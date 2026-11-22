@@ -86,6 +86,102 @@ export function magicText(value: number): string {
   return NUMBER.format(value);
 }
 
+// カメラの寄る・引くにかける時間（BoardGrid の camera の transition）
+export const CAMERA_MOVE_MS = 600;
+
+// 配置・交換で、手札から選んだカードがクリーチャーに変わる演出の段取り（2026-11-22 オーナー。game#133）。当てる前の間に、
+// 決めた順に進める。手札を広げて光らせる間（ほかの人の番だけ。othersHandPick）は、この前に足す
+//   zoom: カメラが的のマスへ寄る（交換。配置は飛ぶ間に寄る）
+//   return: 交換で戻るクリーチャーの立ち絵が縮んでカードになり、手札へ飛んで戻る
+//   fly: 光ったカードが手札から浮いて、マスへ飛びながら縮む（配置はカメラが寄るのと同時）
+//   burst: マスの上でカードが光になって消える。当てると立ち絵が台座から起き上がる
+export type CardMotionPhase = "hand" | "zoom" | "return" | "fly" | "burst";
+export const CARD_RETURN_MS = 600;
+export const CARD_FLIGHT_MS = 500;
+export const CARD_BURST_MS = 250;
+
+const CARD_MOTION_PHASES: Record<
+  string,
+  { phase: CardMotionPhase; ms: number }[]
+> = {
+  // 飛ぶのはカメラが寄る間（CAMERA_MOVE_MS）に収め、寄り終えてから光にする
+  MatchCreaturePlacedEvent: [
+    { phase: "fly", ms: CAMERA_MOVE_MS },
+    { phase: "burst", ms: CARD_BURST_MS },
+  ],
+  MatchCreatureExchangedEvent: [
+    { phase: "zoom", ms: CAMERA_MOVE_MS },
+    { phase: "return", ms: CARD_RETURN_MS },
+    { phase: "fly", ms: CARD_FLIGHT_MS },
+    { phase: "burst", ms: CARD_BURST_MS },
+  ],
+};
+
+// 引いたカード: 名札の横の山札から中央へ飛ぶ・表に返る・大きく見せる・手札（ほかの人は名札）へ入る（game#133）
+export const DRAW_FROM_DECK_MS = 300;
+export const DRAW_FLIP_MS = 250;
+export const DRAW_SHOWN_MS = 800;
+export const DRAW_TO_HAND_MS = 400;
+
+// 侵略で守るクリーチャーが倒されたとき、戦闘の結果の札の後に、盤面で見せる段取り（game#133）。
+// 的のマスへ寄る → 守る立ち絵が揺れて倒れる → 攻めたクリーチャーが起き上がる → 引く
+export const DEFENDER_FALL_MS = 600;
+export const CONQUEROR_RISE_MS = 500;
+export const CONQUEST_HOLD_MS =
+  CAMERA_MOVE_MS + DEFENDER_FALL_MS + CONQUEROR_RISE_MS + CAMERA_MOVE_MS;
+
+// 侵略に成功して結果の札を出したところなら、倒された守る側の場所（結果の札の後に、盤面で倒れるのを見せる）
+export function conquestShown(
+  last: PlayEvent | null,
+  frame: MatchFrame | undefined,
+): { x: number; y: number } | null {
+  if (
+    last?.__typename !== "MatchInvasionSucceededEvent" ||
+    !last.position ||
+    !showsBattleResult(frame) ||
+    frame?.battle?.result !== "conquered"
+  ) {
+    return null;
+  }
+  return last.position;
+}
+
+function phasesMs(name: string): number {
+  return (CARD_MOTION_PHASES[name] ?? []).reduce(
+    (sum, part) => sum + part.ms,
+    0,
+  );
+}
+
+// 当てる前の間の段取り（手札を広げる間を含む。再生の待ちの lead と同じ長さ。速さの倍率は呼び出し側が掛ける）。
+// 配置・交換でなければ空
+export function cardMotionPhases(
+  event: PlayEvent | null,
+  frame: MatchFrame | undefined,
+  viewer: number,
+): { phase: CardMotionPhase; ms: number }[] {
+  const parts = event ? CARD_MOTION_PHASES[event.__typename] : undefined;
+  if (!event || !parts) return [];
+  const hand =
+    othersHandPick(event, frame, viewer) === null
+      ? []
+      : [{ phase: "hand" as const, ms: OTHERS_HAND_SHOWN_MS }];
+  return [...hand, ...parts];
+}
+
+// 段取りの中で、始まりから elapsed ms たった時点の段。終えたら null
+export function cardMotionPhaseAt(
+  phases: { phase: CardMotionPhase; ms: number }[],
+  elapsed: number,
+): CardMotionPhase | null {
+  let end = 0;
+  for (const part of phases) {
+    end += part.ms;
+    if (elapsed < end) return part.phase;
+  }
+  return null;
+}
+
 // 対戦の画面の 1 歩の待ちは「当てる前の間」と「直前に当てた出来事を見せる間」の和。当てる前の間は、その出来事が来る前に見せておく
 // もの（戦闘のアイテムを選ぶ過程「アイテムを選んでいます」・手放す領地へカメラが寄る）。見せる間は、当てたときに始まる動き（立ち絵が
 // 起き上がる・名札の数が動く）が終わって目で追えるまで。以前は当てる前の間だけで、配置や通行料の動きが次の出来事の短い待ち（300ms）の間に
@@ -95,14 +191,15 @@ const LEAD_IN_MS: Record<string, number> = {
   MatchDiceRolledEvent: 400,
   // 歩く: 1 マス跳ぶ 260ms ＋ 着地 120ms
   MatchPieceMovedEvent: 380,
-  // 止まってから、配置・通行料などが起きるまでの一呼吸
-  MatchCreaturePlacedEvent: 400,
+  // 配置・交換: 選んだカードがマスへ飛んで光になる間（cardMotionPhases。game#133）
+  MatchCreaturePlacedEvent: phasesMs("MatchCreaturePlacedEvent"),
+  MatchCreatureExchangedEvent: phasesMs("MatchCreatureExchangedEvent"),
+  // 止まってから、通行料が起きるまでの一呼吸
   MatchTollPaidEvent: 400,
   // 手放す・領地コマンド: 当てる前にカメラが的のマスへ寄る間（CAMERA_MOVE_MS ＋ 少し見せる）
   MatchTerritoryRelinquishedEvent: 1000,
   MatchLandLeveledUpEvent: 1000,
   MatchLandElementChangedEvent: 1000,
-  MatchCreatureExchangedEvent: 1000,
   MatchCreatureMovedEvent: 1000,
   MatchTerritoryInvadedEvent: 1200,
   MatchTerritoryInvadedByMoveEvent: 1200,
@@ -122,8 +219,10 @@ const HOLD_AFTER_MS: Record<string, number> = {
   MatchCheckpointPassedEvent: 700,
   // 周回: 周回のボーナスの札を見せる（game#132）
   MatchLapCompletedEvent: 1800,
-  // 引いた: 引いたカードを大きく見せる間（自分も NPC も同じに見せる。NPC はすぐ次の出来事が来るので待たせる。game#124）
-  MatchCardDrawnEvent: 1200,
+  // 引いた: 山札から飛んで表に返り、大きく見せてから手札・名札へ入る間（自分も NPC も同じに見せる。NPC はすぐ次の出来事が
+  // 来るので待たせる。game#124・game#133）
+  MatchCardDrawnEvent:
+    DRAW_FROM_DECK_MS + DRAW_FLIP_MS + DRAW_SHOWN_MS + DRAW_TO_HAND_MS,
   // 配置: 立ち絵が台座から起き上がる 600ms ＋ 見せる
   MatchCreaturePlacedEvent: 1200,
   // 通行料: 名札が弾んで数が動く ＋ 見せる
@@ -144,9 +243,6 @@ const PRE_CLOSE_UP_EVENTS = new Set([
   "MatchCreatureExchangedEvent",
   "MatchCreatureMovedEvent",
 ]);
-
-// カメラの寄る・引くにかける時間（BoardGrid の camera の transition）
-export const CAMERA_MOVE_MS = 600;
 
 // カメラが寄る出来事（配置・通行料・侵略・手放す・領地コマンド）。侵略は戦闘の画面がそのまま開くので、ここでは引かない（戦闘の最初の
 // 出来事で引く）。領地コマンドも的のマスに寄る（2026-11-20 オーナーのレビュー）
@@ -300,7 +396,13 @@ function screenEventParts(
   last: PlayEvent | null,
   viewer: number,
 ): { lead: number; hold: number } {
-  if (showsBattleResult(frame)) return { lead: RESULT_HOLD_MS, hold: 0 };
+  // 守る側を倒したら、結果の札の後に盤面で倒れるのを見せる間（寄る・引くを含むので、見せる間の倍率で縮める）
+  if (showsBattleResult(frame)) {
+    return {
+      lead: RESULT_HOLD_MS,
+      hold: conquestShown(last, frame) ? CONQUEST_HOLD_MS : 0,
+    };
+  }
   if (justRolled(frame)) return { lead: DICE_SHOWN_MS, hold: 0 };
   // 続けて同じマスで起きるとき（通行料 → 手放す など）も、いったん引いてから次へ
   const back = cameraReturnsAfter(last) ? CAMERA_MOVE_MS : 0;

@@ -663,8 +663,74 @@
   gap: var(--space-2);
   pointer-events: none;
 }
-.drawn > :last-child {
-  animation: slideUp 260ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+/* 引いたカード: 山札から飛んで表に返る（card-motion.tsx の DrawnCard。覆いは表に返る途中で外す） */
+.drawnCard {
+  position: relative;
+}
+.drawnSleeve {
+  position: absolute;
+  inset: 0;
+}
+
+/* 配置・交換で手札からマスへ飛ぶカード（card-motion.tsx の FlyingCard。位置は transform で毎フレーム描く）。着いたら光になって消える */
+.flyingCard {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9;
+  transform-origin: 0 0;
+  pointer-events: none;
+  filter: drop-shadow(
+    0 0 10px color-mix(in srgb, var(--honey) 80%, transparent)
+  );
+}
+.flyingCard[data-burst="true"] > * {
+  animation: cardBurst var(--burst-ms, 250ms) ease-out forwards;
+}
+@keyframes cardBurst {
+  0% {
+    opacity: 1;
+    filter: brightness(1);
+    transform: scale(1);
+  }
+  60% {
+    opacity: 0.9;
+    filter: brightness(2.4);
+  }
+  100% {
+    opacity: 0;
+    filter: brightness(3);
+    transform: scale(1.35);
+  }
+}
+/* 手札から飛び立ったカードの元の場所は空ける（飛ぶカードが手札から浮いて見えるように） */
+.hand[data-flying="true"] [data-state="selected"] {
+  visibility: hidden;
+}
+
+/* 名札の横の山札: 伏せ札の束と残りの枚数（引くとここからカードが飛ぶ。game#133） */
+.deck {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+.deckStack {
+  position: relative;
+  width: 12px;
+  height: 16px;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  background: var(--paper-sunken);
+  box-shadow:
+    2px -2px 0 -0.5px var(--paper-raised),
+    2px -2px 0 1px var(--ink);
 }
 .drawnLabel {
   margin: 0;

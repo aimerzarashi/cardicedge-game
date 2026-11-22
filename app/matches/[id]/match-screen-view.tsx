@@ -24,6 +24,13 @@ import {
   BattleItemPicker,
   BattleStageView,
 } from "./battle-stage-view";
+import {
+  anchorOf,
+  type CardAnchor,
+  DrawnCard,
+  FlyingCard,
+  tileElement,
+} from "./card-motion";
 import { CountUp } from "./count-up";
 import {
   battleOnView,
@@ -43,11 +50,23 @@ import { DiceView } from "./dice-view";
 import {
   CAMERA_CLOSE_UP_EVENTS,
   CAMERA_MOVE_MS,
+  CARD_BURST_MS,
+  CARD_FLIGHT_MS,
+  CARD_RETURN_MS,
+  CONQUEROR_RISE_MS,
   cameraReturnsAfter,
+  cardMotionPhaseAt,
+  cardMotionPhases,
   checkpointMarks,
   closesUpBefore,
   closeUpPosition,
+  conquestShown,
   DEFAULT_MOTION_SPEEDS,
+  DEFENDER_FALL_MS,
+  DRAW_FLIP_MS,
+  DRAW_FROM_DECK_MS,
+  DRAW_SHOWN_MS,
+  DRAW_TO_HAND_MS,
   frameCardInput,
   handChoices,
   headingsFromEvents,
@@ -63,6 +82,7 @@ import {
   motionFactor,
   motionSpeedFor,
   othersHandPick,
+  RESULT_HOLD_MS,
   showsBattleResult,
   showsCenterDice,
   startFrame,
@@ -277,6 +297,72 @@ export function MatchScreenView({
       clearTimeout(toReady);
     };
   }, [lastRevision, holdMs, backMs]);
+  // 配置・交換の当てる前の段取り（手札を広げる → 戻るカードが手札へ → 選んだカードがマスへ飛ぶ → 光になる。game#133）。
+  // 再生が次の出来事を待つ間（lead）と同じ長さを、同じ倍率で区切る
+  const nextRevision = next?.revision ?? 0;
+  const motionPhases =
+    motion === "none" || introOpen
+      ? []
+      : cardMotionPhases(next, frame, myIndex);
+  let phaseEnd = 0;
+  const phaseEndsKey = motionPhases
+    .map((part) => {
+      phaseEnd += part.ms * factor;
+      return phaseEnd;
+    })
+    .join(",");
+  const [phaseClock, setPhaseClock] = useState({ revision: 0, elapsed: 0 });
+  useEffect(() => {
+    if (!phaseEndsKey) return;
+    const timers = phaseEndsKey
+      .split(",")
+      .map((end) =>
+        setTimeout(
+          () => setPhaseClock({ revision: nextRevision, elapsed: Number(end) }),
+          Number(end),
+        ),
+      );
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [nextRevision, phaseEndsKey]);
+  const cardPhase = cardMotionPhaseAt(
+    motionPhases.map((part) => ({ ...part, ms: part.ms * factor })),
+    phaseClock.revision === nextRevision ? phaseClock.elapsed : 0,
+  );
+  const cardFlying = cardPhase === "fly" || cardPhase === "burst";
+  // 侵略で守るクリーチャーを倒したら、結果の札の後に、盤面で倒れて攻めたクリーチャーが起き上がるのを見せる（game#133）。
+  // 札を見せる間は再生の lead（速さの倍率）、盤面の段は見せる間（見せる間の倍率）で、再生の待ちと同じに区切る
+  const conquest = motion === "none" ? null : conquestShown(last, frame);
+  const conquestEndsKey = conquest
+    ? [
+        RESULT_HOLD_MS * factor,
+        RESULT_HOLD_MS * factor + CAMERA_MOVE_MS * cameraFactor,
+        RESULT_HOLD_MS * factor +
+          (CAMERA_MOVE_MS + DEFENDER_FALL_MS + CONQUEROR_RISE_MS) *
+            cameraFactor,
+      ].join(",")
+    : "";
+  const [conquestClock, setConquestClock] = useState({ revision: 0, step: 0 });
+  useEffect(() => {
+    if (!conquestEndsKey) return;
+    const timers = conquestEndsKey
+      .split(",")
+      .map((end, index) =>
+        setTimeout(
+          () => setConquestClock({ revision: lastRevision, step: index + 1 }),
+          Number(end),
+        ),
+      );
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [lastRevision, conquestEndsKey]);
+  const conquestStage = !conquest
+    ? null
+    : ((["result", "zoom", "fall", "back"] as const)[
+        conquestClock.revision === lastRevision ? conquestClock.step : 0
+      ] ?? "back");
   const mover =
     frame.currentParticipant === null
       ? null
@@ -293,7 +379,23 @@ export function MatchScreenView({
     closeUpPosition(event) ?? mover?.position;
   if (motion !== "none" && mover) {
     const lastTarget = last ? closeUpAt(last) : undefined;
-    if (
+    if (conquest && conquestStage && conquestStage !== "result") {
+      // 守るクリーチャーが倒れるのを、奪ったマスに寄って見せてから引く
+      camera =
+        conquestStage === "back"
+          ? {
+              ...mover.position,
+              zoom: 1,
+              key: `conquest-back-${lastRevision}`,
+              durationMs: cameraMs,
+            }
+          : {
+              ...conquest,
+              zoom: 1.6,
+              key: `conquest-${lastRevision}`,
+              durationMs: cameraMs,
+            };
+    } else if (
       last &&
       lastTarget &&
       CAMERA_CLOSE_UP_EVENTS.has(last.__typename) &&
@@ -306,7 +408,13 @@ export function MatchScreenView({
         key: `close-${last.revision}`,
         durationMs: cameraMs,
       };
-    } else if (stage === "ready" && next && closesUpBefore(next)) {
+    } else if (
+      stage === "ready" &&
+      next &&
+      (closesUpBefore(next) ||
+        (next.__typename === "MatchCreaturePlacedEvent" && cardFlying))
+    ) {
+      // 配置は、選んだカードがマスへ飛ぶ間に寄る（当てた後も同じ key で寄ったまま。game#133）
       // 手放すときは、手放す領地に当てる前から寄る（当てた後はクリーチャーが消えているため。2026-11-20 オーナー）。
       // 領地コマンドも、変わるところを寄って見せるため当てる前から寄る。前に寄っていたら、引き終えてから寄る
       const target = closeUpPosition(next) ?? mover.position;
@@ -364,7 +472,7 @@ export function MatchScreenView({
   if (camera && zoomedNow !== cameraZoomed) {
     setCameraZoomed(zoomedNow);
   }
-  // 誰かがカードを引いたら、引いたカードを 1 枚だけ大きく見せる（次の出来事か 1.2 秒で消す）。自分もほかの人（NPC を含む）も
+  // 誰かがカードを引いたら、引いたカードを 1 枚だけ大きく見せる（次の出来事か、見せ終えたら消す）。自分もほかの人（NPC を含む）も
   // 同じ導線で見せる（2026-11-22 オーナー。game#124）。カードは出来事が持つものを使う（手札の最後を見るより、何を引いたかが確か）
   const [drawnHidden, setDrawnHidden] = useState<number | null>(null);
   const drawnBy =
@@ -388,12 +496,20 @@ export function MatchScreenView({
     const timer = setTimeout(() => setLapHidden(revision), 1800);
     return () => clearTimeout(timer);
   }, [lapShown, last]);
+  // 山札から飛んで、見せて、手札・名札へ入り終えるまで（再生が次の出来事を待つ間と同じ。game#133）
+  const drawnTiming = {
+    fromMs: DRAW_FROM_DECK_MS * cameraFactor,
+    flipMs: DRAW_FLIP_MS * cameraFactor,
+    shownMs: DRAW_SHOWN_MS * cameraFactor,
+    toMs: DRAW_TO_HAND_MS * cameraFactor,
+  };
+  const drawnMs = holdAfterMs(last) * cameraFactor;
   useEffect(() => {
     if (!drawnCard || !last) return;
     const revision = last.revision;
-    const timer = setTimeout(() => setDrawnHidden(revision), 1200);
+    const timer = setTimeout(() => setDrawnHidden(revision), drawnMs);
     return () => clearTimeout(timer);
-  }, [drawnCard, last]);
+  }, [drawnCard, last, drawnMs]);
   // 名札の魔力が動いたら、弾ませて増減の数を浮かせる（通行料・周回のボーナス など）。
   // 総魔力のうち魔力でない分（領地の値）も同時に動いたとき（配置・土地のレベル）は、先に魔力が減るのを見せ、少し後に
   // 総魔力が増えるのを見せる（減る → 増える。2026-11-20 オーナーのレビュー）
@@ -479,8 +595,11 @@ export function MatchScreenView({
   // コマの動きを隠さないため。戦闘の値は次の侵略まで残るが、対戦の画面では出し続けない。2026-11-20 オーナー）
   // 結果の後に次の出来事がすぐ来ないとき（自分の操作を待つ等）も、結果を見せる間がたったら閉じる
   const [resultClosedAt, setResultClosedAt] = useState<number | null>(null);
+  // 守るクリーチャーを倒したときは、盤面で倒れるのを見せる段に入ったら閉じる（game#133）
   const showingResult =
-    showsBattleResult(frame) && resultClosedAt !== frame.revision;
+    showsBattleResult(frame) &&
+    resultClosedAt !== frame.revision &&
+    (conquestStage === null || conquestStage === "result");
   useEffect(() => {
     if (!showingResult) return;
     const timer = setTimeout(
@@ -626,6 +745,95 @@ export function MatchScreenView({
       ? []
       : (frame.participants[othersPick.participant]?.hand ?? []);
 
+  // 配置・交換で飛ぶカード（game#133）。手札の位置は、ほかの人は広げた手札、自分は「手札 N 枚」のボタン（自分の番は選んで
+  // 送った後なので手札をしまっている）。どちらも無ければ画面の下の中央
+  const handAnchorOf = (participant: number): CardAnchor => {
+    const element =
+      participant === myIndex
+        ? document.querySelector("[data-hand-anchor]")
+        : document.querySelector('[data-testid="others-hand"]');
+    const at = anchorOf(element);
+    // 手札のカードの幅（トークンの --card-width。値を写さずに読む）
+    const width =
+      Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue(
+          "--card-width",
+        ),
+      ) ||
+      (at?.width ?? 0);
+    return at
+      ? { ...at, width }
+      : { cx: window.innerWidth / 2, cy: window.innerHeight - 60, width };
+  };
+  const placing =
+    next?.__typename === "MatchCreaturePlacedEvent" ||
+    next?.__typename === "MatchCreatureExchangedEvent"
+      ? next
+      : null;
+  const placingAt =
+    placing?.__typename === "MatchCreatureExchangedEvent"
+      ? placing.position
+      : mover?.position;
+  const flight =
+    placing && placingAt && placing.card && cardFlying
+      ? {
+          key: `fly-${placing.revision}`,
+          face: cardFace(frameCardInput(placing.card)),
+          from: () =>
+            placing.participant === myIndex
+              ? handAnchorOf(myIndex)
+              : anchorOf(
+                  document.querySelector(
+                    '[data-testid="others-hand"] [data-state="selected"]',
+                  ),
+                ),
+          to: () => anchorOf(tileElement(placingAt), 0.45),
+          durationMs:
+            (placing.__typename === "MatchCreaturePlacedEvent"
+              ? CAMERA_MOVE_MS
+              : CARD_FLIGHT_MS) * factor,
+          burstMs: CARD_BURST_MS * factor,
+        }
+      : null;
+  const returning =
+    placing?.__typename === "MatchCreatureExchangedEvent" &&
+    placingAt &&
+    placing.returnedCard &&
+    cardPhase === "return"
+      ? {
+          key: `return-${placing.revision}`,
+          face: cardFace(frameCardInput(placing.returnedCard)),
+          from: () =>
+            anchorOf(
+              tileElement(placingAt)?.querySelector(
+                '[data-testid="territory"]',
+              ) ?? null,
+            ),
+          to: () => handAnchorOf(placing.participant ?? 0),
+          durationMs: CARD_RETURN_MS * factor,
+        }
+      : null;
+  // 交換で戻るクリーチャーは、カードになって飛び立ってから当てるまで、マスの立ち絵を隠す
+  const lifted =
+    placing?.__typename === "MatchCreatureExchangedEvent" &&
+    placingAt &&
+    (cardPhase === "return" || cardFlying)
+      ? { ...placingAt, kind: "lift" as const, key: `lift-${placing.revision}` }
+      : null;
+  const fallen =
+    conquest &&
+    battleCards &&
+    (conquestStage === "fall" || conquestStage === "back")
+      ? {
+          ...conquest,
+          kind: "fall" as const,
+          key: `fall-${lastRevision}`,
+          color: participantColor(battleCards.defenderSeat),
+          fallMs: DEFENDER_FALL_MS * cameraFactor,
+          riseMs: CONQUEROR_RISE_MS * cameraFactor,
+        }
+      : null;
+
   return (
     <div
       className={styles.screen}
@@ -639,6 +847,8 @@ export function MatchScreenView({
         statsCycleMs={STATS_CYCLE_MS}
         camera={camera}
         tileEffect={(() => {
+          if (fallen) return fallen;
+          if (lifted) return lifted;
           // 寄って見せている間だけ、的のマスの動きを出す
           const kind = last ? tileEffectKind(last) : null;
           const at = last ? closeUpAt(last) : undefined;
@@ -731,7 +941,7 @@ export function MatchScreenView({
                 data-current={isCurrent}
                 data-checkpoint={(justPassed && motion !== "none") || undefined}
                 data-testid="match-name-tag"
-                aria-label={`席 ${index + 1} ${participant.avatar.name} 総魔力 ${magicText(plate.totalMagic)} 魔力 ${magicText(plate.magic)}${isCurrent ? " 今の番" : ""}`}
+                aria-label={`席 ${index + 1} ${participant.avatar.name} 総魔力 ${magicText(plate.totalMagic)} 魔力 ${magicText(plate.magic)} 山札 ${participant.drawPileCount} 枚${isCurrent ? " 今の番" : ""}`}
               >
                 <AvatarIcon seat={index} />
                 <span className={styles.seat} aria-hidden>
@@ -798,6 +1008,16 @@ export function MatchScreenView({
                       </svg>
                     ))}
                   </span>
+                </span>
+                {/* 山札: 伏せ札の束と残りの枚数。引くとここからカードが飛ぶ（2026-11-22 オーナー。game#133） */}
+                <span
+                  className={styles.deck}
+                  data-deck-of={index}
+                  data-testid="name-tag-deck"
+                  aria-hidden
+                >
+                  <span className={styles.deckStack} />
+                  {participant.drawPileCount}
                 </span>
                 {justPassed && motion !== "none" && (
                   <span
@@ -912,6 +1132,7 @@ export function MatchScreenView({
           <div
             className={othersPick.item ? styles.pickHand : styles.hand}
             data-testid="others-hand"
+            data-flying={cardFlying || undefined}
           >
             <HandCards
               label={`${frame.participants[othersPick.participant]?.avatar.name ?? ""}の手札`}
@@ -945,6 +1166,8 @@ export function MatchScreenView({
               type="button"
               className={styles.smallLink}
               aria-expanded={handOpen}
+              // 自分のカードが手札から飛び立つ・手札へ入る所（game#133）
+              data-hand-anchor
               onClick={() => setHandOpen(!handOpen)}
             >
               {handOpen ? "手札をしまう" : `手札 ${hand.length} 枚`}
@@ -1045,15 +1268,45 @@ export function MatchScreenView({
           </p>
         </div>
       )}
-      {drawnCard && (
-        <div className={styles.drawn} aria-live="polite">
-          <p className={styles.drawnLabel}>
-            {drawnBy === myIndex
+      {drawnCard && drawnBy != null && (
+        // 引いた人の名札の横の山札から飛んで表に返り、見せた後に、自分なら手札へ、ほかの人なら名札へ入る（game#133）
+        <DrawnCard
+          key={`drawn-${lastRevision}`}
+          face={cardFace(frameCardInput(drawnCard))}
+          label={
+            drawnBy === myIndex
               ? "カードを引いた"
-              : `${frame.participants[drawnBy ?? 0]?.avatar.name ?? ""}がカードを引いた`}
-          </p>
-          <Card face={cardFace(frameCardInput(drawnCard))} flippable={false} />
-        </div>
+              : `${frame.participants[drawnBy]?.avatar.name ?? ""}がカードを引いた`
+          }
+          from={() => document.querySelector(`[data-deck-of="${drawnBy}"]`)}
+          to={() =>
+            drawnBy === myIndex
+              ? document.querySelector("[data-hand-anchor]")
+              : document.querySelector(`[data-deck-of="${drawnBy}"]`)
+          }
+          timing={drawnTiming}
+        />
+      )}
+      {returning && (
+        // 交換で戻るクリーチャー: 立ち絵がカードになって手札へ飛ぶ（game#133）
+        <FlyingCard
+          key={returning.key}
+          face={returning.face}
+          from={returning.from}
+          to={returning.to}
+          durationMs={returning.durationMs}
+        />
+      )}
+      {flight && (
+        // 配置・交換: 選んだカードが手札からマスへ飛び、光になって消える（game#133）
+        <FlyingCard
+          key={flight.key}
+          face={flight.face}
+          from={flight.from}
+          to={flight.to}
+          durationMs={flight.durationMs}
+          burstMs={flight.burstMs}
+        />
       )}
       {introOpen && (
         <div className={styles.intro} data-testid="match-intro">
