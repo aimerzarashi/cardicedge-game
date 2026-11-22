@@ -4,17 +4,21 @@ import Link from "next/link";
 import {
   type ComponentProps,
   type CSSProperties,
+  startTransition,
+  useActionState,
   useEffect,
   useState,
 } from "react";
 import { BoardGrid } from "../../boards/board-grid";
+import { tileLabel } from "../../boards/board-layout";
 import { participantColor } from "../../boards/board-paint";
-import { Card, HandCards } from "../../cards/card";
+import { ActionCards, Card, HandCards } from "../../cards/card";
 import { cardFace } from "../../cards/card-face";
 import {
   diceSpellNote,
   lastingSpellEffectMark,
   MATCH_END_REASON_LABELS,
+  MATCH_REVIEW_MESSAGES,
   spellEffectLabel,
 } from "../../messages";
 import {
@@ -23,6 +27,7 @@ import {
   territoryMarks,
   winnerNames,
 } from "../match-view";
+import { chooseMatchRewardPack, drawMatchCard, rollMatchDice } from "./actions";
 import { itemPickNumbers } from "./battle-stage";
 import {
   type BattleCards,
@@ -45,13 +50,8 @@ import {
   type PlayEvent,
 } from "./debug/match-frame";
 import { type MatchPlayerOperations, Operations } from "./debug/match-player";
-import {
-  previewedTiles,
-  type StopSelection,
-  selectableTerritories,
-  selectTile,
-} from "./debug/stop-selection";
 import { DiceView } from "./dice-view";
+import { MatchActionButton } from "./match-action-button";
 import {
   CAMERA_CLOSE_UP_EVENTS,
   CAMERA_MOVE_MS,
@@ -78,7 +78,6 @@ import {
   DRAW_SHOWN_MS,
   DRAW_TO_HAND_MS,
   frameCardInput,
-  handChoices,
   headingsFromEvents,
   holdAfterMs,
   holdFactor,
@@ -106,6 +105,16 @@ import {
   turnBubble,
 } from "./match-screen";
 import styles from "./match-screen.module.css";
+import { TargetConfirm } from "./target-confirm";
+import {
+  ACTION_CARD_LABELS,
+  initialTargeting,
+  pressAction,
+  pressHand,
+  pressTile,
+  type Targeting,
+  targetingView,
+} from "./targeting";
 import { useMatchPlayback } from "./use-match-playback";
 
 type Position = { x: number; y: number };
@@ -486,12 +495,20 @@ export function MatchScreenView({
   }
   // 重ねた部品の分を除いた「見えている盤面」（上の名札・右の操作の欄・手前の手札とリンク）。狭い画面は操作の欄が下に出る
   const [wide, setWide] = useState(true);
+  // 画面の高さ（中央の確認を出している間、対象のマスを確認の上に見せるのに使う。game#127）
+  const [screenHeight, setScreenHeight] = useState(0);
   useEffect(() => {
     const query = window.matchMedia("(min-width: 761px)");
     setWide(query.matches);
+    setScreenHeight(window.innerHeight);
     const onChange = () => setWide(query.matches);
+    const onResize = () => setScreenHeight(window.innerHeight);
     query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
+    window.addEventListener("resize", onResize);
+    return () => {
+      query.removeEventListener("change", onChange);
+      window.removeEventListener("resize", onResize);
+    };
   }, []);
   const cameraInset = wide
     ? { top: 124, right: 290, bottom: 200, left: 120 }
@@ -612,7 +629,25 @@ export function MatchScreenView({
   // 選んでいる途中のことは、対戦が進んだら捨てる（前の版の選択肢で送らないため。デバッグの画面と同じ）
   // 参加者ごとの進んできた向き（当てたイベントの並びから出す。開く前の歩みも入るので、読み直しても自分の番の前からわかる）
   const headings = headingsFromEvents(shown, base);
-  const [selection, setSelection] = useState<StopSelection | null>(null);
+  // 盤面のマス・手札を押して選んでいる途中のこと（game#127）。targetingDismissedAt は、選ばずに確認から始めた（手放す領地が
+  // 1 つ）のを「やめる」で閉じた版（同じ版のうちは出し直さない）
+  const [targeting, setTargeting] = useState<Targeting | null>(null);
+  // 確認を挟まずにすぐ送る操作（行動カードの「サイコロを振る」と、中央の「カードを引く」）
+  const [rollState, rollAction] = useActionState(rollMatchDice, {});
+  const [drawState, drawAction, drawing] = useActionState(drawMatchCard, {});
+  const sendNow = (dispatch: (form: FormData) => void) => {
+    const form = new FormData();
+    form.set("id", id);
+    form.set("revision", String(latest.revision));
+    startTransition(() => dispatch(form));
+  };
+  const [targetingDismissedAt, setTargetingDismissedAt] = useState<
+    number | null
+  >(null);
+  // キーボードでフォーカスを移した押せるマス（カメラをそこへ寄せる）と、カーソルを合わせた・フォーカスを当てた押せるマス
+  // （選ぶとどうなるかを予告する）。game#127
+  const [focusedTile, setFocusedTile] = useState<Position | null>(null);
+  const [pointedTile, setPointedTile] = useState<Position | null>(null);
   const [preview, setPreview] = useState<Position[] | null>(null);
   // 詳しく見る手札（右の欄に裏を出す）。見るだけの選択で、送る操作はボタンで選ぶ
   const [chosenCard, setChosenCard] = useState<number | null>(null);
@@ -651,7 +686,8 @@ export function MatchScreenView({
   const [selectedAt, setSelectedAt] = useState(latest.revision);
   if (selectedAt !== latest.revision) {
     setSelectedAt(latest.revision);
-    setSelection(null);
+    setTargeting(null);
+    setFocusedTile(null);
     setPreview(null);
     setChosenCard(null);
   }
@@ -711,24 +747,12 @@ export function MatchScreenView({
     }
   }
 
-  const selectable = caughtUp
-    ? selectableTerritories(selection, operations)
-    : [];
   const stopped = latest.participants[operations.awaitingParticipant ?? 0]
     ?.position ?? { x: 0, y: 0 };
-  const previewed = !caughtUp
-    ? []
-    : selection === null
-      ? (preview ?? [])
-      : previewedTiles(selection, stopped);
+  const previewed = caughtUp ? (preview ?? []) : [];
 
   const me = myIndex >= 0 ? frame.participants[myIndex] : undefined;
   const hand = me?.hand ?? [];
-  const choices = handChoices({
-    ...operations,
-    handCount: hand.length,
-  });
-  const choosing = caughtUp && operations.mine && choices.spread;
   // 戦闘の間は、アイテムを選ぶ人の画面で選ぶ間だけ手札を出す（選ぶ前と選び終えた後はしまう。2026-11-20 オーナー）
   const current =
     frame.currentParticipant === null
@@ -746,9 +770,97 @@ export function MatchScreenView({
     actions.includes("DEFEND_WITH_ITEM") ||
     actions.includes("DEFEND_WITHOUT_ITEM");
   const picking = caughtUp && operations.mine && (attacking || defending);
+  // 盤面のマス・手札を押して対象を選び、中央の確認で決める（戦闘のアイテム選びは番号で選ぶまま。game#127）
+  // 終わった後は外す。core は終わった後も最後の番の人を操作を待っている人として返すので、勝った人の画面で右下の操作の欄（戦利品の
+  // パック）が隠れ、受け取れなかった（2026-11-22 オーナー）
+  const targetable =
+    caughtUp && operations.mine && !picking && !inBattle && !latest.outcome;
+  const tiles = board.tiles.map((tile) => {
+    const changed = frame.landElements.find(
+      (candidate) =>
+        candidate.position.x === tile.x && candidate.position.y === tile.y,
+    );
+    return changed && tile.__typename === "LandTile"
+      ? { ...tile, element: changed.element }
+      : tile;
+  });
+  const labelOf = (position: Position) => {
+    const tile = tiles.find(
+      (candidate) => candidate.x === position.x && candidate.y === position.y,
+    );
+    return tile ? tileLabel(tile) : "";
+  };
+  const activeTargeting = !targetable
+    ? null
+    : (targeting ??
+      (targetingDismissedAt === latest.revision
+        ? null
+        : initialTargeting(operations)));
+  // 候補・予告・選んだもの・確認は targeting.ts が段ごとに決め、ここはそれを盤面と手札に渡すだけにする
+  const target = targetable
+    ? targetingView(
+        activeTargeting,
+        operations,
+        hand,
+        stopped,
+        labelOf,
+        pointedTile,
+      )
+    : null;
+  const cancelTargeting = () => {
+    setTargeting(null);
+    setTargetingDismissedAt(latest.revision);
+  };
+  const targetHand = new Set(target?.hand ?? []);
+  const targetCard = target?.selectedHand ?? null;
+  // 手札を広げるのは、押せる手札があるか、手札のカードを選んでいるとき
+  const choosing =
+    target !== null && (targetHand.size > 0 || targetCard !== null);
+  const selecting = target?.confirm != null || target?.prompt != null;
+  // Esc で、選びかけをやめる（確認の「やめる」と同じ）
+  useEffect(() => {
+    if (!selecting) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setTargeting(null);
+        setTargetingDismissedAt(latest.revision);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selecting, latest.revision]);
+  // 選んだ対象（確認を出す前）と、キーボードでフォーカスを移した押せるマスへ、カメラを寄せる（案 B。2026-11-22 オーナー）
+  const cameraTarget = target
+    ? (target.focus ?? (selecting ? null : focusedTile))
+    : null;
+  if (cameraTarget) {
+    camera = {
+      ...cameraTarget,
+      zoom: 1,
+      key: `target-${cameraTarget.x}-${cameraTarget.y}-${latest.revision}`,
+      durationMs: cameraMs,
+    };
+  }
+  // 中央の確認を出している間は、確認の窓の下半分を「見えない盤面」に数え、対象のマスを窓の上に見せる
+  const boardInset =
+    target?.confirm && screenHeight > 0
+      ? { ...cameraInset, bottom: Math.round(screenHeight * 0.55) }
+      : cameraInset;
   // アイテムを選ぶ間は、使えるカードが無くても手札を全部出す（使えないカードは「使えない」の札。2026-11-20 オーナー）
+  // 自分の番で行動カードを並べている間は、手札も同じ並びに出す（選べないカードも見えるように）
+  const actionRow = target !== null && target.actions.length > 0;
+  // 自分の番で手札を並べているときは、押せないカードにいつも「選べない」を付ける（押せる手札が 1 枚も無いとき（スペルを使った後の
+  // 振る段階等）に印の無いふつうの見た目になり、選べるように見えていたため。2026-11-22 オーナー）
+  const markUnselectable = choosing || actionRow;
   const showsHand =
-    me !== undefined && (choosing || picking || (handOpen && !inBattle));
+    me !== undefined &&
+    (choosing || picking || actionRow || (handOpen && !inBattle));
+  // ターンの最初に引くのは、その場面でやることが 1 つしか無いので、並びに置かず中央に出す（2026-11-22 オーナー。game#127）
+  const drawCall = targetable && actions.includes("DRAW_CARD");
+  // 手札が上限を超えて捨てるしか無いときも、中央に知らせる（名札の吹き出しだけでは気づきにくかった。2026-11-22 オーナー）。
+  // 捨てる枚数は画面で計算しないので、数は書かない。捨てるカードを押して確認を出している間は出さない
+  const discardCall =
+    targetable && actions.includes("DISCARD_CARD") && !target?.confirm;
   const withItem =
     actions.includes("ATTACK_WITH_ITEM") ||
     actions.includes("DEFEND_WITH_ITEM");
@@ -1009,22 +1121,17 @@ export function MatchScreenView({
             fallMs: DEFENDER_FALL_MS * cameraFactor,
           };
         })()}
-        cameraInset={cameraInset}
+        cameraInset={boardInset}
         onInspect={(position) =>
           setInspecting(
             position && { kind: "territory", x: position.x, y: position.y },
           )
         }
-        tiles={board.tiles.map((tile) => {
-          const changed = frame.landElements.find(
-            (candidate) =>
-              candidate.position.x === tile.x &&
-              candidate.position.y === tile.y,
-          );
-          return changed && tile.__typename === "LandTile"
-            ? { ...tile, element: changed.element }
-            : tile;
-        })}
+        onSelectableFocus={(position) => {
+          setFocusedTile(position);
+          setPointedTile(position);
+        }}
+        tiles={tiles}
         territories={territoryMarks(frame.territories)}
         landLevels={frame.landLevels.map((land) => ({
           ...land.position,
@@ -1033,20 +1140,23 @@ export function MatchScreenView({
         pieces={participantPieces(frame.participants).map((piece, index) => ({
           ...piece,
           current: index === frame.currentParticipant,
-          beckon: index === myIndex && caughtUp && operations.mine,
+          beckon:
+            index === myIndex && caughtUp && operations.mine && !latest.outcome,
           // 進行方向の矢印は、今の番の人の駒にだけ出す（全員に出すと盤面が矢印で埋まるため）
           heading:
             index === frame.currentParticipant
               ? (headings[index] ?? undefined)
               : undefined,
         }))}
-        selectable={selectable}
+        selectable={target?.tiles ?? []}
         previewed={previewed}
-        onTile={(position) => {
-          if (selection) {
-            setSelection(selectTile(selection, position));
-          }
-        }}
+        selected={target?.selectedTiles ?? []}
+        stopping={target?.stopTiles ?? []}
+        passing={target?.passTiles ?? []}
+        onSelectableHover={setPointedTile}
+        onTile={(position) =>
+          setTargeting(pressTile(activeTargeting, position, operations))
+        }
       />
 
       <section
@@ -1260,20 +1370,21 @@ export function MatchScreenView({
           )
         )}
         {picking ||
-        (caughtUp &&
-          latest.outcome &&
-          operations.rewardPacks.length === 0) ? null : caughtUp ? (
-          // 終わった後の操作は戦利品のパックだけなので、選べるパックが無ければ（見ているだけ・受け取り済み）欄ごと出さない
+        targetable ||
+        (caughtUp && latest.outcome) ? null : caughtUp ? (
+          // 自分の番の操作は、盤面・手札・行動カード・中央で選ぶので、ここには出さない（game#127）。出すのは、ほかの人の番の案内だけ
+          // （終わった後の戦利品のパックは、勝ち負けの発表の中で選ぶ）
           <section className={`${styles.panel} ${styles.operations}`}>
             <Operations
               id={id}
               latest={latest}
               operations={operations}
               connected={connected}
-              selection={selection}
-              onSelect={setSelection}
+              selection={null}
+              onSelect={() => {}}
               stopped={stopped}
               onPreview={setPreview}
+              targetsOnScreen
             />
           </section>
         ) : (
@@ -1284,49 +1395,86 @@ export function MatchScreenView({
       </aside>
 
       <div className={styles.bottom}>
-        {showsHand && (
-          // アイテムを選ぶ手札は、手前の中央に出す（攻める側・守る側とも、選ぶ人の画面で。2026-11-20 オーナー）
-          <div className={picking ? styles.pickHand : styles.hand}>
-            <HandCards
-              label="手札"
-              cards={hand.map((card, index) => ({
-                key: `${index}`,
-                face: cardFace(frameCardInput(card)),
-                number: picking ? pickNumbers.get(index) : undefined,
-                state: picking
-                  ? pickNumbers.has(index)
-                    ? "none"
-                    : "disabled"
-                  : chosenCard === index
-                    ? "selected"
-                    : choosing && choices.selectable.has(index)
-                      ? "selectable"
-                      : choosing
-                        ? "disabled"
-                        : "none",
-                reason: picking
-                  ? pickNumbers.has(index)
-                    ? undefined
-                    : "使えない"
-                  : choosing && !choices.selectable.has(index)
-                    ? "選べない"
-                    : undefined,
-              }))}
-              onInspect={(key) =>
-                setInspecting(
-                  key === null ? null : { kind: "hand", index: Number(key) },
-                )
-              }
-              onSelect={(key) => {
-                // 戦闘のアイテム選びでは、カードを押しても選ばれない（番号で選ぶ）
-                if (!picking) {
-                  setChosenCard(
-                    chosenCard === Number(key) ? null : Number(key),
-                  );
+        {/* 手札と行動カードを同じ並びに置き、「この場面で選べるもの」を 1 か所にまとめる（2026-11-22 オーナー。game#127） */}
+        <div className={styles.choiceRow}>
+          {showsHand && (
+            // アイテムを選ぶ手札は、手前の中央に出す（攻める側・守る側とも、選ぶ人の画面で。2026-11-20 オーナー）
+            <div className={picking ? styles.pickHand : styles.hand}>
+              <HandCards
+                label="手札"
+                cards={hand.map((card, index) => ({
+                  key: `${index}`,
+                  face: cardFace(frameCardInput(card)),
+                  number: picking ? pickNumbers.get(index) : undefined,
+                  // 選ぶ段では「選んだもの」の印を確認中の対象だけに使い、見るために押したカードには付けない（付けると「選べない」の
+                  // 札が外れて光り、候補に見えた。2026-11-22 オーナー）
+                  state: picking
+                    ? pickNumbers.has(index)
+                      ? "none"
+                      : "disabled"
+                    : targetCard === index
+                      ? "selected"
+                      : targetHand.has(index)
+                        ? "selectable"
+                        : markUnselectable
+                          ? "disabled"
+                          : chosenCard === index
+                            ? "selected"
+                            : "none",
+                  reason: picking
+                    ? pickNumbers.has(index)
+                      ? undefined
+                      : "使えない"
+                    : markUnselectable &&
+                        !targetHand.has(index) &&
+                        targetCard !== index
+                      ? "選べない"
+                      : undefined,
+                }))}
+                onInspect={(key) =>
+                  setInspecting(
+                    key === null ? null : { kind: "hand", index: Number(key) },
+                  )
                 }
-              }}
-            />
-          </div>
+                onSelect={(key) => {
+                  // 戦闘のアイテム選びでは、カードを押しても選ばれない（番号で選ぶ）
+                  if (picking) return;
+                  const index = Number(key);
+                  // 光っている手札は、押すと対象に選んで確認を出す（game#127）。ほかは詳しく見るだけ
+                  if (targetHand.has(index)) {
+                    setTargeting(pressHand(activeTargeting, index, operations));
+                    return;
+                  }
+                  setChosenCard(chosenCard === index ? null : index);
+                }}
+              />
+            </div>
+          )}
+          {target && actionRow && (
+            <div className={styles.hand}>
+              <ActionCards
+                cards={target.actions.map((kind) => ({
+                  key: kind,
+                  name: ACTION_CARD_LABELS[kind],
+                  state:
+                    target.selectedAction === kind ? "selected" : "selectable",
+                }))}
+                onSelect={(kind) => {
+                  const pressed = pressAction(kind, operations);
+                  if ("send" in pressed) {
+                    sendNow(rollAction);
+                    return;
+                  }
+                  setTargeting(pressed.targeting);
+                }}
+              />
+            </div>
+          )}
+        </div>
+        {(rollState.error ?? drawState.error) && (
+          <p className={styles.panel} role="alert">
+            {rollState.error ?? drawState.error}
+          </p>
         )}
         {othersPick && (
           // 自分の手札と同じ出し方・同じ印（アイテム選びは手前の中央に番号と「使えない」、ほかは選べる・選べない）。
@@ -1363,7 +1511,7 @@ export function MatchScreenView({
           </div>
         )}
         <div className={styles.links}>
-          {me && !choosing && !inBattle && (
+          {me && !choosing && !actionRow && !inBattle && (
             <button
               type="button"
               className={styles.smallLink}
@@ -1431,10 +1579,14 @@ export function MatchScreenView({
       {frame.dice !== null && showsCenterDice(frame) && (
         // 振ったサイコロは、目が止まって最初の 1 歩を歩くまで、画面の中央に大きく出す（2026-11-20 オーナー）。
         // 歩き始めたら、出目の合計を 1 個のサイコロに書いて上へ寄せて残し、1 歩ごとに残りの歩数を減らして見せ、歩き終えたら消す
-        // （複数振ったときの 1 個ずつの目は、振った直後に見せた。歩く駒を隠さないよう上へ寄せる。2026-11-22 オーナー）
+        // （複数振ったときの 1 個ずつの目は、振った直後に見せた。歩く駒を隠さないよう上へ寄せる。2026-11-22 オーナー）。
+        // 中央の確認を出している間は、確認の窓と重ならないよう、中央のまま歩くときと同じ上へ寄せる（脇へ寄せる形は、サイコロは中央で
+        // よいとオーナーと決め直して採らなかった。2026-11-22 オーナー。game#127）
         <div
           className={styles.bigDice}
-          data-walking={!justRolled(frame) || undefined}
+          data-walking={
+            !justRolled(frame) || target?.confirm != null || undefined
+          }
           data-testid="match-center-dice"
         >
           <DiceView
@@ -1627,6 +1779,48 @@ export function MatchScreenView({
           }
         />
       )}
+      {/* 中央の指示: その場面でやることが 1 つしか無いとき（ターンの最初に引く・手札を捨てる）に出す（game#127） */}
+      {drawCall && (
+        // ターンの最初に引く（確認を挟まずに押したら引く）
+        <section
+          className={`${styles.dialog} ${styles.confirm}`}
+          aria-label="カードを引く"
+          data-testid="draw-call"
+        >
+          <h2 className={styles.confirmTitle}>あなたの番</h2>
+          <div className={styles.confirmActions}>
+            <button
+              type="button"
+              disabled={drawing}
+              onClick={() => sendNow(drawAction)}
+            >
+              カードを引く
+            </button>
+          </div>
+        </section>
+      )}
+      {discardCall && (
+        // 捨てるカードは手札で光るので、ボタンは置かず言葉だけ。盤面の操作を止めないよう押せない窓にする
+        <section
+          className={`${styles.dialog} ${styles.confirm} ${styles.centerNotice}`}
+          aria-label="手札を捨てる"
+          role="status"
+          data-testid="discard-call"
+        >
+          <h2 className={styles.confirmTitle}>手札を捨てる</h2>
+          <p className={styles.confirmNote}>
+            手札が上限を超えています。捨てるカードを手札から選んでください
+          </p>
+        </section>
+      )}
+      {target && (
+        <TargetConfirm
+          id={id}
+          revision={latest.revision}
+          view={target}
+          onCancel={cancelTargeting}
+        />
+      )}
       {frame.outcome && (
         <section
           className={styles.dialog}
@@ -1641,10 +1835,55 @@ export function MatchScreenView({
             {MATCH_END_REASON_LABELS[frame.outcome.reason]}）
           </p>
           {/* 同じ順位が並ぶことがあるので、一覧の番号は出さず core の順位を書く */}
+          {/* 戦利品は順位の行ごとに出し、自分の行でパックを選ぶ（この場面で選べるものを中央にまとめ、誰が何を受け取ったかを
+              同じ所で見せる。2026-11-22 オーナー。game#127） */}
           <ol className={styles.ranks}>
             {reviewRows(frame.participants, frame.outcome.ranks).map((row) => (
-              <li key={row.seat}>
-                {row.rank} 位 {row.name} 総魔力 {magicText(row.totalMagic)}
+              <li
+                key={row.seat}
+                className={styles.rankRow}
+                data-testid="match-outcome-row"
+              >
+                <span>
+                  {row.rank} 位 {row.name} 総魔力 {magicText(row.totalMagic)}
+                </span>
+                <span className={styles.rankReward}>
+                  {!row.isPlayer
+                    ? MATCH_REVIEW_MESSAGES.rewardNone
+                    : row.rewardReceived
+                      ? MATCH_REVIEW_MESSAGES.rewardCards(
+                          row.rewardCards.join("、"),
+                        )
+                      : row.seat === myIndex &&
+                          caughtUp &&
+                          operations.rewardPacks.length > 0
+                        ? "戦利品のパックを選んでください"
+                        : MATCH_REVIEW_MESSAGES.rewardPending}
+                </span>
+                {row.seat === myIndex &&
+                  !row.rewardReceived &&
+                  caughtUp &&
+                  operations.rewardPacks.length > 0 && (
+                    // 中央の確認の窓と同じ honey のボタンにそろえる（2026-11-22 オーナー）
+                    <div
+                      className={styles.confirmActions}
+                      data-testid="match-reward-packs"
+                    >
+                      <div className={styles.confirmOptions}>
+                        {operations.rewardPacks.map((pack) => (
+                          <MatchActionButton
+                            key={pack.key}
+                            action={chooseMatchRewardPack}
+                            values={{ pack: pack.key }}
+                            id={id}
+                            revision={latest.revision}
+                          >
+                            {MATCH_REVIEW_MESSAGES.chooseRewardPack(pack.name)}
+                          </MatchActionButton>
+                        ))}
+                      </div>
+                    </div>
+                  )}
               </li>
             ))}
           </ol>

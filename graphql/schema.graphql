@@ -1797,6 +1797,10 @@ type Match {
 	"""
 	pathChoices: [BoardPosition!]!
 	"""
+	行き先ごとの道のり（pathChoices の順。CHOOSING_PATH のときだけ中身がある。ほかの段階は空）
+	"""
+	pathRoutes: [MatchPathRoute!]!
+	"""
 	今の番の人が使えるスペル（手札の順。ROLLING で、このターンにまだ使っていないときだけ中身がある）
 	"""
 	spellChoices: [MatchSpellChoice!]!
@@ -3505,6 +3509,23 @@ enum MatchParticipantKind {
 	NPC
 	"""
 	NPC
+}
+"""
+分かれ道で行き先を 1 つ選んだときの道のり
+"""
+type MatchPathRoute {
+	"""
+	選ぶ行き先（pathChoices の 1 つ）
+	"""
+	to: BoardPosition!
+	"""
+	入るマス（入る順。to から止まるマスまで。最後が止まるマス）
+	"""
+	positions: [BoardPosition!]!
+	"""
+	止まるマスが次の分かれ道で、もう一度行き先を選ぶ
+	"""
+	choosesAgain: Boolean!
 }
 """
 対戦の段階。今の番の人が次にする操作を表す

@@ -325,6 +325,21 @@
 .bottom > * {
   pointer-events: auto;
 }
+/* 手札と行動カードの並び（game#127）。手札のすぐ右に、すき間をあけて行動カードを置く */
+.choiceRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: var(--space-5);
+  max-width: 100%;
+  pointer-events: none;
+}
+.choiceRow > * {
+  pointer-events: auto;
+}
+.choiceRow:empty {
+  display: none;
+}
 .hand {
   max-width: 100%;
   overflow-x: auto;
@@ -398,6 +413,22 @@
   padding: 0;
   list-style: none;
   font-variant-numeric: tabular-nums;
+}
+/* 勝ち負けの発表の順位の行。行ごとに戦利品を出し、自分の行でパックを選ぶ（game#127） */
+.rankRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: var(--stroke-ink) dashed var(--ink-muted);
+}
+.rankRow:first-child {
+  border-top: 0;
+}
+.rankReward {
+  color: var(--ink-muted);
+  font-size: 14px;
 }
 .dialogTitle {
   margin: 0 0 var(--space-3);
@@ -1124,5 +1155,122 @@
 @media (prefers-reduced-motion: reduce) {
   .bolt {
     animation: none;
+  }
+}
+
+/* 盤面のマス・手札を押して選んだ対象を、中央で確かめて決める（2026-11-22 オーナー。game#127）。対象のマスはカメラで窓の上に見せる */
+.confirm {
+  z-index: 8;
+  width: min(420px, calc(100% - 32px));
+  text-align: center;
+  animation: confirmIn 160ms ease-out both;
+}
+/* 中央の知らせ（ボタンの無いもの）。盤面を押す邪魔をしない */
+.centerNotice {
+  pointer-events: none;
+}
+.confirmTitle {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 20px;
+}
+.confirmNote {
+  margin: 0 0 var(--space-3);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.confirmActions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+}
+.confirmOptions {
+  display: flex;
+  gap: var(--space-2);
+}
+/* 選択肢が 2 つ以上: 選択肢は同じ幅で縦に並べ、やめるは下の行の中央 */
+.confirmActions[data-many="true"] {
+  flex-direction: column;
+}
+.confirmActions[data-many="true"] .confirmOptions {
+  flex-direction: column;
+  align-items: stretch;
+}
+.confirmOptions form,
+.confirmOptions button {
+  width: 100%;
+}
+.confirmActions button,
+.targetPrompt button {
+  padding: 6px 14px;
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-card);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+/* 決める操作は主役の honey の塗り。やめるはふつうの紙 */
+.confirmActions button:not(.confirmCancel) {
+  background: var(--honey);
+}
+.confirmActions button:active,
+.targetPrompt button:active {
+  transform: translateY(2px);
+  box-shadow: var(--shadow-pressed);
+}
+.confirmActions button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.confirmActions button:focus-visible,
+.targetPrompt button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+/* 勝ち負けの発表の自分の行: パックのボタンは行の下に左から並べる（game#127） */
+.rankRow .confirmActions {
+  flex-basis: 100%;
+  justify-content: flex-start;
+}
+/* 次に何を選ぶかの案内。名札の下の中央に出し、盤面を隠さない */
+.targetPrompt {
+  position: absolute;
+  left: 50%;
+  top: 112px;
+  z-index: 6;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  font-size: 14px;
+  font-weight: 700;
+}
+.targetHint {
+  margin: var(--space-2) 0 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+@keyframes confirmIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 8px));
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%);
   }
 }

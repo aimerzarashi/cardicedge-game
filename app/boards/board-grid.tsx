@@ -83,6 +83,8 @@ export function BoardGrid({
   selectable = [],
   previewed = [],
   selected = [],
+  stopping = [],
+  passing = [],
   onTile,
   legend = "below",
   fill = false,
@@ -91,6 +93,8 @@ export function BoardGrid({
   tileEffect,
   statsCycleMs,
   onInspect,
+  onSelectableFocus,
+  onSelectableHover,
 }: {
   width: number;
   height: number;
@@ -106,6 +110,10 @@ export function BoardGrid({
   previewed?: Position[];
   // 選んだマス（止まった shadow-selected の光。選べるものの光の強弱をやめて、選んだ対象と詳しい欄を同じ光で結ぶ。game#117）
   selected?: Position[];
+  // 分かれ道の予告（対戦の画面。game#127）。止まるマス（外側の太い輪が脈打つ）と、そこまでに通るマス（内側の点線の輪）。
+  // 押せる・選んだの印と重ねて付け、形で見分ける
+  stopping?: Position[];
+  passing?: Position[];
   onTile?: (position: Position) => void;
   // 凡例の出し方。below は盤面の下にいつも出す、toggle は操作の並びのボタンで開閉する（対戦の画面は盤面の下に戦闘を出すため。
   // game だけの違い。2026-11-14 オーナー。game#98）
@@ -132,6 +140,12 @@ export function BoardGrid({
   // 領地にカーソルを合わせた・フォーカスを当てた（外したら null）。対戦の画面が右の欄にクリーチャーのカードの裏を出す（game#129）。
   // 渡すと、押せない領地のマスも aria-disabled にしてフォーカスを当てられるようにする（disabled ではフォーカスが当たらないため）
   onInspect?: (position: Position | null) => void;
+  // 押せるマスにキーボードでフォーカスを移した（対戦の画面がカメラをそのマスへ寄せる。画面の外のマスも見えるように。game#127）。
+  // マウスで押したときのフォーカスでは呼ばない（押したら確認を出すので、その前にカメラを動かさない）
+  onSelectableFocus?: (position: Position) => void;
+  // 押せるマスにカーソルを合わせた（外したら null）。対戦の画面が、そのマスを選ぶとどうなるか（分かれ道の止まるマスと道のり）を
+  // 予告する（game#127）
+  onSelectableHover?: (position: Position | null) => void;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   // 見るだけの切り替えなのでイベントにせず、ここで持つ（開き直すと通行料の表示に戻る）
@@ -356,6 +370,12 @@ export function BoardGrid({
               selected={selected.some(
                 (position) => position.x === x && position.y === y,
               )}
+              stopping={stopping.some(
+                (position) => position.x === x && position.y === y,
+              )}
+              passing={passing.some(
+                (position) => position.x === x && position.y === y,
+              )}
               onSelect={
                 selectable.some(
                   (position) => position.x === x && position.y === y,
@@ -369,6 +389,8 @@ export function BoardGrid({
                   : undefined
               }
               onInspect={onInspect}
+              onSelectableFocus={onSelectableFocus}
+              onSelectableHover={onSelectableHover}
             />
           ) : (
             <span key={key} />
@@ -632,9 +654,13 @@ function TileButton({
   landLevel,
   previewed,
   selected,
+  stopping,
+  passing,
   onSelect,
   effect,
   onInspect,
+  onSelectableFocus,
+  onSelectableHover,
 }: {
   position: Position;
   tile: Tile;
@@ -646,9 +672,13 @@ function TileButton({
   landLevel: number;
   previewed: boolean;
   selected: boolean;
+  stopping: boolean;
+  passing: boolean;
   onSelect: ((position: Position) => void) | undefined;
   effect?: TileEffect;
   onInspect?: (position: Position | null) => void;
+  onSelectableFocus?: (position: Position) => void;
+  onSelectableHover?: (position: Position | null) => void;
 }) {
   const inspectable = onInspect !== undefined && territory !== undefined;
   const text = tileText(tile, pair);
@@ -705,7 +735,9 @@ function TileButton({
   return (
     <button
       type="button"
-      className={`${styles.tile} ${mark}`}
+      className={`${styles.tile} ${mark}${stopping ? ` ${styles.stopping}` : passing ? ` ${styles.passing}` : ""}`}
+      data-stopping={stopping || undefined}
+      data-passing={(!stopping && passing) || undefined}
       aria-label={`${tileName(position, tile, pair)}${territoryName}${pieceNames && ` ${pieceNames}`}`}
       disabled={onSelect === undefined && !inspectable}
       aria-disabled={onSelect === undefined && inspectable ? true : undefined}
@@ -714,9 +746,23 @@ function TileButton({
       data-selected={selected ? "true" : undefined}
       data-leveled={(territory?.level ?? landLevel) > 1 || undefined}
       onClick={() => onSelect?.(position)}
-      onPointerEnter={inspectable ? () => onInspect(position) : undefined}
-      onPointerLeave={inspectable ? () => onInspect(null) : undefined}
-      onFocus={inspectable ? () => onInspect(position) : undefined}
+      onPointerEnter={() => {
+        if (inspectable) onInspect(position);
+        if (onSelect !== undefined) onSelectableHover?.(position);
+      }}
+      onPointerLeave={() => {
+        if (inspectable) onInspect(null);
+        if (onSelect !== undefined) onSelectableHover?.(null);
+      }}
+      onFocus={(event) => {
+        if (inspectable) onInspect(position);
+        if (
+          onSelect !== undefined &&
+          event.currentTarget.matches(":focus-visible")
+        ) {
+          onSelectableFocus?.(position);
+        }
+      }}
       onBlur={inspectable ? () => onInspect(null) : undefined}
       style={{
         ...paint(tile),

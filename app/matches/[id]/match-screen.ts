@@ -1,5 +1,5 @@
 // 対戦の画面（game#117）の、フレームと選べる操作から表示を決める純粋な関数。.tsx は Node が読めず単体テストにできないため、ここに出す
-import type { MatchAction, MatchPhase } from "@/graphql/graphql";
+import type { MatchPhase } from "@/graphql/graphql";
 import type { CardInput } from "../../cards/card-face.ts";
 import { MATCH_PHASE_LABELS } from "../../messages.ts";
 import { itemPickNumbers } from "./battle-stage.ts";
@@ -35,34 +35,6 @@ export function frameCardInput(card: FrameCard): CardInput {
     default:
       return { ...base, __typename: "SpellCardInfo", effect: card.effect };
   }
-}
-
-// 手札から選ぶ場面かと、選べる手札の番号。部品を出すかどうかは段階でなく、core が返す選べる操作で決める（デザインシステムの MatchScreen）
-export function handChoices(choices: {
-  actionChoices: MatchAction[];
-  placeChoices: number[];
-  invadeChoices: number[];
-  itemChoices: number[];
-  creatureAsItemChoices: number[];
-  spellChoices: { handIndex: number }[];
-  exchangeChoices: { handIndex: number }[];
-  handCount: number;
-}): { spread: boolean; selectable: Set<number> } {
-  const selectable = new Set<number>([
-    ...choices.placeChoices,
-    ...choices.invadeChoices,
-    ...choices.itemChoices,
-    ...choices.creatureAsItemChoices,
-    ...choices.spellChoices.map((choice) => choice.handIndex),
-    ...choices.exchangeChoices.map((choice) => choice.handIndex),
-  ]);
-  // 手札を捨てる場面は、手札のどれでも選べる
-  if (choices.actionChoices.includes("DISCARD_CARD")) {
-    for (let index = 0; index < choices.handCount; index++) {
-      selectable.add(index);
-    }
-  }
-  return { spread: selectable.size > 0, selectable };
 }
 
 // 今の番の人のアイコンから出す吹き出しの言葉（「あなたの番　サイコロを振る」「ゴリガンの番　行き先を選ぶ」）
@@ -453,7 +425,7 @@ export function othersHandPick(
         (event.exchangeChoices ?? []).map((choice) => choice.handIndex),
       );
     case "MatchCardDiscardedEvent":
-      // 捨てる場面は、手札のどれでも選べる（自分の番の handChoices と同じ）
+      // 捨てる場面は、手札のどれでも選べる（自分の番の targeting.ts の targetableHand と同じ）
       return pick(
         event.handIndex,
         (frame.participants[participant]?.hand ?? []).map((_, index) => index),

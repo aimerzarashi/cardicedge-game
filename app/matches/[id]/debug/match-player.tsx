@@ -125,6 +125,12 @@ export type MatchPlayerOperations = {
   // 操作を待っている人が今選べる行動の種類（core の actionChoices）。どのボタンを出すかは段階でなくこれで決める
   actionChoices: MatchAction[];
   pathChoices: { x: number; y: number }[];
+  // 行き先ごとの道のり（pathChoices の順。入るマスの最後が止まるマス。止まるまでの決まりは core が持つ。core#203）
+  pathRoutes: {
+    to: { x: number; y: number };
+    positions: { x: number; y: number }[];
+    choosesAgain: boolean;
+  }[];
   // 振る前に使えるスペル（core の spellChoices）。対象のプレイヤーを選ぶスペルは選べる対象（名前つき）があり、対象ごとにボタンを出す
   spellChoices: {
     handIndex: number;
@@ -263,6 +269,7 @@ function StopOperations({
   selection,
   onSelect,
   onPreview,
+  targetsOnScreen,
 }: {
   actionProps: { id: string; revision: number };
   hand: FrameCard[];
@@ -272,6 +279,8 @@ function StopOperations({
   selection: StopSelection | null;
   onSelect: (selection: StopSelection | null) => void;
   onPreview: (tiles: Position[] | null) => void;
+  // 配置・侵略・領地コマンドは画面の上（手札・盤面）で選ぶので並べない（対戦の画面。game#127）
+  targetsOnScreen: boolean;
 }) {
   const back = (
     <button type="button" onClick={() => onSelect(null)}>
@@ -286,7 +295,11 @@ function StopOperations({
       onSelect(next);
     };
     const territories = territoryCommandPositions(operations);
-    const buttons = stopButtons(operations.actionChoices);
+    const buttons = stopButtons(operations.actionChoices).filter(
+      (button) =>
+        !targetsOnScreen ||
+        (button !== "place" && button !== "invade" && button !== "territory"),
+    );
     return (
       <>
         {buttons.includes("place") && (
@@ -595,6 +608,7 @@ export function Operations({
   onSelect,
   stopped,
   onPreview,
+  targetsOnScreen = false,
 }: {
   id: string;
   latest: MatchFrame;
@@ -604,6 +618,9 @@ export function Operations({
   onSelect: (selection: StopSelection | null) => void;
   stopped: Position;
   onPreview: (tiles: Position[] | null) => void;
+  // 対戦の画面は、マス・手札を対象にする操作を画面の上で押して選ぶので、その選択肢をここに並べない（game#127）。
+  // デバッグの画面は文字のボタンで選ぶまま
+  targetsOnScreen?: boolean;
 }) {
   const actionProps = { id, revision: latest.revision };
   const actions = operations.actionChoices;
@@ -655,6 +672,7 @@ export function Operations({
         </MatchActionButton>
       )}
       {actions.includes("DISCARD_CARD") &&
+        !targetsOnScreen &&
         hand.map((card, handIndex) => (
           <MatchActionButton
             // biome-ignore lint/suspicious/noArrayIndexKey: 同じカードが複数並ぶため、手札の番号で区別する
@@ -666,7 +684,7 @@ export function Operations({
             {card.name}を捨てる
           </MatchActionButton>
         ))}
-      {actions.includes("USE_SPELL") && (
+      {actions.includes("USE_SPELL") && !targetsOnScreen && (
         <SpellOperations
           choices={operations.spellChoices}
           hand={hand}
@@ -682,6 +700,7 @@ export function Operations({
         </MatchActionButton>
       )}
       {actions.includes("CHOOSE_PATH") &&
+        !targetsOnScreen &&
         operations.pathChoices.map((position) => (
           <MatchActionButton
             key={`${position.x},${position.y}`}
@@ -701,6 +720,7 @@ export function Operations({
           selection={selection}
           onSelect={onSelect}
           onPreview={onPreview}
+          targetsOnScreen={targetsOnScreen}
         />
       )}
       {(actions.includes("ATTACK_WITH_ITEM") ||
@@ -730,6 +750,7 @@ export function Operations({
         />
       )}
       {actions.includes("RELINQUISH_TERRITORY") &&
+        !targetsOnScreen &&
         operations.relinquishChoices.map((choice) => (
           <MatchActionButton
             key={`${choice.x},${choice.y}`}
