@@ -1,6 +1,6 @@
 # コマンド
 
-- `make up` / `make down` / `make clean` / `make core-local` / `make migrate` / `make migrate-generate NAME=<name>` / `make migrate-hash` / `make gen-api` / `make fmt` / `make lint` / `make test-unit` / `make test`、任意で `make tunnel`（Cloudflare Quick Tunnel。URL の再表示は `make url`）
+- `make up` / `make down` / `make clean` / `make core-local` / `make migrate` / `make migrate-generate NAME=<name>` / `make migrate-hash` / `make gen-api` / `make fmt` / `make lint` / `make test-unit` / `make test`（`SPEC=tests/<領域>.spec.ts` でその E2E だけ）、任意で `make tunnel`（Cloudflare Quick Tunnel。URL の再表示は `make url`）
 - `make up` は先に `../core` の `make up` を実行する。`make down` は game だけを止める（core は止めない）。game-db のデータは名前付きのボリュームに置き、`make down` では消さない。消す `make clean` のあとは core も作り直す（seed が作り直したプレイヤーを、core が新しいプレイヤーとして扱い、前のデータが見えなくなるため。game#21・studio#19）
 - pnpm・node はコンテナ内で実行する（例: `docker compose exec game pnpm lint`）。node_modules はコンテナの pnpm が作り、ホストと共有する
 - lint は `make lint`（biome check、`pnpm typecheck`、scripts/check-migrations.sh、scripts/check-auth-schema.sh）でファイルを書き換えない。typecheck は `next typegen` で Next.js の型（LayoutProps 等）を生成してから tsc を実行する。フォーマットの修正は `make fmt`（biome format --write）
@@ -117,6 +117,18 @@ studio の決まりに合わせる（game は studio と同じ構成にする。
   - 同じ画面の流れを重ねて確かめない。流れが重なるテストは 1 本にまとめ、テスト名で何を保証するかがわかるようにする
   - 見た目（色）は自動のテストにせず、目で確かめる（色の定数と塗り分けの対応は単体テストで保証する）
   - E2E から外したテストは、何で確かめるようになったか（単体テスト・残した E2E・確かめなくてよい理由）を MR に一覧で書く
+- Issue の MR の手元の確認で流す E2E は、差分に合わせて選ぶ（`make test SPEC=tests/<領域>.spec.ts`。空白で区切って複数。渡さなければすべて）。E2E の時間が `make test` の大半を占め、E2E が見ていないもの（線画の値等）を直すたびにすべてを流し直していたため（2026-11-22 オーナー。game#136・studio#107）。ファイルの単位でなく差分の中身で決める（例: app/boards/board-paint.ts の線画の定数は「なし」、同じファイルの tileName（E2E がマスを探す名前）は boards と対戦の spec）。取りこぼしは、マイルストーンの MR の前に `CORE_VERSION` を固定してやり直す `make test`（SPEC なしですべて）で拾う（CI では E2E を流さないため）
+
+  | 差分 | 流す E2E |
+  |---|---|
+  | `app/<領域>/` だけ | その領域の画面の spec と、その領域を import するほかの領域の spec（app/boards の盤面の部品は対戦の画面も使うため、boards・matches・match-debug。app/cards は collection も。app/matches・app/rooms は matches・match-debug・rooms） |
+  | `tests/<領域>.spec.ts`・`tests/` の道具 | その spec と、その道具を使う spec（room-flow.ts は matches・match-debug・rooms） |
+  | 共通の部品・土台（app/ui.tsx・app/design・app/layout.tsx・app/card-spec-cells.tsx・messages.ts・lib/）、tests/fixtures.ts・tests/account.ts・tests/mail.ts | すべて |
+  | 認証・入口・環境（lib/auth.ts・proxy.ts・envoy・compose・Dockerfile・package.json・Makefile・graphql/・migrations・local/core-master・`CORE_VERSION`・playwright.config.ts） | すべて |
+  | E2E が見ていないものだけ（見た目の値（線画・色・トークン・CSS）・演出の時間・文書・コメント・単体テスト） | なし（`make test-unit` だけ） |
+
+  - 「確認したこと」には、流した spec（なしのときは流していないこと）と、それで足りる理由を書く
+  - 画面の文言・読み上げの名前（aria）・要素の役割・操作の流れ・core との受け渡しに触れたら、その画面の spec は要る。部品の作りを変えたとき（描画の途中で落ちうる）も同じ
 - 単体テストは Node 組み込みの `node --test`（Node 26 は型を取り除いて .ts をそのまま読む）で、`describe`/`it` と `node:assert/strict` を使う。標準で足りるのでパッケージは足さない。`pnpm test:unit` で流し（`app/**/*.test.ts`）、`make test` の最初に `make test-unit`（テスト用のランナーのコンテナだけを `--no-deps` で一度動かす。core・DB・ブラウザは起動しない）を流して、落ちたら E2E の環境を起動せずに止める。CI の check のジョブでも流す。`make lint` では流さない
 - 単体テストは調べる元のファイルの隣に `*.test.ts` で置く。JSX を含む `.tsx` は Node が読めないため、部品の中の純粋な関数は `.ts` に出してから単体テストにする（board-view.ts・board-paint.ts。振る舞いは変えない）
 - 単体テストで読むファイル（とそこから値を import するファイル）は、値の相対 import に `.ts` の拡張子を付ける（tsconfig の `allowImportingTsExtensions` で許している。Node は拡張子を補わないため）。型だけの import（`import type`）は消えるので、そのままでよい。`@/` で値を import しているファイルは Node が解決できないため、単体テストで読むなら相対パスにする。単体テストで読まない `.tsx` は拡張子を付けない

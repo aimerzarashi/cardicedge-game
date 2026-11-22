@@ -249,5 +249,5 @@ services:
       # 中継役用の入口（名乗った IP が記録されることを確かめるテストが使う）
       PLAYWRIGHT_RELAY_URL: http://game-envoy:10001
       PLAYWRIGHT_MAILPIT_URL: http://game-mailpit:8025
-    # テスト用のプレイヤーを seed で作ってからテストする（テーブルは game-migrate が作る）
-    command: ["sh", "-c", "pnpm install --frozen-lockfile && pnpm db:seed && pnpm test"]
+    # テスト用のプレイヤーを seed で作ってからテストする（テーブルは game-migrate が作る）。SPEC は make test の SPEC（空ならすべて）
+    command: ["sh", "-c", "pnpm install --frozen-lockfile && pnpm db:seed && pnpm test $${SPEC:-}"]
