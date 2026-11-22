@@ -21,6 +21,33 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
   animation: appear 160ms ease-out both;
+  transition:
+    margin-left 360ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 200ms ease-out 200ms;
+}
+/* 振った後に 1 個にまとめる: 2 つ目からは、1 つ目の上へすべり込んで重なり（左の余白を、サイコロ 1 個と間の分だけ詰める）、
+   重なったところで薄れる。並び全体の幅も同じ動きで縮むので、真ん中に置いた並びは跳ねずにずれていく。1 つ目は、
+   重なり終わる頃に合計を書いた面で弾む（幅を 0 に縮める形は、1 つ目が横へ跳ねて見えた。2026-11-22 オーナー） */
+.die[data-merged="gone"] {
+  margin-left: -60px;
+  opacity: 0;
+}
+.dice[data-small="true"] .die[data-merged="gone"] {
+  margin-left: -34px;
+}
+.die[data-merged="total"] {
+  animation: merge 320ms cubic-bezier(0.3, 1.5, 0.5, 1) 280ms;
+}
+@keyframes merge {
+  0% {
+    transform: scale(1.25) rotate(-8deg);
+  }
+  50% {
+    transform: scale(0.95) rotate(3deg);
+  }
+  100% {
+    transform: none;
+  }
 }
 .die[data-done="true"] {
   animation: land 320ms cubic-bezier(0.3, 1.5, 0.5, 1);
@@ -48,8 +75,10 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .die,
-  .die[data-done="true"] {
+  .die[data-done="true"],
+  .die[data-merged="total"] {
     animation: none;
+    transition: none;
   }
 }
 

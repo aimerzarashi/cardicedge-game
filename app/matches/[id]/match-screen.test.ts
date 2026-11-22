@@ -13,8 +13,10 @@ import {
   magicText,
   motionDurationMs,
   motionSpeedFor,
+  othersHandPick,
   screenEventDurationMs,
   showsBattleResult,
+  showsCenterDice,
   startFrame,
   stepHeading,
   tileEffectKind,
@@ -71,6 +73,23 @@ describe("turnBubble", () => {
       who: "あなたの番",
       what: "サイコロを振る",
     });
+  });
+
+  it("center_dice_only_while_steps_remain", () => {
+    const frame = (dice: number | null, remainingSteps: number) =>
+      ({ dice, remainingSteps }) as unknown as Parameters<
+        typeof showsCenterDice
+      >[0];
+    assert.equal(showsCenterDice(frame(6, 4)), true);
+    // 振った直後も出す（1 個ずつの目を回して見せる）
+    assert.equal(showsCenterDice(frame(6, 6)), true);
+    // 歩き終えた後（配置・侵略などの場面）は、目が残っていても出さない
+    assert.equal(showsCenterDice(frame(6, 0)), false);
+    assert.equal(showsCenterDice(frame(null, 0)), false);
+  });
+
+  it("ended_match_has_no_bubble", () => {
+    assert.equal(turnBubble("ENDED", { index: 0, name: "まじょ" }, 0), null);
   });
 
   it("other_turn_says_name", () => {
@@ -185,6 +204,10 @@ describe("screenEventDurationMs", () => {
     assert.equal(cameraReturnsAfter(event("MatchCreaturePlacedEvent")), true);
     assert.equal(cameraReturnsAfter(null), false);
     assert.equal(holdAfterMs(event("MatchPieceMovedEvent")), 0);
+  });
+
+  it("drawn_card_is_held_before_next_event", () => {
+    assert.equal(holdAfterMs(event("MatchCardDrawnEvent")), 1200);
   });
 
   it("other_events_keep_debug_durations", () => {
@@ -481,6 +504,148 @@ describe("startFrame", () => {
     assert.deepEqual(
       frame.participants.map((participant) => participant.hand),
       [[{ id: "a" }], [{ id: "c" }]],
+    );
+  });
+});
+
+describe("othersHandPick", () => {
+  const frame = {
+    participants: [{ hand: [{}, {}] }, { hand: [{}, {}, {}] }],
+  } as unknown as Parameters<typeof othersHandPick>[1];
+  const event = (fields: Record<string, unknown>) =>
+    ({ revision: 1, ...fields }) as NonNullable<
+      Parameters<typeof othersHandPick>[0]
+    >;
+
+  it("others_hand_pick_uses_the_choices_the_event_carries", () => {
+    const pick = othersHandPick(
+      event({
+        __typename: "MatchCreaturePlacedEvent",
+        participant: 1,
+        handIndex: 2,
+        placeChoices: [0, 2],
+      }),
+      frame,
+      0,
+    );
+    assert.equal(pick?.participant, 1);
+    assert.equal(pick?.handIndex, 2);
+    assert.equal(pick?.item, false);
+    assert.deepEqual([...(pick?.selectable ?? [])], [0, 2]);
+  });
+
+  it("spell_and_exchange_choices_are_hand_indexes", () => {
+    const spell = othersHandPick(
+      event({
+        __typename: "MatchSpellUsedEvent",
+        participant: 1,
+        handIndex: 1,
+        spellChoices: [{ handIndex: 1 }],
+      }),
+      frame,
+      0,
+    );
+    assert.deepEqual([...(spell?.selectable ?? [])], [1]);
+    const exchange = othersHandPick(
+      event({
+        __typename: "MatchCreatureExchangedEvent",
+        participant: 1,
+        handIndex: 0,
+        exchangeChoices: [{ handIndex: 0 }, { handIndex: 2 }],
+      }),
+      frame,
+      0,
+    );
+    assert.deepEqual([...(exchange?.selectable ?? [])], [0, 2]);
+  });
+
+  it("discard_can_pick_any_card_in_the_hand", () => {
+    const pick = othersHandPick(
+      event({
+        __typename: "MatchCardDiscardedEvent",
+        participant: 1,
+        handIndex: 0,
+      }),
+      frame,
+      0,
+    );
+    assert.deepEqual([...(pick?.selectable ?? [])], [0, 1, 2]);
+  });
+
+  it("item_choice_numbers_like_the_own_turn_and_hides_which_card", () => {
+    const pick = othersHandPick(
+      event({
+        __typename: "MatchItemSkippedEvent",
+        participant: 1,
+        itemChoices: [2],
+        creatureAsItemChoices: [0],
+      }),
+      frame,
+      0,
+    );
+    assert.equal(pick?.item, true);
+    assert.equal(pick?.handIndex, null);
+    assert.deepEqual(
+      [...(pick?.numbers ?? [])],
+      [
+        [2, 1],
+        [0, 2],
+      ],
+    );
+  });
+
+  it("own_and_non_hand_events_are_ignored", () => {
+    assert.equal(
+      othersHandPick(
+        event({
+          __typename: "MatchCreaturePlacedEvent",
+          participant: 0,
+          handIndex: 0,
+          placeChoices: [0],
+        }),
+        frame,
+        0,
+      ),
+      null,
+    );
+    assert.equal(
+      othersHandPick(
+        event({ __typename: "MatchDiceRolledEvent", participant: 1 }),
+        frame,
+        0,
+      ),
+      null,
+    );
+    assert.equal(othersHandPick(null, frame, 0), null);
+  });
+
+  it("others_hand_pick_waits_before_the_event", () => {
+    const placed = event({
+      __typename: "MatchCreaturePlacedEvent",
+      participant: 1,
+      handIndex: 0,
+      placeChoices: [0],
+    });
+    const skipped = event({
+      __typename: "MatchItemSkippedEvent",
+      participant: 1,
+      itemChoices: [],
+      creatureAsItemChoices: [],
+    });
+    assert.equal(
+      screenEventDurationMs(placed, frame, null, 0) -
+        screenEventDurationMs(placed),
+      1200,
+    );
+    assert.equal(
+      screenEventDurationMs(skipped, frame, null, 0) -
+        screenEventDurationMs(skipped),
+      2000,
+    );
+    // 自分の出来事は待たない（自分の番は手で選んだ後なので）
+    assert.equal(
+      screenEventDurationMs(placed, frame, null, 1),
+      screenEventDurationMs(placed),
     );
   });
 });

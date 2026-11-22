@@ -60,7 +60,9 @@ import {
   motionDurationMs,
   motionFactor,
   motionSpeedFor,
+  othersHandPick,
   showsBattleResult,
+  showsCenterDice,
   startFrame,
   tileEffectKind,
   turnBubble,
@@ -235,6 +237,7 @@ export function MatchScreenView({
               current,
               motionSpeedFor(current, myIndex, speeds, reducedMotion),
               previous,
+              myIndex,
             ),
     });
   const motion = motionSpeedFor(frame, myIndex, speeds, reducedMotion);
@@ -359,14 +362,17 @@ export function MatchScreenView({
   if (camera && zoomedNow !== cameraZoomed) {
     setCameraZoomed(zoomedNow);
   }
-  // 自分がカードを引いたら、引いたカードを 1 枚だけ大きく見せる（次の出来事か 1.2 秒で消す）
+  // 誰かがカードを引いたら、引いたカードを 1 枚だけ大きく見せる（次の出来事か 1.2 秒で消す）。自分もほかの人（NPC を含む）も
+  // 同じ導線で見せる（2026-11-22 オーナー。game#124）。カードは出来事が持つものを使う（始まりからの再生では手札の中身が正しくないため）
   const [drawnHidden, setDrawnHidden] = useState<number | null>(null);
+  const drawnBy =
+    last?.__typename === "MatchCardDrawnEvent" ? last.participant : null;
   const drawnCard =
     motion !== "none" &&
     last?.__typename === "MatchCardDrawnEvent" &&
-    last.participant === myIndex &&
+    drawnBy != null &&
     drawnHidden !== last.revision
-      ? frame.participants[myIndex]?.hand.at(-1)
+      ? (last.card ?? undefined)
       : undefined;
   useEffect(() => {
     if (!drawnCard || !last) return;
@@ -454,6 +460,8 @@ export function MatchScreenView({
   const [chosenCard, setChosenCard] = useState<number | null>(null);
   // 手札を選ぶ場面でないときに、「手札 N 枚」のボタンで広げて見る
   const [handOpen, setHandOpen] = useState(false);
+  // 開いた時点の版。始まった時点から再生している間（startFrom）は、手札の中身が開いた時点のままで正しくない（startFrame）
+  const [openedAt] = useState(latest.revision);
   const scene = battleScene(frame);
   // 戦闘の画面は、結果の札を見せている間（次の出来事を待たせている間）だけ結果を出し、次の出来事を当てたら閉じる（その後の
   // コマの動きを隠さないため。戦闘の値は次の侵略まで残るが、対戦の画面では出し続けない。2026-11-20 オーナー）
@@ -598,12 +606,23 @@ export function MatchScreenView({
       : turn;
   const battle = battleOnView(frame);
   const chosen = chosenCard === null ? undefined : hand[chosenCard];
+  // ほかの人（NPC を含む）が手札から選ぶ出来事を当てる前は、自分の番と同じく、その人の手札を同じ印で広げ、選んだカードを光らせる
+  // （game#124）。自分の手札を出している間と、手札の中身が正しくない始まりからの再生の間は出さない
+  const othersPick =
+    showsHand || (startFrom !== null && frame.revision < openedAt)
+      ? null
+      : othersHandPick(next, frame, myIndex);
+  const othersHand =
+    othersPick === null
+      ? []
+      : (frame.participants[othersPick.participant]?.hand ?? []);
 
   return (
     <div
       className={styles.screen}
       data-testid="match-screen"
       data-motion={motion}
+      data-battle={inBattle || undefined}
     >
       <BoardGrid
         {...board}
@@ -664,7 +683,10 @@ export function MatchScreenView({
             {frame.round} <small>/ {roundLimit}</small>
           </span>
         </div>
-        {frame.participants.map((participant, index) => {
+        {/* 名札はターンの順に並べる（席の順だと、誰の次に誰の番かが読めなかった。2026-11-22 オーナー） */}
+        {turnOrderOf(frame).map((index) => {
+          const participant = frame.participants[index];
+          if (!participant) return null;
           const plate = plates[index] ?? participant;
           // 増減の数（総魔力・魔力の右に出す）。総魔力は、先に魔力の増減の分、領地の値の分は少し後に出し直す（減る → 増える）
           const magicDelta = magicDeltas?.deltas[index] ?? 0;
@@ -733,6 +755,7 @@ export function MatchScreenView({
                 </span>
               </section>
               {isCurrent && bubble && (
+                // サイコロの目と残りの歩数は、吹き出しでなく中央のサイコロで見せる（2026-11-22 オーナー）
                 <div
                   className={styles.bubble}
                   data-testid="match-bubble"
@@ -740,23 +763,6 @@ export function MatchScreenView({
                 >
                   <span className={styles.bubbleWho}>{bubble.who}</span>
                   {bubble.what}
-                  {frame.dice !== null && (
-                    <>
-                      {" "}
-                      <DiceView
-                        // 吹き出しの中は小さく出し、回すのは中央の大きなサイコロだけにする
-                        small
-                        faces={frame.diceFaces}
-                        total={frame.dice}
-                        spinning={false}
-                      />
-                      {frame.remainingSteps > 0 && (
-                        <span className={styles.steps}>
-                          あと {frame.remainingSteps} マス
-                        </span>
-                      )}
-                    </>
-                  )}
                 </div>
               )}
             </div>
@@ -845,6 +851,39 @@ export function MatchScreenView({
             />
           </div>
         )}
+        {othersPick && (
+          // 自分の手札と同じ出し方・同じ印（アイテム選びは手前の中央に番号と「使えない」、ほかは選べる・選べない）。
+          // 戦闘のアイテムは、選んだものを伏せ札にするので光らせない
+          <div
+            className={othersPick.item ? styles.pickHand : styles.hand}
+            data-testid="others-hand"
+          >
+            <HandCards
+              label={`${frame.participants[othersPick.participant]?.avatar.name ?? ""}の手札`}
+              cards={othersHand.map((card, index) => ({
+                key: `${index}`,
+                face: cardFace(frameCardInput(card)),
+                number: othersPick.numbers.get(index),
+                state: othersPick.item
+                  ? othersPick.numbers.has(index)
+                    ? "none"
+                    : "disabled"
+                  : index === othersPick.handIndex
+                    ? "selected"
+                    : othersPick.selectable.has(index)
+                      ? "selectable"
+                      : "disabled",
+                reason: othersPick.item
+                  ? othersPick.numbers.has(index)
+                    ? undefined
+                    : "使えない"
+                  : othersPick.selectable.has(index)
+                    ? undefined
+                    : "選べない",
+              }))}
+            />
+          </div>
+        )}
         <div className={styles.links}>
           {me && !choosing && !inBattle && (
             <button
@@ -909,20 +948,37 @@ export function MatchScreenView({
         </div>
       </div>
 
-      {justRolled(frame) && frame.dice !== null && (
-        // 振ったサイコロは、目が止まって最初の 1 歩を歩くまで、画面の中央に大きく出す（2026-11-20 オーナー）
-        <div className={styles.bigDice}>
+      {frame.dice !== null && showsCenterDice(frame) && (
+        // 振ったサイコロは、目が止まって最初の 1 歩を歩くまで、画面の中央に大きく出す（2026-11-20 オーナー）。
+        // 歩き始めたら、出目の合計を 1 個のサイコロに書いて上へ寄せて残し、1 歩ごとに残りの歩数を減らして見せ、歩き終えたら消す
+        // （複数振ったときの 1 個ずつの目は、振った直後に見せた。歩く駒を隠さないよう上へ寄せる。2026-11-22 オーナー）
+        <div
+          className={styles.bigDice}
+          data-walking={!justRolled(frame) || undefined}
+          data-testid="match-center-dice"
+        >
           <DiceView
+            // 振ったときに 1 回だけ作り、歩き始めても作り直さずに同じサイコロを 1 個にまとめる（振った前後をつなげるため）
             key={`${frame.round}-${frame.currentParticipant}-${frame.dice}-${frame.diceFaces.join("+")}`}
             faces={frame.diceFaces}
             total={frame.dice}
             spinning={motion !== "none"}
+            merged={!justRolled(frame)}
           />
+          {!justRolled(frame) && (
+            <p className={styles.bigDiceSteps}>
+              あと {frame.remainingSteps} マス
+            </p>
+          )}
         </div>
       )}
       {drawnCard && (
         <div className={styles.drawn} aria-live="polite">
-          <p className={styles.drawnLabel}>カードを引いた</p>
+          <p className={styles.drawnLabel}>
+            {drawnBy === myIndex
+              ? "カードを引いた"
+              : `${frame.participants[drawnBy ?? 0]?.avatar.name ?? ""}がカードを引いた`}
+          </p>
           <Card face={cardFace(frameCardInput(drawnCard))} flippable={false} />
         </div>
       )}

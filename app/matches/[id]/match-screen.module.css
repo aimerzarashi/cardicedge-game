@@ -9,6 +9,20 @@
   z-index: 10;
 }
 
+/* 戦闘の間は盤面そのものをぼかす。覆いの backdrop-filter だけでは盤面が透けて見えた（2026-11-22 オーナー。game#124）。
+   盤面の部品（BoardGrid の fieldset）は CSS Modules のクラスが別のファイルなので、要素で選ぶ */
+.screen > fieldset {
+  transition: filter 240ms ease-out;
+}
+.screen[data-battle="true"] > fieldset {
+  filter: blur(8px) saturate(0.8);
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen > fieldset {
+    transition: none;
+  }
+}
+
 /* 上: ラウンドの札と参加者の名札（いつも出す） */
 .topbar {
   position: absolute;
@@ -437,12 +451,6 @@
 /* 動きと演出（デザインシステムの Motion）。値は ease-hop: cubic-bezier(.3,1.5,.5,1) ほか */
 
 /* 吹き出しの残りの歩数 */
-.steps {
-  margin-left: 8px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
 /* 名札: 魔力が動いたら弾み、増減の数を浮かせて消す */
 .tag[data-bump="true"] {
   animation: bump 420ms cubic-bezier(0.3, 1.5, 0.5, 1);
@@ -597,8 +605,48 @@
   left: 50%;
   top: 42%;
   z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   transform: translate(-50%, -50%) scale(2);
+  transition:
+    top 320ms ease-out,
+    transform 320ms ease-out;
   pointer-events: none;
+}
+/* 歩いている間は、歩く駒（カメラが中央へ寄せる）を隠さないよう、大きさは変えずに上へ寄せる */
+.bigDice[data-walking="true"] {
+  top: 24%;
+}
+.bigDiceSteps {
+  margin: 4px 0 0;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-pill);
+  animation: stepsIn 240ms ease-out both;
+}
+@keyframes stepsIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bigDice {
+    transition: none;
+  }
+  .bigDiceSteps {
+    animation: none;
+  }
 }
 
 /* 引いたカードを 1 枚だけ大きく見せる */
