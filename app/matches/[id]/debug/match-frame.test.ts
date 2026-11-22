@@ -784,6 +784,26 @@ describe("applyEvent", () => {
     );
   });
 
+  it("配った出来事で、参加者ごとの手札が配ったカードになる", () => {
+    const next = applyEvent(
+      frame(),
+      event("MatchHandsDealtEvent", {
+        cards: 1,
+        hands: [
+          { participant: 0, cards: [{ ...DRAGON, id: "d0" }] },
+          { participant: 1, cards: [{ ...DRAGON, id: "d1" }] },
+        ],
+      }),
+      BASE,
+    );
+    assert.deepEqual(
+      next.participants.map((participant) =>
+        participant.hand.map((card) => card.id),
+      ),
+      [["d0"], ["d1"]],
+    );
+  });
+
   it("引いたカードが手札の最後に入り、その人の山札だけが減る", () => {
     const next = applyEvent(
       frame(),

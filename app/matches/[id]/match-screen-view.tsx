@@ -363,7 +363,7 @@ export function MatchScreenView({
     setCameraZoomed(zoomedNow);
   }
   // 誰かがカードを引いたら、引いたカードを 1 枚だけ大きく見せる（次の出来事か 1.2 秒で消す）。自分もほかの人（NPC を含む）も
-  // 同じ導線で見せる（2026-11-22 オーナー。game#124）。カードは出来事が持つものを使う（始まりからの再生では手札の中身が正しくないため）
+  // 同じ導線で見せる（2026-11-22 オーナー。game#124）。カードは出来事が持つものを使う（手札の最後を見るより、何を引いたかが確か）
   const [drawnHidden, setDrawnHidden] = useState<number | null>(null);
   const drawnBy =
     last?.__typename === "MatchCardDrawnEvent" ? last.participant : null;
@@ -460,8 +460,6 @@ export function MatchScreenView({
   const [chosenCard, setChosenCard] = useState<number | null>(null);
   // 手札を選ぶ場面でないときに、「手札 N 枚」のボタンで広げて見る
   const [handOpen, setHandOpen] = useState(false);
-  // 開いた時点の版。始まった時点から再生している間（startFrom）は、手札の中身が開いた時点のままで正しくない（startFrame）
-  const [openedAt] = useState(latest.revision);
   const scene = battleScene(frame);
   // 戦闘の画面は、結果の札を見せている間（次の出来事を待たせている間）だけ結果を出し、次の出来事を当てたら閉じる（その後の
   // コマの動きを隠さないため。戦闘の値は次の侵略まで残るが、対戦の画面では出し続けない。2026-11-20 オーナー）
@@ -607,11 +605,8 @@ export function MatchScreenView({
   const battle = battleOnView(frame);
   const chosen = chosenCard === null ? undefined : hand[chosenCard];
   // ほかの人（NPC を含む）が手札から選ぶ出来事を当てる前は、自分の番と同じく、その人の手札を同じ印で広げ、選んだカードを光らせる
-  // （game#124）。自分の手札を出している間と、手札の中身が正しくない始まりからの再生の間は出さない
-  const othersPick =
-    showsHand || (startFrom !== null && frame.revision < openedAt)
-      ? null
-      : othersHandPick(next, frame, myIndex);
+  // （game#124）。自分の手札を出している間は出さない。始まりからの再生の間も、配った出来事で手札の中身が入るので出す（game#134）
+  const othersPick = showsHand ? null : othersHandPick(next, frame, myIndex);
   const othersHand =
     othersPick === null
       ? []

@@ -2575,6 +2575,19 @@ type MatchCreatureUsedAsItemEvent implements MatchEvent {
 	creatureAsItemChoices: [Int!]!
 }
 """
+1 人の参加者に配ったカード
+"""
+type MatchDealtHand {
+	"""
+	参加者（Match.participants の何番目か）
+	"""
+	participant: Int!
+	"""
+	配ったカード（手札の順。カードの型はデッキのカードと同じ）
+	"""
+	cards: [CardInfo!]!
+}
+"""
 戦闘で、守るクリーチャーが破壊された（カードは持ち主の捨て札に入り、土地は空き地になる。レベルは土地に残る）
 """
 type MatchDefendingCreatureDestroyedEvent implements MatchEvent {
@@ -2886,6 +2899,10 @@ type MatchHandsDealtEvent implements MatchEvent {
 	全員に配った枚数（山札が足りなければ、ある分だけ）
 	"""
 	cards: Int!
+	"""
+	参加者ごとに配ったカード（参加者の順）。配った後の状態から作る（始まりから再生するときに、誰の手札の中身もわかるようにする）
+	"""
+	hands: [MatchDealtHand!]!
 }
 """
 戦闘で、侵略したクリーチャーが破壊された（カードは捨て札に入り、移動で侵略していたら元の土地が空く）

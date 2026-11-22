@@ -1373,7 +1373,49 @@ export type MatchDebugEventsQuery = { matchEvents:
         | { __typename: 'MatchDrawPilesShuffledEvent', revision: number, changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
         | { __typename: 'MatchEndedEvent', winners: Array<number>, ranks: Array<number>, reason: MatchEndReason, revision: number, changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
         | { __typename: 'MatchHandLimitExceededEvent', participant: number, handCount: number, maxHandCards: number, revision: number, changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
-        | { __typename: 'MatchHandsDealtEvent', cards: number, revision: number, changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
+        | { __typename: 'MatchHandsDealtEvent', cards: number, revision: number, hands: Array<{ participant: number, cards: Array<
+              | { __typename: 'CreatureCardInfo', elements: Array<CreatureElement>, attack: number, hitPoints: number, itemRestrictions: Array<ItemCategory>, placementRestrictions: Array<BoardTileElement>, id: string, name: string, cost: number, rarity: CardRarity, effects: Array<
+                  | { __typename: 'AttackModifierEffect', value: number, kind: EffectKind }
+                  | { __typename: 'AttackMultiplierEffect', percent: number, kind: EffectKind, constraints: Array<{ elements: Array<CreatureElement>, kind: EffectConstraintKind }> }
+                  | { __typename: 'AttackOverrideEffect', minimum: number, maximum: number, kind: EffectKind }
+                  | { __typename: 'ForbidInvasionEffect', kind: EffectKind }
+                  | { __typename: 'ForbidMovementEffect', kind: EffectKind }
+                  | { __typename: 'GainMagicOnDestructionEffect', destructions: Array<EffectDestruction>, amount: number, kind: EffectKind }
+                  | { __typename: 'HitPointsModifierEffect', value: number, kind: EffectKind }
+                  | { __typename: 'HitPointsOverrideEffect', minimum: number, maximum: number, kind: EffectKind }
+                  | { __typename: 'IgnoreTerrainEffect', kind: EffectKind }
+                  | { __typename: 'NullifyReceivedDamageEffect', kind: EffectKind, constraints: Array<{ elements: Array<CreatureElement>, kind: EffectConstraintKind }> }
+                  | { __typename: 'ReturnToHandOnDestructionEffect', destructions: Array<EffectDestruction>, kind: EffectKind }
+                  | { __typename: 'StrikeFirstEffect', kind: EffectKind }
+                  | { __typename: 'StrikeLastEffect', kind: EffectKind }
+                  | { __typename: 'TollMultiplierEffect', percent: number, kind: EffectKind }
+                  | { __typename: 'UseCreatureAsItemEffect', elements: Array<CreatureElement>, kind: EffectKind }
+                > }
+              | { __typename: 'ItemCardInfo', category: ItemCategory, id: string, name: string, cost: number, rarity: CardRarity, effects: Array<
+                  | { __typename: 'AttackModifierEffect', value: number, kind: EffectKind }
+                  | { __typename: 'AttackMultiplierEffect', percent: number, kind: EffectKind, constraints: Array<{ elements: Array<CreatureElement>, kind: EffectConstraintKind }> }
+                  | { __typename: 'AttackOverrideEffect', minimum: number, maximum: number, kind: EffectKind }
+                  | { __typename: 'ForbidInvasionEffect', kind: EffectKind }
+                  | { __typename: 'ForbidMovementEffect', kind: EffectKind }
+                  | { __typename: 'GainMagicOnDestructionEffect', destructions: Array<EffectDestruction>, amount: number, kind: EffectKind }
+                  | { __typename: 'HitPointsModifierEffect', value: number, kind: EffectKind }
+                  | { __typename: 'HitPointsOverrideEffect', minimum: number, maximum: number, kind: EffectKind }
+                  | { __typename: 'IgnoreTerrainEffect', kind: EffectKind }
+                  | { __typename: 'NullifyReceivedDamageEffect', kind: EffectKind, constraints: Array<{ elements: Array<CreatureElement>, kind: EffectConstraintKind }> }
+                  | { __typename: 'ReturnToHandOnDestructionEffect', destructions: Array<EffectDestruction>, kind: EffectKind }
+                  | { __typename: 'StrikeFirstEffect', kind: EffectKind }
+                  | { __typename: 'StrikeLastEffect', kind: EffectKind }
+                  | { __typename: 'TollMultiplierEffect', percent: number, kind: EffectKind }
+                  | { __typename: 'UseCreatureAsItemEffect', elements: Array<CreatureElement>, kind: EffectKind }
+                > }
+              | { __typename: 'SpellCardInfo', id: string, name: string, cost: number, rarity: CardRarity, effect:
+                  | { __typename: 'DamageSpellEffect', amount: number }
+                  | { __typename: 'DrawCardsSpellEffect', count: number }
+                  | { __typename: 'FixedDiceSpellEffect', value: number, turns: number }
+                  | { __typename: 'GainMagicSpellEffect', perLap: number }
+                  | { __typename: 'MultipleDiceSpellEffect', count: number, turns: number }
+                 | null }
+            > }>, changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
         | { __typename: 'MatchInvadingCreatureDestroyedEvent', participant: number, revision: number, position: { x: number, y: number }, card:
             | { __typename: 'CreatureCardInfo', id: string, name: string, cost: number, rarity: CardRarity }
             | { __typename: 'ItemCardInfo', id: string, name: string, cost: number, rarity: CardRarity }
@@ -3297,6 +3339,144 @@ export const MatchDebugEventsDocument = new TypedDocumentString(`
         }
         ... on MatchHandsDealtEvent {
           cards
+          hands {
+            participant
+            cards {
+              __typename
+              id
+              name
+              cost
+              rarity
+              ... on CreatureCardInfo {
+                elements
+                attack
+                hitPoints
+                itemRestrictions
+                placementRestrictions
+                effects {
+                  __typename
+                  kind
+                  ... on AttackModifierEffect {
+                    value
+                  }
+                  ... on HitPointsModifierEffect {
+                    value
+                  }
+                  ... on AttackOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on HitPointsOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on AttackMultiplierEffect {
+                    percent
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on NullifyReceivedDamageEffect {
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on TollMultiplierEffect {
+                    percent
+                  }
+                  ... on ReturnToHandOnDestructionEffect {
+                    destructions
+                  }
+                  ... on GainMagicOnDestructionEffect {
+                    destructions
+                    amount
+                  }
+                  ... on UseCreatureAsItemEffect {
+                    elements
+                  }
+                }
+              }
+              ... on ItemCardInfo {
+                category
+                effects {
+                  __typename
+                  kind
+                  ... on AttackModifierEffect {
+                    value
+                  }
+                  ... on HitPointsModifierEffect {
+                    value
+                  }
+                  ... on AttackOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on HitPointsOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on AttackMultiplierEffect {
+                    percent
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on NullifyReceivedDamageEffect {
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on TollMultiplierEffect {
+                    percent
+                  }
+                  ... on ReturnToHandOnDestructionEffect {
+                    destructions
+                  }
+                  ... on GainMagicOnDestructionEffect {
+                    destructions
+                    amount
+                  }
+                  ... on UseCreatureAsItemEffect {
+                    elements
+                  }
+                }
+              }
+              ... on SpellCardInfo {
+                effect {
+                  __typename
+                  ... on DrawCardsSpellEffect {
+                    count
+                  }
+                  ... on GainMagicSpellEffect {
+                    perLap
+                  }
+                  ... on MultipleDiceSpellEffect {
+                    count
+                    turns
+                  }
+                  ... on FixedDiceSpellEffect {
+                    value
+                    turns
+                  }
+                  ... on DamageSpellEffect {
+                    amount
+                  }
+                }
+              }
+            }
+          }
         }
         ... on MatchTurnOrderDecidedEvent {
           order

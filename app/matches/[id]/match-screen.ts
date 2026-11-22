@@ -340,7 +340,8 @@ export function stepHeading(
 // （core が NPC の番を先に進めるので、開いた時点から再生すると NPC の最初の動きが見えなかった。2026-11-20 オーナー）。
 // 全員が拠点に立ち、魔力と総魔力は開始時の魔力、領地もレベルも無く、ラウンド 1 で順番の最初の人の番。参加者・ボード・順番は
 // 開いた時点の値と同じ。手札だけは始まりの中身がイベントに無い（配った枚数だけ）ので、開いた時点の手札のままにする
-// （再生するのは始まった直後の自分より前の NPC の番だけで、自分の手札は変わらない。NPC の手札は中身が正しくないので、開いた時点の版に届くまで画面に出さない。game#124）。
+// 手札は空から始め、配った出来事（MatchHandsDealtEvent.hands。core#202）で中身を入れる（game#134。前は配った手札がイベントに無く、開いた時点の手札で
+// 代用し、中身が正しくない間はほかの人の手札を出さなかった。game#124）。
 // 開いた時点の版まで再生したら、開いた時点のフレームにそろえ直す（use-match-playback.ts）ので、途中の違いは残らない
 export function startFrame(
   latest: MatchFrame,
@@ -362,6 +363,7 @@ export function startFrame(
     participants: latest.participants.map((participant) => ({
       ...participant,
       position: base,
+      hand: [],
       magic: startingMagic,
       totalMagic: startingMagic,
       discardPile: [],

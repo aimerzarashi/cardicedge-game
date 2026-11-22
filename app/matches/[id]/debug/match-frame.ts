@@ -208,6 +208,8 @@ export type PlayEvent = {
   cost?: number;
   position?: Position;
   cards?: number;
+  // 配った出来事の、参加者ごとに配ったカード（core#202）
+  hands?: { participant: number; cards: FrameCard[] }[];
   order?: number[];
   winners?: number[];
   ranks?: number[];
@@ -546,6 +548,18 @@ function applyFact(
   const seat = event.participant ?? 0;
   const magic = event.magic ?? 0;
   switch (event.__typename) {
+    case "MatchHandsDealtEvent": {
+      // 配ったカードを手札にする（始まりから再生するときに、誰の手札も中身どおりにする。game#134）
+      const hands = event.hands;
+      if (!hands) return frame;
+      return {
+        ...frame,
+        participants: frame.participants.map((participant, index) => {
+          const dealt = hands.find((hand) => hand.participant === index);
+          return dealt ? { ...participant, hand: dealt.cards } : participant;
+        }),
+      };
+    }
     case "MatchCardDrawnEvent": {
       const card = event.card;
       if (!card) return frame;
