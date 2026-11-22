@@ -448,6 +448,69 @@
   }
 }
 
+/* 侵略で倒された守るクリーチャー: 足元を軸に左右に揺れてから後ろへ倒れ、薄れて消える。倒れたところでインクの粒を散らす
+   （game#133）。今の領地の立ち絵は、倒れ終えるまで寝かせてから起き上がる（board-grid.tsx の fall） */
+.fallen {
+  z-index: 1;
+  pointer-events: none;
+}
+.fall {
+  transform-origin: 50% 100%;
+  animation: fall var(--fall-ms, 600ms) ease-in both;
+}
+@keyframes fall {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+  15% {
+    transform: rotate(-9deg);
+  }
+  30% {
+    transform: rotate(7deg);
+  }
+  45% {
+    transform: rotate(-4deg);
+    opacity: 1;
+  }
+  85% {
+    transform: rotate(82deg) translateY(2px);
+    opacity: 0.9;
+  }
+  100% {
+    transform: rotate(90deg) translateY(4px);
+    opacity: 0;
+  }
+}
+.ink {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0;
+  animation: inkSplash calc(var(--fall-ms, 600ms) * 0.5) ease-out
+    calc(var(--fall-ms, 600ms) * 0.6) both;
+}
+@keyframes inkSplash {
+  0% {
+    transform: rotate(var(--ink-angle)) translateX(0) scale(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: rotate(var(--ink-angle)) translateX(18px) scale(0.4);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fallen {
+    display: none;
+  }
+}
+
 /* 進行方向の矢印: 今の番の人の駒のマスから、進む側の隣のマスへ向けて、honey の二重の矢じりを床に描く（2026-11-20 オーナー。
    縁の内側の小さな 1 つでは目立たなかったので、大きくして縁の外へ出し、白い縁取りと影で盤面から浮かせた） */
 .heading {

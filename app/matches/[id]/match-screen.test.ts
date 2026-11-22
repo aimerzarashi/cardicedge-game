@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   cameraReturnsAfter,
+  cardMotionPhaseAt,
+  cardMotionPhases,
   checkpointMarks,
   closesUpBefore,
   closeUpPosition,
+  conquestShown,
   frameCardInput,
   handChoices,
   headingsFromEvents,
@@ -208,8 +211,22 @@ describe("screenEventDurationMs", () => {
     assert.equal(holdAfterMs(event("MatchPieceMovedEvent")), 0);
   });
 
-  it("drawn_card_is_held_before_next_event", () => {
-    assert.equal(holdAfterMs(event("MatchCardDrawnEvent")), 1200);
+  it("drawn_card_is_held_until_it_flies_from_the_deck_and_into_the_hand", () => {
+    // 山札から飛ぶ 300 ＋ 表に返る 250 ＋ 見せる 800 ＋ 手札・名札へ入る 400（game#133）
+    assert.equal(holdAfterMs(event("MatchCardDrawnEvent")), 1750);
+  });
+
+  it("placing_waits_for_the_card_to_fly_to_the_tile", () => {
+    // カメラが寄る間に飛ぶ 600 ＋ 光になる 250（game#133）
+    assert.equal(
+      screenEventDurationMs(event("MatchCreaturePlacedEvent")),
+      600 + 250,
+    );
+    // 寄る 600 ＋ 戻るカードが手札へ 600 ＋ 飛ぶ 500 ＋ 光になる 250
+    assert.equal(
+      screenEventDurationMs(event("MatchCreatureExchangedEvent")),
+      600 + 600 + 500 + 250,
+    );
   });
 
   it("other_events_keep_debug_durations", () => {
@@ -244,6 +261,130 @@ describe("showsBattleResult", () => {
   it("after_next_event_result_is_closed", () => {
     assert.equal(showsBattleResult(frameWith(null)), false);
     assert.equal(showsBattleResult(undefined), false);
+  });
+});
+
+describe("conquestShown", () => {
+  const conquered = {
+    battle: { highlight: { part: "result" }, result: "conquered" },
+  } as unknown as Parameters<typeof conquestShown>[1];
+  const repelled = {
+    battle: { highlight: { part: "result" }, result: "repelled" },
+  } as unknown as Parameters<typeof conquestShown>[1];
+  const succeeded = {
+    __typename: "MatchInvasionSucceededEvent",
+    revision: 5,
+    position: { x: 2, y: 0 },
+  } as Parameters<typeof conquestShown>[0];
+  const next = { __typename: "MatchTurnEndedEvent", revision: 6 } as Parameters<
+    typeof screenEventDurationMs
+  >[0];
+
+  it("conquered_result_is_followed_by_the_defender_falling_on_the_board", () => {
+    assert.deepEqual(conquestShown(succeeded, conquered), { x: 2, y: 0 });
+    // 結果の札 1800 ＋ 寄る 600 ＋ 倒れる 600 ＋ 起き上がる 500 ＋ 引く 600
+    assert.equal(
+      screenEventDurationMs(next, conquered, succeeded),
+      1800 + 600 + 600 + 500 + 600,
+    );
+  });
+
+  it("repelled_invasion_has_no_fall", () => {
+    assert.equal(conquestShown(succeeded, repelled), null);
+    assert.equal(screenEventDurationMs(next, repelled, succeeded), 1800);
+  });
+
+  it("fall_is_shown_only_right_after_the_result", () => {
+    assert.equal(conquestShown(null, conquered), null);
+    assert.equal(
+      conquestShown(succeeded, {
+        battle: { highlight: null, result: "conquered" },
+      } as unknown as Parameters<typeof conquestShown>[1]),
+      null,
+    );
+  });
+});
+
+describe("cardMotionPhases", () => {
+  const frame = {
+    participants: [{ hand: [{}] }, { hand: [{}, {}] }],
+  } as unknown as Parameters<typeof cardMotionPhases>[1];
+  const placed = (participant: number) =>
+    ({
+      __typename: "MatchCreaturePlacedEvent",
+      revision: 1,
+      participant,
+      handIndex: 0,
+      placeChoices: [0],
+    }) as NonNullable<Parameters<typeof cardMotionPhases>[0]>;
+
+  it("others_placing_spreads_the_hand_then_flies_the_card", () => {
+    assert.deepEqual(
+      cardMotionPhases(placed(1), frame, 0).map((part) => part.phase),
+      ["hand", "fly", "burst"],
+    );
+  });
+
+  it("own_placing_flies_without_spreading_the_hand_again", () => {
+    assert.deepEqual(
+      cardMotionPhases(placed(0), frame, 0).map((part) => part.phase),
+      ["fly", "burst"],
+    );
+  });
+
+  it("exchange_returns_the_creature_before_the_card_flies", () => {
+    assert.deepEqual(
+      cardMotionPhases(
+        {
+          __typename: "MatchCreatureExchangedEvent",
+          revision: 1,
+          participant: 0,
+        } as Parameters<typeof cardMotionPhases>[0],
+        frame,
+        0,
+      ).map((part) => part.phase),
+      ["zoom", "return", "fly", "burst"],
+    );
+  });
+
+  it("phases_add_up_to_the_wait_before_the_event", () => {
+    const phases = cardMotionPhases(placed(1), frame, 0);
+    assert.equal(
+      phases.reduce((sum, part) => sum + part.ms, 0),
+      screenEventDurationMs(placed(1), frame, null, 0),
+    );
+  });
+
+  it("other_events_have_no_card_motion", () => {
+    assert.deepEqual(
+      cardMotionPhases(
+        { __typename: "MatchTollPaidEvent", revision: 1 } as Parameters<
+          typeof cardMotionPhases
+        >[0],
+        frame,
+        0,
+      ),
+      [],
+    );
+    assert.deepEqual(cardMotionPhases(null, frame, 0), []);
+  });
+});
+
+describe("cardMotionPhaseAt", () => {
+  const phases = [
+    { phase: "hand" as const, ms: 100 },
+    { phase: "fly" as const, ms: 50 },
+  ];
+
+  it("phase_is_found_by_elapsed_time", () => {
+    assert.equal(cardMotionPhaseAt(phases, 0), "hand");
+    assert.equal(cardMotionPhaseAt(phases, 99), "hand");
+    assert.equal(cardMotionPhaseAt(phases, 100), "fly");
+  });
+
+  it("after_all_phases_there_is_none", () => {
+    assert.equal(cardMotionPhaseAt(phases, 150), null);
+    assert.equal(cardMotionPhaseAt([], 0), null);
   });
 });
 
