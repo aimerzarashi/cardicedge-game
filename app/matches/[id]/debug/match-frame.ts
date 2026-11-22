@@ -205,6 +205,11 @@ export type PlayEvent = {
   creature?: number;
   checkpoint?: Position;
   magic?: number;
+  // 周回を終えた出来事の内訳（core#170）
+  lapBonus?: number;
+  territoryBonus?: number;
+  territoryCount?: number;
+  lapBonusPerTerritory?: number;
   cost?: number;
   position?: Position;
   cards?: number;

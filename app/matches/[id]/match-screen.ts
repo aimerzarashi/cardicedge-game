@@ -118,6 +118,10 @@ const LEAD_IN_MS: Record<string, number> = {
 
 // 当てた後に見せる間（当てたときに始まる動きの長さ ＋ 少し見せる）
 const HOLD_AFTER_MS: Record<string, number> = {
+  // チェックポイント: 名札の印が塗られて弾むのを見せる（game#132）
+  MatchCheckpointPassedEvent: 700,
+  // 周回: 周回のボーナスの札を見せる（game#132）
+  MatchLapCompletedEvent: 1800,
   // 引いた: 引いたカードを大きく見せる間（自分も NPC も同じに見せる。NPC はすぐ次の出来事が来るので待たせる。game#124）
   MatchCardDrawnEvent: 1200,
   // 配置: 立ち絵が台座から起き上がる 600ms ＋ 見せる
@@ -464,6 +468,42 @@ export function showsBattleResult(frame: MatchFrame | undefined): boolean {
 }
 
 // サイコロを振った直後か（まだ 1 歩も歩いていない）。サイコロを大きく見せている間
+// 名札に並べるチェックポイントの印（盤面のチェックポイントのマスの並び順）。通ったものを塗る。just は直前の出来事で通ったもの（弾ませる）
+export function checkpointMarks(
+  tiles: { __typename?: string; x: number; y: number }[],
+  passed: { x: number; y: number }[],
+  just: { x: number; y: number } | null,
+): { x: number; y: number; passed: boolean; just: boolean }[] {
+  return tiles
+    .filter((tile) => tile.__typename === "CheckpointTile")
+    .map((tile) => ({
+      x: tile.x,
+      y: tile.y,
+      passed: passed.some((at) => at.x === tile.x && at.y === tile.y),
+      just: just !== null && just.x === tile.x && just.y === tile.y,
+    }));
+}
+
+// 周回を終えた出来事なら、周回のボーナスの札に出す値（合計と内訳。core が返した値をそのまま並べ、画面で計算しない）
+export function lapBonusShown(event: PlayEvent | null): {
+  participant: number;
+  magic: number;
+  lapBonus: number;
+  territoryBonus: number;
+  territoryCount: number;
+  perTerritory: number;
+} | null {
+  if (event?.__typename !== "MatchLapCompletedEvent") return null;
+  return {
+    participant: event.participant ?? 0,
+    magic: event.magic ?? 0,
+    lapBonus: event.lapBonus ?? 0,
+    territoryBonus: event.territoryBonus ?? 0,
+    territoryCount: event.territoryCount ?? 0,
+    perTerritory: event.lapBonusPerTerritory ?? 0,
+  };
+}
+
 // 中央にサイコロを出すか。振ってから歩き終えるまで（進む歩数が残っている間）出したままにする。振った目はターンが終わるまで残るので、
 // 歩数で区切る（前は吹き出しに段階によらず添えていて、配置・侵略などサイコロと関係の無い場面にも数字が付き、何の数かわからなかった。
 // 2026-11-22 オーナー）
