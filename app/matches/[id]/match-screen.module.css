@@ -249,6 +249,14 @@
   font-weight: 700;
   color: var(--ink-muted);
 }
+/* 領地のクリーチャーの持ち主・レベル・今の HP・通行料（game#129） */
+.inspectNote {
+  margin: 0 0 var(--space-2);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
 .detail {
   max-height: 100%;
   overflow: auto;

@@ -12,6 +12,7 @@ import {
   handChoices,
   headingsFromEvents,
   holdAfterMs,
+  inspectedPanel,
   justRolled,
   lapBonusShown,
   MOTION_SPEED_LABELS,
@@ -836,5 +837,58 @@ describe("lapBonusShown", () => {
 
   it("other_events_show_nothing", () => {
     assert.equal(lapBonusShown(null), null);
+  });
+});
+
+describe("inspectedPanel", () => {
+  const dragon = {
+    __typename: "CreatureCardInfo",
+    id: "c1",
+    name: "ドラゴン",
+    cost: 30,
+    rarity: "NORMAL",
+    attack: 30,
+    hitPoints: 40,
+  } as NonNullable<Parameters<typeof inspectedPanel>[2][number]>;
+  const frame = {
+    participants: [{ avatar: { name: "ゴリガン" } }],
+    territories: [
+      {
+        position: { x: 2, y: 0 },
+        owner: 0,
+        level: 2,
+        toll: 120,
+        creature: { id: 3, hitPoints: 25, card: dragon },
+      },
+    ],
+  } as unknown as Parameters<typeof inspectedPanel>[1];
+
+  it("territory_shows_owner_level_current_hit_points_and_toll", () => {
+    const panel = inspectedPanel({ kind: "territory", x: 2, y: 0 }, frame, []);
+    assert.equal(panel?.title, "領地のクリーチャー");
+    assert.equal(
+      panel?.note,
+      "ゴリガンの領地・レベル 2・HP 25 / 40・通行料 120",
+    );
+    assert.equal(panel?.card, dragon);
+  });
+
+  it("hand_shows_the_card_with_its_position", () => {
+    const panel = inspectedPanel({ kind: "hand", index: 1 }, frame, [
+      dragon,
+      { ...dragon, id: "c2", name: "ウルフ" },
+    ]);
+    assert.equal(panel?.title, "手札");
+    assert.equal(panel?.note, "2 枚目");
+    assert.equal(panel?.card.name, "ウルフ");
+  });
+
+  it("gone_target_shows_nothing", () => {
+    assert.equal(
+      inspectedPanel({ kind: "territory", x: 9, y: 9 }, frame, []),
+      null,
+    );
+    assert.equal(inspectedPanel({ kind: "hand", index: 0 }, frame, []), null);
+    assert.equal(inspectedPanel(null, frame, []), null);
   });
 });

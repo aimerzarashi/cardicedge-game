@@ -34,7 +34,7 @@ const TERRITORY: FrameTerritory = {
   creature: {
     id: 1,
     hitPoints: 20,
-    card: { id: "c1", name: "ドラゴン", attack: 30 },
+    card: DRAGON,
   },
 };
 
@@ -476,7 +476,7 @@ describe("applyEvent", () => {
     assert.deepEqual(next.territories[0].creature, {
       id: 7,
       hitPoints: 8,
-      card: { id: "c9", name: "ナイト", attack: 40 },
+      card: INVASION.card,
     });
     // 倒されたクリーチャーは、守った持ち主の捨て札に入る
     assert.deepEqual(next.participants[0].discardPile, [
@@ -583,7 +583,7 @@ describe("applyEvent", () => {
     assert.deepEqual(next.territories[0].creature, {
       id: 9,
       hitPoints: 20,
-      card: { id: "c1", name: "ドラゴン", attack: 30 },
+      card: DRAGON,
     });
   });
 
@@ -677,7 +677,7 @@ describe("applyEvent", () => {
       creature: {
         id: 2,
         hitPoints: 10,
-        card: { id: "c2", name: "敵", attack: 5 },
+        card: { ...DRAGON, id: "c2", name: "敵", attack: 5 },
       },
     };
     const invaded = applyEvent(

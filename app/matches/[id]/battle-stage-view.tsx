@@ -28,8 +28,8 @@ import { frameCardInput } from "./match-screen";
 
 export type BattleCards = {
   attacker: FrameCard;
-  // 守る側は領地のクリーチャーで、フレームは名前と AT だけを持つ（希少度・属性は描かない）
-  defender: { id: string; name: string; attack: number } | null;
+  // 守る側は領地のクリーチャー（game#129 からフレームがカードの性能すべてを持つ）
+  defender: FrameCard | null;
   attackerSeat: number;
   defenderSeat: number;
   attackerOwner: string;

@@ -63,7 +63,7 @@ export function territoryMarks(
     creature: {
       id: number;
       hitPoints: number;
-      card: { name: string; attack: number };
+      card: { name: string; attack?: number };
     };
   }[],
 ): TerritoryMark[] {
@@ -73,7 +73,7 @@ export function territoryMarks(
     level: territory.level,
     toll: territory.toll,
     creature: territory.creature.card.name,
-    attack: territory.creature.card.attack,
+    attack: territory.creature.card.attack ?? 0,
     hitPoints: territory.creature.hitPoints,
     color: participantColor(territory.owner),
   }));
