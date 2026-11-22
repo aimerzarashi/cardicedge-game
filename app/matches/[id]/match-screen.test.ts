@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   cameraReturnsAfter,
+  cameraStaysFor,
   cardMotionPhaseAt,
   cardMotionPhases,
   checkpointMarks,
@@ -890,5 +891,93 @@ describe("inspectedPanel", () => {
     );
     assert.equal(inspectedPanel({ kind: "hand", index: 0 }, frame, []), null);
     assert.equal(inspectedPanel(null, frame, []), null);
+  });
+});
+
+describe("spell_motion", () => {
+  const frame = {
+    participants: [{ hand: [{}] }, { hand: [{}, {}] }],
+  } as unknown as Parameters<typeof cardMotionPhases>[1];
+  const event = (fields: Record<string, unknown>) =>
+    ({ revision: 1, ...fields }) as NonNullable<
+      Parameters<typeof cardMotionPhases>[0]
+    >;
+
+  it("spell_card_flies_to_the_center_and_is_shown_before_its_effect", () => {
+    const used = event({
+      __typename: "MatchSpellUsedEvent",
+      participant: 1,
+      handIndex: 0,
+      spellChoices: [{ handIndex: 0 }],
+    });
+    assert.deepEqual(
+      cardMotionPhases(used, frame, 0).map((part) => part.phase),
+      ["hand", "fly", "show", "burst"],
+    );
+    // 中央へ飛ぶ 400 ＋ 見せる 1000 ＋ 光になる 250（ほかの人の番は手札を広げる 1200 を足す）
+    assert.equal(screenEventDurationMs(used), 400 + 1000 + 250);
+  });
+
+  it("spell_effects_wait_for_the_spark", () => {
+    for (const name of [
+      "MatchMagicGainedEvent",
+      "MatchSpellEffectStartedEvent",
+    ]) {
+      assert.deepEqual(
+        cardMotionPhases(event({ __typename: name }), frame, 0).map(
+          (part) => part.phase,
+        ),
+        ["spark"],
+      );
+      assert.equal(screenEventDurationMs(event({ __typename: name })), 700);
+    }
+    // ダメージ: 光の矢が使った人の駒から飛ぶ 800（カメラは同時に寄る）
+    const damaged = event({
+      __typename: "MatchSpellCreatureDamagedEvent",
+      position: { x: 1, y: 0 },
+    });
+    assert.deepEqual(
+      cardMotionPhases(damaged, frame, 0).map((part) => part.phase),
+      ["spark"],
+    );
+    assert.equal(screenEventDurationMs(damaged), 800);
+  });
+
+  it("damaged_creature_shakes_and_destroyed_one_falls_on_the_tile", () => {
+    assert.equal(
+      tileEffectKind(event({ __typename: "MatchSpellCreatureDamagedEvent" })),
+      "hit",
+    );
+    assert.equal(
+      tileEffectKind(event({ __typename: "MatchBoardCreatureDestroyedEvent" })),
+      "fall",
+    );
+    assert.equal(
+      closesUpBefore(event({ __typename: "MatchSpellCreatureDamagedEvent" })),
+      true,
+    );
+  });
+
+  it("camera_stays_when_the_next_event_is_on_the_same_tile", () => {
+    const damaged = event({
+      __typename: "MatchSpellCreatureDamagedEvent",
+      position: { x: 1, y: 0 },
+    });
+    const destroyed = event({
+      __typename: "MatchBoardCreatureDestroyedEvent",
+      revision: 2,
+      position: { x: 1, y: 0 },
+    });
+    assert.equal(cameraStaysFor(damaged, destroyed), true);
+    // 引かないので、倒される前の待ちは、ダメージを見せる 900 だけ（引く間 600 が入らない）
+    assert.equal(
+      screenEventDurationMs(destroyed, undefined, damaged),
+      900 + screenEventDurationMs(destroyed),
+    );
+    assert.equal(
+      cameraStaysFor(damaged, { ...destroyed, position: { x: 2, y: 0 } }),
+      false,
+    );
+    assert.equal(cameraStaysFor(null, destroyed), false);
   });
 });

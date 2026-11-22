@@ -608,7 +608,9 @@ export type TileEffect = {
   key: string;
   // lift: 交換で戻るクリーチャーがカードになって手札へ飛ぶ間、立ち絵を隠す。fall: 侵略で倒された守るクリーチャー（color の
   // 立ち絵）が揺れて倒れ、続けて今の領地の立ち絵が起き上がる（game#133）
-  kind: "toll" | "land" | "creature" | "lift" | "fall";
+  // hit: ダメージのスペルが当たり、立ち絵が揺れて減った HP（amount）の数が浮かぶ（game#131）
+  kind: "toll" | "land" | "creature" | "lift" | "fall" | "hit";
+  amount?: number;
   color?: string;
   fallMs?: number;
   riseMs?: number;
@@ -651,6 +653,7 @@ function TileButton({
       ? effect.key
       : undefined;
   const fall = effect?.kind === "fall" ? effect : undefined;
+  const hit = effect?.kind === "hit" ? effect : undefined;
   const symbol = tileSymbol(tile);
   const pieceNames = pieces.map((piece) => `駒 ${piece.label}`).join(" ");
   const territoryName = territory
@@ -714,9 +717,15 @@ function TileButton({
           <span className={styles.rise} style={{ display: "block" }}>
             {/* 起き上がる動きと重ならないよう、受け取る動きは内側の要素に当てる。key で通行料のたびに作り直して 1 回動かす */}
             <span
-              key={tollTaken ?? risen ?? "still"}
+              key={tollTaken ?? risen ?? hit?.key ?? "still"}
               className={
-                tollTaken ? styles.take : risen ? styles.rise : undefined
+                tollTaken
+                  ? styles.take
+                  : risen
+                    ? styles.rise
+                    : hit
+                      ? styles.hit
+                      : undefined
               }
               style={{
                 display: "block",
@@ -731,6 +740,21 @@ function TileButton({
               <CreatureStandee color={territory.color} />
             </span>
           </span>
+        </span>
+      )}
+      {hit && (
+        // ダメージのスペルが当たった: マスが閃光で光り、光の輪が広がる（2026-11-22 オーナー「もうちょっと派手に」。game#131）
+        <span key={`impact-${hit.key}`} aria-hidden className={styles.impact} />
+      )}
+      {territory && hit && (
+        // ダメージのスペルが当たった: 減った HP の数が立ち絵の上に浮かんで消える（game#131）
+        <span
+          key={`hit-${hit.key}`}
+          aria-hidden
+          data-testid="tile-damage"
+          className={`${styles.upright} ${styles.damage}`}
+        >
+          -{hit.amount ?? 0}
         </span>
       )}
       {fall && (

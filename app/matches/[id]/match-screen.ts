@@ -95,10 +95,28 @@ export const CAMERA_MOVE_MS = 600;
 //   return: 交換で戻るクリーチャーの立ち絵が縮んでカードになり、手札へ飛んで戻る
 //   fly: 光ったカードが手札から浮いて、マスへ飛びながら縮む（配置はカメラが寄るのと同時）
 //   burst: マスの上でカードが光になって消える。当てると立ち絵が台座から起き上がる
-export type CardMotionPhase = "hand" | "zoom" | "return" | "fly" | "burst";
+// スペル（2026-11-22 オーナー。game#131）も同じ段取りの形で進める
+//   fly: 光ったカードが手札から中央へ飛んで大きくなる
+//   show: 中央で光の輪が広がり、「〇〇がスペル「〜」を使った」と効果の名前を見せる
+//   burst: 中央のカードが光になって消える
+//   spark: 光の粒が中央から、効果が当たる名札（魔力を得る・サイコロのスペル）やマス（ダメージ）へ飛ぶ
+export type CardMotionPhase =
+  | "hand"
+  | "zoom"
+  | "return"
+  | "fly"
+  | "show"
+  | "burst"
+  | "spark";
 export const CARD_RETURN_MS = 600;
 export const CARD_FLIGHT_MS = 500;
 export const CARD_BURST_MS = 250;
+export const SPELL_FLIGHT_MS = 400;
+export const SPELL_SHOWN_MS = 1000;
+export const SPARK_MS = 700;
+// ダメージの光の矢（使った人の駒から、カメラが対象のマスへ寄るのと同時に飛ばす。寄る CAMERA_MOVE_MS より少し長く、寄り終えて
+// から当たる）
+export const DAMAGE_SPARK_MS = 800;
 
 const CARD_MOTION_PHASES: Record<
   string,
@@ -115,6 +133,15 @@ const CARD_MOTION_PHASES: Record<
     { phase: "fly", ms: CARD_FLIGHT_MS },
     { phase: "burst", ms: CARD_BURST_MS },
   ],
+  MatchSpellUsedEvent: [
+    { phase: "fly", ms: SPELL_FLIGHT_MS },
+    { phase: "show", ms: SPELL_SHOWN_MS },
+    { phase: "burst", ms: CARD_BURST_MS },
+  ],
+  MatchMagicGainedEvent: [{ phase: "spark", ms: SPARK_MS }],
+  MatchSpellEffectStartedEvent: [{ phase: "spark", ms: SPARK_MS }],
+  // ダメージ: 光の矢が使った人の駒から飛び、カメラも同時に対象のマスへ寄る（2026-11-22 オーナー）
+  MatchSpellCreatureDamagedEvent: [{ phase: "spark", ms: DAMAGE_SPARK_MS }],
 };
 
 // 引いたカード: 名札の横の山札から中央へ飛ぶ・表に返る・大きく見せる・手札（ほかの人は名札）へ入る（game#133）
@@ -194,6 +221,11 @@ const LEAD_IN_MS: Record<string, number> = {
   // 配置・交換: 選んだカードがマスへ飛んで光になる間（cardMotionPhases。game#133）
   MatchCreaturePlacedEvent: phasesMs("MatchCreaturePlacedEvent"),
   MatchCreatureExchangedEvent: phasesMs("MatchCreatureExchangedEvent"),
+  // スペル: 中央で使ったカードと効果の名前を見せる間・光の粒が飛ぶ間（cardMotionPhases。game#131）
+  MatchSpellUsedEvent: phasesMs("MatchSpellUsedEvent"),
+  MatchMagicGainedEvent: phasesMs("MatchMagicGainedEvent"),
+  MatchSpellEffectStartedEvent: phasesMs("MatchSpellEffectStartedEvent"),
+  MatchSpellCreatureDamagedEvent: phasesMs("MatchSpellCreatureDamagedEvent"),
   // 止まってから、通行料が起きるまでの一呼吸
   MatchTollPaidEvent: 400,
   // 手放す・領地コマンド: 当てる前にカメラが的のマスへ寄る間（CAMERA_MOVE_MS ＋ 少し見せる）
@@ -234,6 +266,12 @@ const HOLD_AFTER_MS: Record<string, number> = {
   MatchLandElementChangedEvent: 1100,
   MatchCreatureExchangedEvent: 1100,
   MatchCreatureMovedEvent: 1100,
+  // 魔力を得る・サイコロのスペル: 名札が弾む・印が付くのを見せる（game#131）
+  MatchMagicGainedEvent: 700,
+  MatchSpellEffectStartedEvent: 700,
+  // ダメージ: クリーチャーが揺れて減った HP の数が浮かぶのを見せる。倒されたら倒れて消えるのを見せる（game#131）
+  MatchSpellCreatureDamagedEvent: 900,
+  MatchBoardCreatureDestroyedEvent: DEFENDER_FALL_MS + 300,
 };
 
 const PRE_CLOSE_UP_EVENTS = new Set([
@@ -242,6 +280,9 @@ const PRE_CLOSE_UP_EVENTS = new Set([
   "MatchLandElementChangedEvent",
   "MatchCreatureExchangedEvent",
   "MatchCreatureMovedEvent",
+  // ダメージのスペル: 対象のマスへ寄ってから当てる。続けて倒されたら、同じマスで倒れるのを見せる（game#131）
+  "MatchSpellCreatureDamagedEvent",
+  "MatchBoardCreatureDestroyedEvent",
 ]);
 
 // カメラが寄る出来事（配置・通行料・侵略・手放す・領地コマンド）。侵略は戦闘の画面がそのまま開くので、ここでは引かない（戦闘の最初の
@@ -272,10 +313,14 @@ export function closeUpPosition(
 // 寄ったマスの動き（BoardGrid の tileEffect の種類）
 export function tileEffectKind(
   event: PlayEvent,
-): "toll" | "land" | "creature" | null {
+): "toll" | "land" | "creature" | "hit" | "fall" | null {
   switch (event.__typename) {
     case "MatchTollPaidEvent":
       return "toll";
+    case "MatchSpellCreatureDamagedEvent":
+      return "hit";
+    case "MatchBoardCreatureDestroyedEvent":
+      return "fall";
     case "MatchLandLeveledUpEvent":
     case "MatchLandElementChangedEvent":
       return "land";
@@ -294,6 +339,19 @@ export function cameraReturnsAfter(event: PlayEvent | null): boolean {
     CAMERA_CLOSE_UP_EVENTS.has(event.__typename) &&
     event.__typename !== "MatchTerritoryInvadedEvent"
   );
+}
+
+// 寄ったまま次の出来事へ進むか。次も当てる前から同じマスへ寄る出来事なら、引いて寄り直さない（ダメージ → 倒される。game#131）
+export function cameraStaysFor(
+  last: PlayEvent | null,
+  next: PlayEvent | null,
+): boolean {
+  if (!last || !next || !closesUpBefore(last) || !closesUpBefore(next)) {
+    return false;
+  }
+  const from = closeUpPosition(last);
+  const to = closeUpPosition(next);
+  return from !== null && to !== null && from.x === to.x && from.y === to.y;
 }
 
 // 当てた後に見せる間（カメラが引き始めるまで）
@@ -405,7 +463,10 @@ function screenEventParts(
   }
   if (justRolled(frame)) return { lead: DICE_SHOWN_MS, hold: 0 };
   // 続けて同じマスで起きるとき（通行料 → 手放す など）も、いったん引いてから次へ
-  const back = cameraReturnsAfter(last) ? CAMERA_MOVE_MS : 0;
+  const back =
+    cameraReturnsAfter(last) && !cameraStaysFor(last, event)
+      ? CAMERA_MOVE_MS
+      : 0;
   const others = othersHandPick(event, frame, viewer);
   const othersHand =
     others === null
