@@ -274,6 +274,76 @@ export function CardSleeve({
 
 export type HandCardState = "none" | "selectable" | "selected" | "disabled";
 
+// 行動カードの記号（インクの線。viewBox 0 0 100 80）
+const ACTION_ICONS = {
+  roll: "M32 16h36v36H32z M42 26h.1 M58 26h.1 M50 34h.1 M42 42h.1 M58 42h.1",
+  payToll: "M50 14a20 20 0 1 0 .1 0 M50 24v20 M42 30h16",
+  levelUp: "M22 58h40 M22 48h40 M22 38h40 M78 58V18 M70 26l8-8 8 8",
+  exchange: "M22 30h50 M64 22l8 8-8 8 M78 50H28 M36 42l-8 8 8 8",
+  elementChange: "M50 12l22 22-22 22-22-22z M40 34h20 M50 24v20",
+  move: "M18 40h58 M66 30l10 10-10 10",
+  endTurn:
+    "M36 14h28 M36 62h28 M38 14c0 16 24 16 24 24s-24 8-24 24 M62 14c0 16-24 16-24 24s24 8 24 24",
+} as const;
+
+export type ActionCardIcon = keyof typeof ACTION_ICONS;
+
+// 行動カード（対戦の手前の並びで、手札と同じ大きさで選ぶ行動。2026-11-22 オーナー。game#127）。手札と同じ並び・光り方で、
+// 面は絵の代わりに、紙の粒の地にインクの二重線の枠、上に honey の丸に入れた記号、下半分に大きな名前を描く（クリーチャー等の
+// カードと見分けるため。名札の枠に入れると長い名前が切れて読めず、真っ白な地では見づらかった。2026-11-22 オーナー）
+export function ActionCards<Key extends ActionCardIcon>({
+  cards,
+  label = "行動",
+  onSelect,
+}: {
+  cards: { key: Key; name: string; state?: HandCardState }[];
+  label?: string;
+  onSelect?: (key: Key) => void;
+}) {
+  return (
+    <ul className={styles.hand} aria-label={label}>
+      {cards.map((card, index) => {
+        const state = card.state ?? "none";
+        // 手札と同じく、決まった並びで傾きと上下を少しずつばらつかせる（2026-11-22 オーナー）
+        const { tilt, lift } = handJitter(index);
+        return (
+          <li
+            key={card.key}
+            className={styles.handItem}
+            data-state={state}
+            style={
+              { "--tilt": `${tilt}deg`, "--lift": `${lift}px` } as CSSProperties
+            }
+          >
+            <button
+              type="button"
+              className={styles.card}
+              data-size="hand"
+              data-side="front"
+              aria-label={card.name}
+              aria-pressed={state === "selected"}
+              onClick={() => onSelect?.(card.key)}
+            >
+              <div className={styles.inner}>
+                <div
+                  className={`${styles.face} ${styles.front} ${styles.actionFace}`}
+                >
+                  <span className={styles.actionMedallion}>
+                    <svg viewBox="0 0 100 80" aria-hidden="true">
+                      <path d={ACTION_ICONS[card.key]} />
+                    </svg>
+                  </span>
+                  <div className={styles.actionName}>{card.name}</div>
+                </div>
+              </div>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 // 手札。表を小さくしたカードを、重ねずに少しばらつかせて並べる。選べる（光がゆっくり強弱）・選んだ（shadow-selected）・
 // 選べない（色を抜いて理由の札）を見せる。矢印のキーで隣のカードへ移る
 export function HandCards({

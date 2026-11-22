@@ -427,3 +427,65 @@ button.card {
 .handItem[data-state="disabled"] .handCost {
   opacity: 0.6;
 }
+
+/* 行動カード（game#127）: 紙の粒の地にインクの二重線の枠、上に honey の丸に入れた記号、下半分に大きな名前。
+   手札のカードと同じ大きさ・並び・光り方。紙の粒は表の絵（.art::after）と同じもの */
+.actionFace {
+  background: var(--paper-sunken);
+}
+.actionFace::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .23 0 0 0 0 .16 0 0 0 0 .12 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+}
+.actionFace::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow:
+    inset 0 0 0 2px var(--paper-raised),
+    inset 0 0 0 3px color-mix(in srgb, var(--ink) 55%, transparent);
+  pointer-events: none;
+}
+.actionMedallion {
+  position: absolute;
+  left: 50%;
+  top: 12%;
+  width: 46%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--honey);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: 50%;
+}
+.actionMedallion svg {
+  width: 78%;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.actionName {
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  top: 52%;
+  bottom: 8%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--ink);
+}

@@ -141,7 +141,7 @@ test("対戦の画面の操作だけでラウンドの上限まで進めると�
   ).toBeVisible();
 });
 
-test("空いている土地に止まるとクリーチャーを配置でき、盤面と領地の欄に出て、対戦の画面で領地・手札に合わせるとカードの裏が出る", async ({
+test("空いている土地に止まると、対戦の画面で手札に合わせるとカードの裏が出て、光っている手札を押して中央の確認からクリーチャーを配置でき、領地の欄に出て、その領地に合わせるとカードの裏が出る", async ({
   page,
   request,
 }) => {
@@ -158,7 +158,6 @@ test("空いている土地に止まるとクリーチャーを配置でき、�
   await openDebugScreen(page);
 
   const choosePlace = page.getByRole("button", { name: "配置", exact: true });
-  const place = page.getByRole("button", { name: /を配置する$/ });
   const operations = matchOperations(page);
   for (let step = 0; step < 40; step++) {
     await expect(choosePlace.or(operations).first()).toBeVisible({
@@ -179,12 +178,37 @@ test("空いている土地に止まるとクリーチャーを配置でき、�
   await expect(
     page.getByRole("button", { name: "ターンを終える" }),
   ).toBeVisible();
-  await choosePlace.click();
-  await expect(place.first()).toBeVisible();
-  const label = (await place.first().textContent()) ?? "";
-  const creature = label.replace(/を配置する$/, "");
 
-  await place.first().click();
+  // 対戦の画面で、手札にカーソルを合わせると右の欄にカードの裏が出て、外すと消える（game#129）。配置を選ぶ間は自分の手札が
+  // 広がっているので、ここで確かめる（配置の後は NPC の番になり、NPC に侵略されてアイテム選びで手札が広がる等、手札の出方が
+  // NPC の動きしだいで変わるため。game#139）
+  const debugUrl = page.url();
+  await page.goto(debugUrl.replace(/\/debug$/, ""));
+  const inspected = page.getByTestId("inspected-card");
+  await page
+    .getByRole("list", { name: "手札" })
+    .getByRole("button")
+    .first()
+    .hover();
+  await expect(inspected).toContainText("手札1 枚目");
+  await page.getByTestId("match-round").hover();
+  await expect(inspected).toHaveCount(0);
+
+  // 配置は対戦の画面で、光っている手札を押し、中央の確認で決める（game#127）
+  await page
+    .getByRole("list", { name: "手札" })
+    .getByRole("button", { name: /^(?!.*（選べない）)/ })
+    .first()
+    .click();
+  const confirm = page.getByRole("dialog", { name: /を配置する$/ });
+  await expect(confirm).toBeVisible();
+  const creature = ((await confirm.getAttribute("aria-label")) ?? "").replace(
+    /を配置する$/,
+    "",
+  );
+  await confirm.getByRole("button", { name: "配置する" }).click();
+  await expect(confirm).toHaveCount(0);
+  await page.goto(debugUrl);
 
   await expect(page.getByTestId("match-territories")).toContainText(
     // NPC が先に配置していることがあるので、番号（対戦全体の通し番号）は決め打ちしない。自分の土地は 1 つなので連鎖しない
@@ -192,36 +216,29 @@ test("空いている土地に止まるとクリーチャーを配置でき、�
       `\\d+ .*コマ 1（部屋用）.*${creature}.*レベル 1.*価値 100.*通行料 60`,
     ),
   );
-  await expect(
-    page
-      .getByRole("button", {
-        name: new RegExp(`領地 \\d+ レベル 1 ${creature} 通行料 60`),
-      })
-      .first(),
-  ).toBeVisible();
-
-  // 対戦の画面で、領地にフォーカスを当てる・手札にカーソルを合わせると、右の欄にカードの裏が出て、外すと消える（game#129）。
-  // 領地はフォーカスで確かめる（盤面はカメラで動くので、カーソルを当てる位置が定まらない）
-  await page.goto(page.url().replace(/\/debug$/, ""));
-  const inspected = page.getByTestId("inspected-card");
-  const territory = page
-    .getByRole("button", {
-      name: new RegExp(`領地 \\d+ レベル 1 ${creature} 通行料 60`),
-    })
+  // 自分の領地の位置は、領地の欄の自分（コマ 1）の行から読む（名前と通行料で盤面のマスを選ぶと、NPC が同じクリーチャーを
+  // 置いていたときに NPC の領地を選んでいた。game#139）
+  const own = page
+    .getByTestId("match-territories")
+    .getByRole("listitem")
+    .filter({ hasText: "コマ 1（部屋用）" })
     .first();
+  const [, x, y] =
+    ((await own.textContent()) ?? "").match(/\((\d+), (\d+)\)/) ?? [];
+
+  // 対戦の画面で、領地にフォーカスを当てると右の欄にクリーチャーのカードの裏が出て、外すと消える（game#129）。領地は
+  // フォーカスで確かめる（盤面はカメラで動くので、カーソルを当てる位置が定まらない）。持ち主の言葉は決め打ちしない（NPC の番に
+  // なっているので、すぐに奪われることがある）
+  await page.goto(page.url().replace(/\/debug$/, ""));
+  const territory = page.getByRole("button", {
+    name: new RegExp(`^\\(${x}, ${y}\\) のマス`),
+  });
   await territory.focus();
   await expect(inspected).toContainText("領地のクリーチャー");
   await expect(inspected).toContainText(
-    /部屋用の領地・レベル 1・HP \d+ \/ \d+・通行料 60/,
+    /の領地・レベル \d+・HP \d+ \/ \d+・通行料 \d+/,
   );
-  await expect(inspected).toContainText(creature);
   await territory.blur();
-  await expect(inspected).toHaveCount(0);
-  await page.getByRole("button", { name: /^手札 \d+ 枚$/ }).click();
-  const card = page.getByRole("list", { name: "手札" }).getByRole("button");
-  await card.first().hover();
-  await expect(inspected).toContainText("手札1 枚目");
-  await page.getByTestId("match-round").hover();
   await expect(inspected).toHaveCount(0);
 });
 

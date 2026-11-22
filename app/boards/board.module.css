@@ -834,3 +834,47 @@
 .nowrap {
   white-space: nowrap;
 }
+
+/* 分かれ道の予告（対戦の画面。2026-11-22 オーナー。game#127）。どちらも外枠で付け、止まるマスは太い実線が光って脈打ち、通るマスは
+   細い破線で光らず動かない（線の種類と強さで見分ける。内側の点線の輪は、マスの記号に紛れて分かりにくかった。2026-11-22 オーナー）。
+   押せる（.selectable の outline と ::before の光）・選んだ（.selected）の印と重ねて付くので、空いている ::after を使う */
+.stopping {
+  z-index: 2;
+}
+.stopping::after {
+  content: "";
+  position: absolute;
+  inset: -9px;
+  border-radius: inherit;
+  border: 5px solid var(--honey);
+  box-shadow: 0 0 16px 4px color-mix(in srgb, var(--honey) 65%, transparent);
+  pointer-events: none;
+  animation: stopPulse 1.4s ease-in-out infinite;
+}
+@keyframes stopPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.07);
+    opacity: 0.55;
+  }
+}
+.passing {
+  z-index: 1;
+}
+.passing::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: inherit;
+  border: 3px dashed var(--honey);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stopping::after {
+    animation: none;
+  }
+}

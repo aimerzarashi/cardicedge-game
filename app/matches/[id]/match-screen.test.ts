@@ -13,7 +13,6 @@ import {
   closeUpPosition,
   conquestShown,
   frameCardInput,
-  handChoices,
   headingsFromEvents,
   holdAfterMs,
   inspectedPanel,
@@ -32,50 +31,6 @@ import {
   tileEffectKind,
   turnBubble,
 } from "./match-screen.ts";
-
-const none = {
-  actionChoices: [],
-  placeChoices: [],
-  invadeChoices: [],
-  itemChoices: [],
-  creatureAsItemChoices: [],
-  spellChoices: [],
-  exchangeChoices: [],
-  handCount: 5,
-};
-
-describe("handChoices", () => {
-  it("no_hand_choices_keeps_hand_closed", () => {
-    const result = handChoices({ ...none, actionChoices: ["ROLL_DICE"] });
-    assert.equal(result.spread, false);
-    assert.equal(result.selectable.size, 0);
-  });
-
-  it("place_choices_spread_hand_with_those_cards", () => {
-    const result = handChoices({ ...none, placeChoices: [0, 3] });
-    assert.equal(result.spread, true);
-    assert.deepEqual([...result.selectable].sort(), [0, 3]);
-  });
-
-  it("spell_and_item_choices_use_hand_index", () => {
-    const result = handChoices({
-      ...none,
-      spellChoices: [{ handIndex: 2 }],
-      itemChoices: [1],
-      creatureAsItemChoices: [4],
-    });
-    assert.deepEqual([...result.selectable].sort(), [1, 2, 4]);
-  });
-
-  it("discard_selects_every_card", () => {
-    const result = handChoices({
-      ...none,
-      actionChoices: ["DISCARD_CARD"],
-      handCount: 3,
-    });
-    assert.deepEqual([...result.selectable].sort(), [0, 1, 2]);
-  });
-});
 
 describe("turnBubble", () => {
   it("own_turn_says_you", () => {
