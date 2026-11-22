@@ -161,7 +161,7 @@ describe("tileSymbol（マスの記号）", () => {
     assert.equal(tileSymbol(land("MULTI")), undefined);
   });
 
-  it("拠点は城、チェックポイントは門、施設 4 つはそれぞれの記号", () => {
+  it("拠点は城、チェックポイントは旗、施設 4 つはそれぞれの記号", () => {
     assert.equal(tileSymbol(tile({ __typename: "BaseTile" })), "base");
     assert.equal(
       tileSymbol(tile({ __typename: "CheckpointTile" })),

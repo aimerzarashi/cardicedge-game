@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   cameraReturnsAfter,
+  checkpointMarks,
   closesUpBefore,
   closeUpPosition,
   frameCardInput,
@@ -9,6 +10,7 @@ import {
   headingsFromEvents,
   holdAfterMs,
   justRolled,
+  lapBonusShown,
   MOTION_SPEED_LABELS,
   magicText,
   motionDurationMs,
@@ -648,5 +650,50 @@ describe("othersHandPick", () => {
       screenEventDurationMs(placed, frame, null, 1),
       screenEventDurationMs(placed),
     );
+  });
+});
+
+describe("checkpointMarks", () => {
+  const tiles = [
+    { __typename: "BaseTile", x: 0, y: 0 },
+    { __typename: "CheckpointTile", x: 2, y: 0 },
+    { __typename: "LandTile", x: 1, y: 0 },
+    { __typename: "CheckpointTile", x: 4, y: 4 },
+  ];
+
+  it("marks_every_checkpoint_in_board_order_and_fills_passed_ones", () => {
+    assert.deepEqual(checkpointMarks(tiles, [{ x: 4, y: 4 }], { x: 4, y: 4 }), [
+      { x: 2, y: 0, passed: false, just: false },
+      { x: 4, y: 4, passed: true, just: true },
+    ]);
+  });
+});
+
+describe("lapBonusShown", () => {
+  it("lap_completed_shows_the_total_and_breakdown_from_core", () => {
+    assert.deepEqual(
+      lapBonusShown({
+        __typename: "MatchLapCompletedEvent",
+        revision: 3,
+        participant: 1,
+        magic: 380,
+        lapBonus: 300,
+        territoryBonus: 80,
+        territoryCount: 4,
+        lapBonusPerTerritory: 20,
+      } as unknown as Parameters<typeof lapBonusShown>[0]),
+      {
+        participant: 1,
+        magic: 380,
+        lapBonus: 300,
+        territoryBonus: 80,
+        territoryCount: 4,
+        perTerritory: 20,
+      },
+    );
+  });
+
+  it("other_events_show_nothing", () => {
+    assert.equal(lapBonusShown(null), null);
   });
 });
