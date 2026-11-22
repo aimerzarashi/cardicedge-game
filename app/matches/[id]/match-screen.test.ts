@@ -498,12 +498,13 @@ describe("startFrame", () => {
     }
   });
 
-  it("first_in_turn_order_starts_and_hands_are_kept_from_the_opened_frame", () => {
+  it("first_in_turn_order_starts_with_empty_hands_filled_by_the_dealt_event", () => {
     const frame = startFrame(latest, { x: 0, y: 0 }, 600);
     assert.equal(frame.currentParticipant, 1);
+    // 手札は配った出来事（hands）で入るので、空から始める（game#134）
     assert.deepEqual(
       frame.participants.map((participant) => participant.hand),
-      [[{ id: "a" }], [{ id: "c" }]],
+      [[], []],
     );
   });
 });
