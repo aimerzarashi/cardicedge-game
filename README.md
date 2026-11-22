@@ -59,6 +59,14 @@ game が前提にする core の版は Makefile の `CORE_VERSION` に書く。�
 
 `make test` はプロジェクト名 `game-test` で、専用の core・DB（`CORE_VERSION` のイメージ）と本番用イメージ（`.build/Dockerfile`）の game を起動し、終了後に破棄する。テストは開発用イメージの game-test-runner から実行する。
 開発用の環境とはコンテナ・ネットワーク・DB が別で、ホストにポートも公開しないため、開発用を起動したままでも実行できる。
+ただし、CPU の少ない機械（6 コア）で開発の環境（core・game・studio）や studio の `make test` と重ねると、負荷で待ちが時間切れになって落ちることがある（studio#106 で起きた）。落ちたら、重なっていないかを先に確かめる。
+
+E2E は `SPEC` で spec のファイルを選んで流せる（渡さなければすべて。どの差分で何を流すかは CLAUDE.md の「テスト」。game#136）。単体テストはいつも流す。
+
+```sh
+make test SPEC=tests/boards.spec.ts
+make test SPEC="tests/matches.spec.ts tests/rooms.spec.ts"
+```
 core の DB は、core と同じく studio 用・game 用の 2 つ（core_studio・core_game。core_game は local/core-db の初期化の SQL で作る）。
 スターターの配布まで進むよう、core-publish-master（使い捨ての psql）が core_game に公開中のカード・スターターデッキ 2 つ・game_rules・ボードを入れる（`local/core-master/master.sql`。本番は core の `make publish-master` が studio から写す）。core はこれが済んでから起動する。
 

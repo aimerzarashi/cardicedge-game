@@ -127,9 +127,14 @@ test-unit:
 	status=$$?; \
 	$(TEST_COMPOSE) --profile runner down -v; exit $$status
 
+# SPEC に spec のファイルを渡すと、その E2E だけを流す（例: make test SPEC=tests/boards.spec.ts。空白で区切って複数）。
+# 渡さなければすべて。どの差分で何を流すかは CLAUDE.md の「テスト」。環境の起動を変えず、ランナーが playwright test に
+# そのまま渡すだけにしているのは、絞っても前準備・入口・認証の条件をすべて流すときと同じにするため（game#136）
+SPEC ?=
+
 .PHONY: test
 test: test-unit
-	$(TEST_COMPOSE) up -d --build --wait && $(TEST_COMPOSE) run --rm --build game-test-runner; \
+	$(TEST_COMPOSE) up -d --build --wait && $(TEST_COMPOSE) run --rm --build -e SPEC="$(SPEC)" game-test-runner; \
 	status=$$?; \
 	if [ $$status -ne 0 ]; then CORE_VERSION=$(CORE_VERSION) scripts/save-test-failure.sh docker compose $(TEST_PROJECT); fi; \
 	$(TEST_COMPOSE) --profile runner down -v; exit $$status
