@@ -58,7 +58,10 @@ import {
   CARD_BURST_MS,
   CARD_FLIGHT_MS,
   CARD_RETURN_MS,
-  CONQUEROR_RISE_MS,
+  CONQUEROR_SETTLE_MS,
+  CONQUEROR_STRIKE_MS,
+  CONQUEST_STAGE_MS,
+  CONQUEST_STAGES,
   cameraReturnsAfter,
   cameraStaysFor,
   cardMotionPhaseAt,
@@ -98,6 +101,7 @@ import {
   showsBattleResult,
   showsCenterDice,
   startFrame,
+  TERRITORY_CLAIM_MS,
   tileEffectKind,
   turnBubble,
 } from "./match-screen";
@@ -353,16 +357,18 @@ export function MatchScreenView({
   const cardFlying = cardPhase === "fly" || cardPhase === "burst";
   // 選んだカードが手札を離れている間（手札の元の場所を空ける）。スペルは中央で見せる間も
   const cardAway = cardFlying || cardPhase === "show";
-  // 侵略で守るクリーチャーを倒したら、結果の札の後に、盤面で倒れて攻めたクリーチャーが起き上がるのを見せる（game#133）。
-  // 札を見せる間は再生の lead（速さの倍率）、盤面の段は見せる間（見せる間の倍率）で、再生の待ちと同じに区切る
+  // 侵略で守るクリーチャーを倒したら、結果の札の後に、盤面で攻めたクリーチャーが飛び込んで守るクリーチャーを倒し、マスの色が
+  // 攻めた側に変わってから、攻めたクリーチャーが真ん中へ移るのを見せる（game#133・game#137）。札を見せる間は再生の lead（速さの倍率）、盤面の段は見せる間（見せる間の倍率）で、
+  // 再生の待ちと同じに区切る。最後の段（引く）は終わりを数えない
   const conquest = motion === "none" ? null : conquestShown(last, frame);
+  let conquestEnd = RESULT_HOLD_MS * factor;
   const conquestEndsKey = conquest
     ? [
-        RESULT_HOLD_MS * factor,
-        RESULT_HOLD_MS * factor + CAMERA_MOVE_MS * cameraFactor,
-        RESULT_HOLD_MS * factor +
-          (CAMERA_MOVE_MS + DEFENDER_FALL_MS + CONQUEROR_RISE_MS) *
-            cameraFactor,
+        conquestEnd,
+        ...CONQUEST_STAGE_MS.slice(0, -1).map((ms) => {
+          conquestEnd += ms * cameraFactor;
+          return conquestEnd;
+        }),
       ].join(",")
     : "";
   const [conquestClock, setConquestClock] = useState({ revision: 0, step: 0 });
@@ -382,7 +388,7 @@ export function MatchScreenView({
   }, [lastRevision, conquestEndsKey]);
   const conquestStage = !conquest
     ? null
-    : ((["result", "zoom", "fall", "back"] as const)[
+    : ((["result", ...CONQUEST_STAGES] as const)[
         conquestClock.revision === lastRevision ? conquestClock.step : 0
       ] ?? "back");
   const mover =
@@ -945,17 +951,23 @@ export function MatchScreenView({
     (cardPhase === "return" || cardFlying)
       ? { ...placingAt, kind: "lift" as const, key: `lift-${placing.revision}` }
       : null;
+  // 奪ったマス: 倒れ終えるまでは守った側の色で描き、色を移してから攻めた立ち絵を真ん中へ移す（game#137）
   const fallen =
     conquest &&
     battleCards &&
-    (conquestStage === "fall" || conquestStage === "back")
+    conquestStage &&
+    conquestStage !== "result" &&
+    conquestStage !== "back"
       ? {
           ...conquest,
-          kind: "fall" as const,
-          key: `fall-${lastRevision}`,
+          kind: "conquest" as const,
+          stage: conquestStage,
+          key: `conquest-${lastRevision}`,
           color: participantColor(battleCards.defenderSeat),
           fallMs: DEFENDER_FALL_MS * cameraFactor,
-          riseMs: CONQUEROR_RISE_MS * cameraFactor,
+          claimMs: TERRITORY_CLAIM_MS * cameraFactor,
+          strikeMs: CONQUEROR_STRIKE_MS * cameraFactor,
+          settleMs: CONQUEROR_SETTLE_MS * cameraFactor,
         }
       : null;
 

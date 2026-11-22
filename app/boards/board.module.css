@@ -546,6 +546,148 @@
   }
 }
 
+/* 侵略で奪ったマス（game#137）。攻めた立ち絵が真上から飛び込んで着地し（着地の所で閃光。2026-11-22 オーナー「真上から」）、守る立ち絵を
+   左へ弾き飛ばして倒す。その間は守る立ち絵の右に並び、今の持ち主の色の光の輪が足元から広がってマスの色が移った後に、
+   真ん中へ移る（2026-11-22 オーナー「戦闘があったので、破壊した様子をボード上でも」） */
+.claim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 30% 60%,
+    color-mix(in srgb, var(--claim-color) 85%, transparent) 0 30%,
+    color-mix(in srgb, var(--claim-color) 0%, transparent) 60%
+  );
+  animation: claim 500ms ease-out both;
+}
+@keyframes claim {
+  0% {
+    transform: scale(0.1);
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+.strike {
+  transform-origin: 50% 100%;
+  animation: strike var(--strike-ms, 400ms) cubic-bezier(0.55, 0, 0.9, 0.5) both;
+}
+@keyframes strike {
+  0% {
+    translate: 12px -40px;
+    scale: 1;
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  70% {
+    translate: 12px 0;
+    scale: 1.15 0.8;
+  }
+  85% {
+    translate: 12px -4px;
+    scale: 0.95 1.08;
+  }
+  100% {
+    translate: 12px 0;
+    scale: 1;
+  }
+}
+.beside {
+  translate: 12px 0;
+}
+.settle {
+  animation: settle var(--settle-ms, 400ms) cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+@keyframes settle {
+  0% {
+    translate: 12px 0;
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+/* 体当たりされた守る立ち絵: 当たった所（飛び込む動きの 7 割）で大きく揺れる */
+.struck {
+  transform-origin: 50% 100%;
+  animation: struck var(--strike-ms, 400ms) linear both;
+}
+@keyframes struck {
+  0%,
+  68% {
+    transform: none;
+    filter: none;
+  }
+  76% {
+    transform: translateX(-5px) rotate(-14deg);
+    filter: brightness(1.8);
+  }
+  88% {
+    transform: translateX(-2px) rotate(-6deg);
+  }
+  100% {
+    transform: translateX(-3px) rotate(-8deg);
+  }
+}
+/* 弾き飛ばされた守る立ち絵: 左へ飛ばされながら倒れ、薄れて消える */
+.knocked {
+  transform-origin: 50% 100%;
+  animation: knocked var(--fall-ms, 600ms) cubic-bezier(0.2, 0.7, 0.4, 1) both;
+}
+@keyframes knocked {
+  0% {
+    transform: translateX(-3px) rotate(-8deg);
+    opacity: 1;
+  }
+  60% {
+    transform: translate(-16px, -6px) rotate(-70deg);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-22px, 2px) rotate(-95deg);
+    opacity: 0;
+  }
+}
+/* 体当たりの閃光: 当たった所までは隠しておき、そこから広がって消える */
+.strikeImpact {
+  animation: strikeImpact calc(var(--strike-ms, 400ms) + 400ms) ease-out both;
+}
+@keyframes strikeImpact {
+  0%,
+  34% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  36% {
+    transform: scale(0.2);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .claim,
+  .strikeImpact {
+    display: none;
+  }
+  .strike,
+  .settle,
+  .struck,
+  .knocked {
+    animation: none;
+  }
+}
+
 /* 侵略で倒された守るクリーチャー: 足元を軸に左右に揺れてから後ろへ倒れ、薄れて消える。倒れたところでインクの粒を散らす
    （game#133）。今の領地の立ち絵は、倒れ終えるまで寝かせてから起き上がる（board-grid.tsx の fall） */
 .fallen {
