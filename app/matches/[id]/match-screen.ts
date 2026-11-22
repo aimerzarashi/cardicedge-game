@@ -621,3 +621,53 @@ export function justRolled(frame: MatchFrame | undefined): boolean {
     frame.remainingSteps === frame.dice
   );
 }
+
+// カーソルを合わせて（フォーカスを当てて）から、右の欄にカードの裏を出すまでの待ち（盤面の上でカーソルを動かすだけで欄が
+// ちらつかないように。2026-11-22 オーナー。game#129）
+export const INSPECT_DELAY_MS = 200;
+
+// カーソルを合わせたもの。手札は自分の手札の何枚目か、領地はマスの位置
+export type InspectTarget =
+  | { kind: "hand"; index: number }
+  | { kind: "territory"; x: number; y: number };
+
+// 右の欄に出す中身（見出し・添える一言・カード）。合わせたものが無くなっていたら（使った・倒された）null
+export function inspectedPanel(
+  target: InspectTarget | null,
+  frame: MatchFrame,
+  hand: FrameCard[],
+): {
+  kind: InspectTarget["kind"];
+  key: string;
+  title: string;
+  note: string;
+  card: FrameCard;
+} | null {
+  if (!target) return null;
+  if (target.kind === "hand") {
+    const card = hand[target.index];
+    return card
+      ? {
+          kind: "hand",
+          key: `hand-${target.index}-${card.id}`,
+          title: "手札",
+          note: `${target.index + 1} 枚目`,
+          card,
+        }
+      : null;
+  }
+  const territory = frame.territories.find(
+    (candidate) =>
+      candidate.position.x === target.x && candidate.position.y === target.y,
+  );
+  if (!territory) return null;
+  const owner = frame.participants[territory.owner]?.avatar.name ?? "";
+  const maximum = territory.creature.card.hitPoints;
+  return {
+    kind: "territory",
+    key: `territory-${target.x}-${target.y}-${territory.creature.id}`,
+    title: "領地のクリーチャー",
+    note: `${owner}の領地・レベル ${territory.level}・HP ${territory.creature.hitPoints}${maximum === undefined ? "" : ` / ${maximum}`}・通行料 ${territory.toll}`,
+    card: territory.creature.card,
+  };
+}

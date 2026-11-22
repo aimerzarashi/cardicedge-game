@@ -72,6 +72,9 @@ import {
   headingsFromEvents,
   holdAfterMs,
   holdFactor,
+  INSPECT_DELAY_MS,
+  type InspectTarget,
+  inspectedPanel,
   justRolled,
   lapBonusShown,
   MOTION_SPEED_LABELS,
@@ -590,6 +593,17 @@ export function MatchScreenView({
   const [chosenCard, setChosenCard] = useState<number | null>(null);
   // 手札を選ぶ場面でないときに、「手札 N 枚」のボタンで広げて見る
   const [handOpen, setHandOpen] = useState(false);
+  // カーソルを合わせた（フォーカスを当てた）手札・領地。少し待ってから右の欄にカードの裏を出し、外したらすぐ戻す（game#129）
+  const [inspecting, setInspecting] = useState<InspectTarget | null>(null);
+  const [inspected, setInspected] = useState<InspectTarget | null>(null);
+  useEffect(() => {
+    if (!inspecting) {
+      setInspected(null);
+      return;
+    }
+    const timer = setTimeout(() => setInspected(inspecting), INSPECT_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [inspecting]);
   const scene = battleScene(frame);
   // 戦闘の画面は、結果の札を見せている間（次の出来事を待たせている間）だけ結果を出し、次の出来事を当てたら閉じる（その後の
   // コマの動きを隠さないため。戦闘の値は次の侵略まで残るが、対戦の画面では出し続けない。2026-11-20 オーナー）
@@ -737,6 +751,7 @@ export function MatchScreenView({
       : turn;
   const battle = battleOnView(frame);
   const chosen = chosenCard === null ? undefined : hand[chosenCard];
+  const inspectedCard = inspectedPanel(inspected, frame, hand);
   // ほかの人（NPC を含む）が手札から選ぶ出来事を当てる前は、自分の番と同じく、その人の手札を同じ印で広げ、選んだカードを光らせる
   // （game#124）。自分の手札を出している間は出さない。始まりからの再生の間も、配った出来事で手札の中身が入るので出す（game#134）
   const othersPick = showsHand ? null : othersHandPick(next, frame, myIndex);
@@ -857,6 +872,11 @@ export function MatchScreenView({
             : null;
         })()}
         cameraInset={cameraInset}
+        onInspect={(position) =>
+          setInspecting(
+            position && { kind: "territory", x: position.x, y: position.y },
+          )
+        }
         tiles={board.tiles.map((tile) => {
           const changed = frame.landElements.find(
             (candidate) =>
@@ -1046,21 +1066,45 @@ export function MatchScreenView({
       </section>
 
       <aside className={styles.side} aria-label="選んだものと操作">
-        {chosen && (
+        {inspectedCard ? (
+          // カーソルを合わせた手札・領地のカードの裏。押して選んだ手札より前に出し、外すと選んだ手札の表示に戻る（game#129）
           <section
             className={`${styles.panel} ${styles.detail}`}
-            data-selected="true"
-            aria-label="選んだ手札"
+            aria-label={inspectedCard.title}
+            data-testid="inspected-card"
           >
             <h2 className={styles.panelTitle}>
-              選んだ手札<small>{(chosenCard ?? 0) + 1} 枚目</small>
+              {inspectedCard.title}
+              {inspectedCard.kind === "hand" && (
+                <small>{inspectedCard.note}</small>
+              )}
             </h2>
+            {inspectedCard.kind === "territory" && (
+              <p className={styles.inspectNote}>{inspectedCard.note}</p>
+            )}
             <Card
-              key={`${chosen.id}-${chosenCard}`}
-              face={cardFace(frameCardInput(chosen))}
+              key={inspectedCard.key}
+              face={cardFace(frameCardInput(inspectedCard.card))}
               initialSide="back"
             />
           </section>
+        ) : (
+          chosen && (
+            <section
+              className={`${styles.panel} ${styles.detail}`}
+              data-selected="true"
+              aria-label="選んだ手札"
+            >
+              <h2 className={styles.panelTitle}>
+                選んだ手札<small>{(chosenCard ?? 0) + 1} 枚目</small>
+              </h2>
+              <Card
+                key={`${chosen.id}-${chosenCard}`}
+                face={cardFace(frameCardInput(chosen))}
+                initialSide="back"
+              />
+            </section>
+          )
         )}
         {picking ||
         (caughtUp &&
@@ -1115,6 +1159,11 @@ export function MatchScreenView({
                     ? "選べない"
                     : undefined,
               }))}
+              onInspect={(key) =>
+                setInspecting(
+                  key === null ? null : { kind: "hand", index: Number(key) },
+                )
+              }
               onSelect={(key) => {
                 // 戦闘のアイテム選びでは、カードを押しても選ばれない（番号で選ぶ）
                 if (!picking) {

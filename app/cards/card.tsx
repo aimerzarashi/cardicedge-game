@@ -280,6 +280,7 @@ export function HandCards({
   cards,
   label = "手札",
   onSelect,
+  onInspect,
 }: {
   cards: {
     key: string;
@@ -291,6 +292,8 @@ export function HandCards({
   }[];
   label?: string;
   onSelect?: (key: string) => void;
+  // カーソルを合わせた・フォーカスを当てた（外したら null）。対戦の画面が右の欄にカードの裏を出す（game#129）
+  onInspect?: (key: string | null) => void;
 }) {
   function moveFocus(event: KeyboardEvent<HTMLUListElement>) {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
@@ -326,6 +329,10 @@ export function HandCards({
               aria-label={`${card.number !== undefined ? `${card.number} 番 ` : ""}${card.face.name} コスト ${card.face.cost.magic} 希少度 ${card.face.rarity}${card.reason ? `（${card.reason}）` : ""}`}
               aria-pressed={state === "selected"}
               onClick={() => onSelect?.(card.key)}
+              onPointerEnter={onInspect && (() => onInspect(card.key))}
+              onPointerLeave={onInspect && (() => onInspect(null))}
+              onFocus={onInspect && (() => onInspect(card.key))}
+              onBlur={onInspect && (() => onInspect(null))}
             >
               <div className={styles.inner}>
                 <Front face={card.face} />

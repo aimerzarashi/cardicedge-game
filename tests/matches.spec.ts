@@ -141,7 +141,7 @@ test("対戦の画面の操作だけでラウンドの上限まで進めると�
   ).toBeVisible();
 });
 
-test("空いている土地に止まるとクリーチャーを配置でき、盤面と領地の欄に出る", async ({
+test("空いている土地に止まるとクリーチャーを配置でき、盤面と領地の欄に出て、対戦の画面で領地・手札に合わせるとカードの裏が出る", async ({
   page,
   request,
 }) => {
@@ -199,6 +199,30 @@ test("空いている土地に止まるとクリーチャーを配置でき、�
       })
       .first(),
   ).toBeVisible();
+
+  // 対戦の画面で、領地にフォーカスを当てる・手札にカーソルを合わせると、右の欄にカードの裏が出て、外すと消える（game#129）。
+  // 領地はフォーカスで確かめる（盤面はカメラで動くので、カーソルを当てる位置が定まらない）
+  await page.goto(page.url().replace(/\/debug$/, ""));
+  const inspected = page.getByTestId("inspected-card");
+  const territory = page
+    .getByRole("button", {
+      name: new RegExp(`領地 \\d+ レベル 1 ${creature} 通行料 60`),
+    })
+    .first();
+  await territory.focus();
+  await expect(inspected).toContainText("領地のクリーチャー");
+  await expect(inspected).toContainText(
+    /部屋用の領地・レベル 1・HP \d+ \/ \d+・通行料 60/,
+  );
+  await expect(inspected).toContainText(creature);
+  await territory.blur();
+  await expect(inspected).toHaveCount(0);
+  await page.getByRole("button", { name: /^手札 \d+ 枚$/ }).click();
+  const card = page.getByRole("list", { name: "手札" }).getByRole("button");
+  await card.first().hover();
+  await expect(inspected).toContainText("手札1 枚目");
+  await page.getByTestId("match-round").hover();
+  await expect(inspected).toHaveCount(0);
 });
 
 test("自分が参加しない全員 NPC の部屋では、NPC どうしの対戦を最後まで見られ、操作は出ず、部屋は次を決める状態になる", async ({

@@ -73,7 +73,8 @@ export type FrameTerritory = {
   creature: {
     id: number;
     hitPoints: number;
-    card: { id: string; name: string; attack: number };
+    // カードの性能すべて（対戦の画面で、領地にカーソルを合わせるとカードの裏を出す。game#129）
+    card: FrameCard;
   };
 };
 
@@ -418,11 +419,7 @@ function conquered(
       newTerritory(frame, position, seat, {
         id: creature,
         hitPoints: event.territoryHitPoints ?? 0,
-        card: {
-          id: invasion.card.id,
-          name: invasion.card.name,
-          attack: invasion.card.attack ?? 0,
-        },
+        card: invasion.card,
       }),
     ],
   };
@@ -657,7 +654,7 @@ function applyFact(
             creature: {
               id: creature,
               hitPoints: card.hitPoints ?? 0,
-              card: { id: card.id, name: card.name, attack: card.attack ?? 0 },
+              card,
             },
           },
         ],
@@ -1066,11 +1063,7 @@ function applyFact(
                 creature: {
                   id: creature,
                   hitPoints: card.hitPoints ?? 0,
-                  card: {
-                    id: card.id,
-                    name: card.name,
-                    attack: card.attack ?? 0,
-                  },
+                  card,
                 },
               }
             : territory,

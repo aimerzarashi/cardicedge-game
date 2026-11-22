@@ -90,6 +90,7 @@ export function BoardGrid({
   cameraInset = { top: 0, right: 0, bottom: 0, left: 0 },
   tileEffect,
   statsCycleMs,
+  onInspect,
 }: {
   width: number;
   height: number;
@@ -128,6 +129,9 @@ export function BoardGrid({
   // 領地の通行料と AT・HP の表示を、この間隔（ms）ごとに自動で切り替える（対戦の画面。game#125）。手で切り替えたら、そこから数え直す。
   // デバッグの画面は渡さない（手で切り替える流れを E2E で確かめていて、勝手に切り替わると確かめられないため）
   statsCycleMs?: number;
+  // 領地にカーソルを合わせた・フォーカスを当てた（外したら null）。対戦の画面が右の欄にクリーチャーのカードの裏を出す（game#129）。
+  // 渡すと、押せない領地のマスも aria-disabled にしてフォーカスを当てられるようにする（disabled ではフォーカスが当たらないため）
+  onInspect?: (position: Position | null) => void;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   // 見るだけの切り替えなのでイベントにせず、ここで持つ（開き直すと通行料の表示に戻る）
@@ -364,6 +368,7 @@ export function BoardGrid({
                   ? tileEffect
                   : undefined
               }
+              onInspect={onInspect}
             />
           ) : (
             <span key={key} />
@@ -621,6 +626,7 @@ function TileButton({
   selected,
   onSelect,
   effect,
+  onInspect,
 }: {
   position: Position;
   tile: Tile;
@@ -634,7 +640,9 @@ function TileButton({
   selected: boolean;
   onSelect: ((position: Position) => void) | undefined;
   effect?: TileEffect;
+  onInspect?: (position: Position | null) => void;
 }) {
+  const inspectable = onInspect !== undefined && territory !== undefined;
   const text = tileText(tile, pair);
   const tollTaken = effect?.kind === "toll" ? effect.key : undefined;
   const heading = pieces.find((piece) => piece.heading)?.heading;
@@ -663,12 +671,17 @@ function TileButton({
       type="button"
       className={`${styles.tile} ${mark}`}
       aria-label={`${tileName(position, tile, pair)}${territoryName}${pieceNames && ` ${pieceNames}`}`}
-      disabled={onSelect === undefined}
+      disabled={onSelect === undefined && !inspectable}
+      aria-disabled={onSelect === undefined && inspectable ? true : undefined}
       data-selectable={onSelect !== undefined ? "true" : undefined}
       data-previewed={previewed ? "true" : undefined}
       data-selected={selected ? "true" : undefined}
       data-leveled={(territory?.level ?? landLevel) > 1 || undefined}
       onClick={() => onSelect?.(position)}
+      onPointerEnter={inspectable ? () => onInspect(position) : undefined}
+      onPointerLeave={inspectable ? () => onInspect(null) : undefined}
+      onFocus={inspectable ? () => onInspect(position) : undefined}
+      onBlur={inspectable ? () => onInspect(null) : undefined}
       style={{
         ...paint(tile),
         ...tileSide(territory?.color, territory?.level ?? landLevel),
