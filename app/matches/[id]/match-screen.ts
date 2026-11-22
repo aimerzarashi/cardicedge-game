@@ -2,6 +2,7 @@
 import type { MatchAction, MatchPhase } from "@/graphql/graphql";
 import type { CardInput } from "../../cards/card-face.ts";
 import { MATCH_PHASE_LABELS } from "../../messages.ts";
+import { itemPickNumbers } from "./battle-stage.ts";
 import {
   eventDurationMs,
   type FrameCard,
@@ -70,7 +71,8 @@ export function turnBubble(
   current: { index: number; name: string } | null,
   myIndex: number,
 ): { who: string; what: string } | null {
-  if (!current || !phase) return null;
+  // 終わった後は誰の番でもないので出さない（最後に振った目と残りの歩数も一緒に残って見えていた。2026-11-22 オーナー）
+  if (!current || !phase || phase === "ENDED") return null;
   return {
     who: current.index === myIndex ? "あなたの番" : `${current.name}の番`,
     what: MATCH_PHASE_LABELS[phase],
@@ -116,6 +118,8 @@ const LEAD_IN_MS: Record<string, number> = {
 
 // 当てた後に見せる間（当てたときに始まる動きの長さ ＋ 少し見せる）
 const HOLD_AFTER_MS: Record<string, number> = {
+  // 引いた: 引いたカードを大きく見せる間（自分も NPC も同じに見せる。NPC はすぐ次の出来事が来るので待たせる。game#124）
+  MatchCardDrawnEvent: 1200,
   // 配置: 立ち絵が台座から起き上がる 600ms ＋ 見せる
   MatchCreaturePlacedEvent: 1200,
   // 通行料: 名札が弾んで数が動く ＋ 見せる
@@ -204,29 +208,119 @@ export const RESULT_HOLD_MS = 1800;
 // 動き出さないようにする（2026-11-20 オーナー）
 export const DICE_SHOWN_MS = 1200;
 
+// 手札を広げて、選んだカードを光らせて見せる間（ms）
+export const OTHERS_HAND_SHOWN_MS = 1200;
+// 戦闘のアイテムを選ぶ前に、手札を見せる間（ms。プレイヤーが選ぶのと同じく少し待つ。2026-11-22 オーナー）
+export const OTHERS_ITEM_HAND_SHOWN_MS = 2000;
+
+// ほかの人（見ている人でない参加者）が手札から選ぶ出来事を当てる前に、自分の番と同じく、その人の手札を広げて見せるための値
+// （2026-11-22 オーナー。game#124）。NPC か人かでは分けない（NPC がプレイヤーと違うのは意思決定だけ。core の CLAUDE.md の
+// 「NPC とプレイヤーの扱い」）。選べた手札は、出来事に core が添えた選択肢（その時点の Match の選択肢と同じ。core#200）で、
+// 自分の番と同じ印（選べる・選べない、アイテムの番号・使えない）にする。戦闘のアイテムは、選んだものを伏せ札にするので光らせない
+export type OthersHandPick = {
+  participant: number;
+  // 選んだ手札（光らせる）。戦闘のアイテムは見せないので null
+  handIndex: number | null;
+  // 戦闘のアイテム選びか（手前の中央に出し、番号と「使えない」で見せる）
+  item: boolean;
+  // 選べた手札（アイテム選びでないとき）
+  selectable: Set<number>;
+  // アイテム選びで使えた手札と、その番号（自分の番と同じ itemPickNumbers の番号）
+  numbers: Map<number, number>;
+};
+
+export function othersHandPick(
+  event: PlayEvent | null,
+  frame: MatchFrame | undefined,
+  viewer: number,
+): OthersHandPick | null {
+  if (!event || !frame) return null;
+  const participant = event.participant;
+  if (participant == null || participant === viewer) return null;
+  const pick = (handIndex: number | null | undefined, choices: number[]) => ({
+    participant,
+    handIndex: handIndex ?? null,
+    item: false,
+    selectable: new Set(choices),
+    numbers: new Map<number, number>(),
+  });
+  const itemPick = (items: number[], creatures: number[]) => ({
+    participant,
+    handIndex: null,
+    item: true,
+    selectable: new Set<number>(),
+    numbers: new Map(
+      itemPickNumbers(items, creatures).map((choice) => [
+        choice.handIndex,
+        choice.number,
+      ]),
+    ),
+  });
+  switch (event.__typename) {
+    case "MatchCreaturePlacedEvent":
+      return pick(event.handIndex, event.placeChoices ?? []);
+    case "MatchTerritoryInvadedEvent":
+      return pick(event.handIndex, event.invadeChoices ?? []);
+    case "MatchSpellUsedEvent":
+      return pick(
+        event.handIndex,
+        (event.spellChoices ?? []).map((choice) => choice.handIndex),
+      );
+    case "MatchCreatureExchangedEvent":
+      return pick(
+        event.handIndex,
+        (event.exchangeChoices ?? []).map((choice) => choice.handIndex),
+      );
+    case "MatchCardDiscardedEvent":
+      // 捨てる場面は、手札のどれでも選べる（自分の番の handChoices と同じ）
+      return pick(
+        event.handIndex,
+        (frame.participants[participant]?.hand ?? []).map((_, index) => index),
+      );
+    case "MatchItemUsedEvent":
+    case "MatchCreatureUsedAsItemEvent":
+    case "MatchItemSkippedEvent":
+      return itemPick(
+        event.itemChoices ?? [],
+        event.creatureAsItemChoices ?? [],
+      );
+    default:
+      return null;
+  }
+}
+
 // 1 歩の待ちの内訳。lead は当てる前の間、hold は直前の出来事を見せる間とカメラが引く間
 function screenEventParts(
   event: PlayEvent,
   frame: MatchFrame | undefined,
   last: PlayEvent | null,
+  viewer: number,
 ): { lead: number; hold: number } {
   if (showsBattleResult(frame)) return { lead: RESULT_HOLD_MS, hold: 0 };
   if (justRolled(frame)) return { lead: DICE_SHOWN_MS, hold: 0 };
   // 続けて同じマスで起きるとき（通行料 → 手放す など）も、いったん引いてから次へ
   const back = cameraReturnsAfter(last) ? CAMERA_MOVE_MS : 0;
+  const others = othersHandPick(event, frame, viewer);
+  const othersHand =
+    others === null
+      ? 0
+      : others.item
+        ? OTHERS_ITEM_HAND_SHOWN_MS
+        : OTHERS_HAND_SHOWN_MS;
   return {
-    lead: LEAD_IN_MS[event.__typename] ?? eventDurationMs(event),
+    lead: (LEAD_IN_MS[event.__typename] ?? eventDurationMs(event)) + othersHand,
     hold: holdAfterMs(last) + back,
   };
 }
 
-// event は次に当てる出来事、frame は当てる前のフレーム、last は直前に当てた出来事
+// event は次に当てる出来事、frame は当てる前のフレーム、last は直前に当てた出来事、viewer は見ている人（参加していなければ -1）
 export function screenEventDurationMs(
   event: PlayEvent,
   frame?: MatchFrame,
   last: PlayEvent | null = null,
+  viewer = -1,
 ): number {
-  const { lead, hold } = screenEventParts(event, frame, last);
+  const { lead, hold } = screenEventParts(event, frame, last, viewer);
   return lead + hold;
 }
 
@@ -246,7 +340,7 @@ export function stepHeading(
 // （core が NPC の番を先に進めるので、開いた時点から再生すると NPC の最初の動きが見えなかった。2026-11-20 オーナー）。
 // 全員が拠点に立ち、魔力と総魔力は開始時の魔力、領地もレベルも無く、ラウンド 1 で順番の最初の人の番。参加者・ボード・順番は
 // 開いた時点の値と同じ。手札だけは始まりの中身がイベントに無い（配った枚数だけ）ので、開いた時点の手札のままにする
-// （再生するのは始まった直後の自分より前の NPC の番だけで、自分の手札は変わらず、NPC の手札は画面に出さない）。
+// （再生するのは始まった直後の自分より前の NPC の番だけで、自分の手札は変わらない。NPC の手札は中身が正しくないので、開いた時点の版に届くまで画面に出さない。game#124）。
 // 開いた時点の版まで再生したら、開いた時点のフレームにそろえ直す（use-match-playback.ts）ので、途中の違いは残らない
 export function startFrame(
   latest: MatchFrame,
@@ -340,8 +434,9 @@ export function motionDurationMs(
   frame: MatchFrame,
   speed: MotionSpeed,
   last: PlayEvent | null = null,
+  viewer = -1,
 ): number {
-  const { lead, hold } = screenEventParts(event, frame, last);
+  const { lead, hold } = screenEventParts(event, frame, last, viewer);
   return Math.round(lead * SPEED_FACTORS[speed] + hold * HOLD_FACTORS[speed]);
 }
 
@@ -367,6 +462,13 @@ export function showsBattleResult(frame: MatchFrame | undefined): boolean {
 }
 
 // サイコロを振った直後か（まだ 1 歩も歩いていない）。サイコロを大きく見せている間
+// 中央にサイコロを出すか。振ってから歩き終えるまで（進む歩数が残っている間）出したままにする。振った目はターンが終わるまで残るので、
+// 歩数で区切る（前は吹き出しに段階によらず添えていて、配置・侵略などサイコロと関係の無い場面にも数字が付き、何の数かわからなかった。
+// 2026-11-22 オーナー）
+export function showsCenterDice(frame: MatchFrame): boolean {
+  return frame.dice !== null && frame.remainingSteps > 0;
+}
+
 export function justRolled(frame: MatchFrame | undefined): boolean {
   return (
     frame !== undefined &&

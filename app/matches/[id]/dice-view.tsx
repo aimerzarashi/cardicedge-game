@@ -8,7 +8,16 @@ const SPIN_FACES = [3, 6, 2, 5, 1, 4];
 const SPIN_MS = 600;
 const SPIN_STEP_MS = 75;
 
-function Die({ value, spinning }: { value: number; spinning: boolean }) {
+function Die({
+  value,
+  spinning,
+  merged,
+}: {
+  value: number;
+  spinning: boolean;
+  // 振った後に 1 個にまとめるときの役目（total は合計を書いて残る、gone は寄って消える）
+  merged?: "total" | "gone";
+}) {
   const [step, setStep] = useState(0);
   const [done, setDone] = useState(!spinning);
   useEffect(() => {
@@ -27,7 +36,12 @@ function Die({ value, spinning }: { value: number; spinning: boolean }) {
     };
   }, [spinning]);
   return (
-    <span className={styles.die} data-done={done} aria-hidden>
+    <span
+      className={styles.die}
+      data-done={done}
+      data-merged={merged}
+      aria-hidden
+    >
       {done ? value : SPIN_FACES[step % SPIN_FACES.length]}
     </span>
   );
@@ -40,26 +54,45 @@ export function DiceView({
   total,
   spinning,
   small = false,
+  merged = false,
 }: {
   faces: number[];
   total: number;
   spinning: boolean;
   // 吹き出しの中に小さく出す
   small?: boolean;
+  // 1 個にまとめる（歩き始めたら、1 つ目のサイコロに合計を書き、ほかは寄せて消す。作り直さずに同じサイコロから動かして、
+  // 振った前後をつなげる。2026-11-22 オーナー）
+  merged?: boolean;
 }) {
   // 開いた時点は 1 個ずつの目が返らないので、合計を 1 個のサイコロの面に書く
   const values = faces.length > 0 ? faces : [total];
+  const label =
+    merged || values.length === 1
+      ? `サイコロの目 ${total}`
+      : `サイコロの目 ${values.join(" + ")} = ${total}`;
   return (
     <span
       className={styles.dice}
       data-small={small || undefined}
       role="img"
-      aria-label={`サイコロの目 ${values.join(" + ")}${values.length > 1 ? ` = ${total}` : ""}`}
+      aria-label={label}
       data-testid="match-dice-view"
     >
       {values.map((value, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: 振った順のサイコロ
-        <Die key={index} value={value} spinning={spinning} />
+        <Die
+          // biome-ignore lint/suspicious/noArrayIndexKey: 振った順のサイコロ
+          key={index}
+          value={merged && index === 0 ? total : value}
+          spinning={spinning}
+          merged={
+            !merged || values.length === 1
+              ? undefined
+              : index === 0
+                ? "total"
+                : "gone"
+          }
+        />
       ))}
     </span>
   );

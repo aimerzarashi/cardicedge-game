@@ -2417,6 +2417,10 @@ type MatchCreatureExchangedEvent implements MatchEvent {
 	手札の最後に戻ったカード（性能は対戦を始めたときの写し）
 	"""
 	returnedCard: CardInfo!
+	"""
+	この出来事の直前に、選んだ参加者が選べた交換（直前の Match.exchangeChoices と同じ）
+	"""
+	exchangeChoices: [MatchExchangeChoice!]!
 }
 """
 領地コマンドを使える自分の領地のクリーチャーを空き地へ動かした（行き先が領地になり、元の土地は空き地になる。土地のレベルはどちらも土地に残る）
@@ -2491,6 +2495,10 @@ type MatchCreaturePlacedEvent implements MatchEvent {
 	払った魔力
 	"""
 	cost: Int!
+	"""
+	この出来事の直前に、選んだ参加者が選べた配置できる手札の番号（直前の Match.placeChoices と同じ。再生で、誰の番でもプレイヤーの番と同じく選べる手札を出すため）
+	"""
+	placeChoices: [Int!]!
 }
 """
 戦闘の攻撃が 1 回当たった
@@ -2557,6 +2565,14 @@ type MatchCreatureUsedAsItemEvent implements MatchEvent {
 	払った魔力
 	"""
 	cost: Int!
+	"""
+	この出来事の直前に、選んだ参加者が選べたアイテムの手札の番号（直前の Match.itemChoices と同じ）
+	"""
+	itemChoices: [Int!]!
+	"""
+	この出来事の直前に、選んだ参加者が選べた援護に出せるクリーチャーの手札の番号（直前の Match.creatureAsItemChoices と同じ）
+	"""
+	creatureAsItemChoices: [Int!]!
 }
 """
 戦闘で、守るクリーチャーが破壊された（カードは持ち主の捨て札に入り、土地は空き地になる。レベルは土地に残る）
@@ -3015,6 +3031,14 @@ type MatchItemSkippedEvent implements MatchEvent {
 	出さなかった参加者（Match.participants の何番目か）
 	"""
 	participant: Int!
+	"""
+	この出来事の直前に、選んだ参加者が選べたアイテムの手札の番号（直前の Match.itemChoices と同じ）
+	"""
+	itemChoices: [Int!]!
+	"""
+	この出来事の直前に、選んだ参加者が選べた援護に出せるクリーチャーの手札の番号（直前の Match.creatureAsItemChoices と同じ）
+	"""
+	creatureAsItemChoices: [Int!]!
 }
 """
 戦闘に手札のアイテムを出した（攻める側も守る側も同じ。効果はまだ無い）
@@ -3048,6 +3072,14 @@ type MatchItemUsedEvent implements MatchEvent {
 	払った魔力
 	"""
 	cost: Int!
+	"""
+	この出来事の直前に、選んだ参加者が選べたアイテムの手札の番号（直前の Match.itemChoices と同じ）
+	"""
+	itemChoices: [Int!]!
+	"""
+	この出来事の直前に、選んだ参加者が選べた援護に出せるクリーチャーの手札の番号（直前の Match.creatureAsItemChoices と同じ）
+	"""
+	creatureAsItemChoices: [Int!]!
 }
 """
 領地コマンドを使える自分の領地の土地の属性を変えた（土地のレベルとクリーチャーはそのまま）
@@ -3861,6 +3893,10 @@ type MatchSpellUsedEvent implements MatchEvent {
 	払った魔力
 	"""
 	cost: Int!
+	"""
+	この出来事の直前に、選んだ参加者が選べたスペル（直前の Match.spellChoices と同じ）
+	"""
+	spellChoices: [MatchSpellChoice!]!
 }
 """
 領地（クリーチャーを配置した土地）
@@ -3976,6 +4012,10 @@ type MatchTerritoryInvadedEvent implements MatchEvent {
 	領地にいて、これから戦う守る側のクリーチャーのカード（性能は対戦を始めたときの写し）
 	"""
 	defendingCreatureCard: CardInfo!
+	"""
+	この出来事の直前に、選んだ参加者が選べた侵略に出せる手札の番号（直前の Match.invadeChoices と同じ）
+	"""
+	invadeChoices: [Int!]!
 }
 """
 魔力が負の間に自分の領地を手放した（クリーチャーは盤面から外れ、土地は空いてレベル 1 に戻る）

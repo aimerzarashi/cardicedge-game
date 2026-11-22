@@ -195,6 +195,13 @@ export type PlayEvent = {
   value?: number;
   card?: FrameCard;
   handIndex?: number;
+  // 手札から選んだ出来事に core が添える、その時点で選べた手札（Match の同じ名前の選択肢。core#200）
+  placeChoices?: number[];
+  invadeChoices?: number[];
+  spellChoices?: { handIndex: number }[];
+  exchangeChoices?: { handIndex: number }[];
+  itemChoices?: number[];
+  creatureAsItemChoices?: number[];
   creature?: number;
   checkpoint?: Position;
   magic?: number;

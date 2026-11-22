@@ -514,6 +514,9 @@ export const matchDebugEventsQuery = graphql(`
           }
           ... on MatchSpellUsedEvent {
             participant
+            spellChoices {
+              handIndex
+            }
             handIndex
             cost
             card {
@@ -674,6 +677,7 @@ export const matchDebugEventsQuery = graphql(`
           }
           ... on MatchCreaturePlacedEvent {
             participant
+            placeChoices
             handIndex
             card {
               __typename
@@ -819,6 +823,7 @@ export const matchDebugEventsQuery = graphql(`
           }
           ... on MatchTerritoryInvadedEvent {
             participant
+            invadeChoices
             handIndex
             card {
               __typename
@@ -966,6 +971,8 @@ export const matchDebugEventsQuery = graphql(`
           }
           ... on MatchItemUsedEvent {
             participant
+            itemChoices
+            creatureAsItemChoices
             handIndex
             card {
               __typename
@@ -1106,6 +1113,8 @@ export const matchDebugEventsQuery = graphql(`
           }
           ... on MatchCreatureUsedAsItemEvent {
             participant
+            itemChoices
+            creatureAsItemChoices
             handIndex
             card {
               __typename
@@ -1246,6 +1255,8 @@ export const matchDebugEventsQuery = graphql(`
           }
           ... on MatchItemSkippedEvent {
             participant
+            itemChoices
+            creatureAsItemChoices
           }
           ... on MatchBattleStartedEvent {
             attacker {
@@ -2329,6 +2340,9 @@ export const matchDebugEventsQuery = graphql(`
           }
           ... on MatchCreatureExchangedEvent {
             participant
+            exchangeChoices {
+              handIndex
+            }
             position {
               x
               y

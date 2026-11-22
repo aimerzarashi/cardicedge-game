@@ -1125,7 +1125,7 @@ export type MatchDebugEventsQuery = { matchEvents:
           , changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
         | { __typename: 'MatchCheckpointPassedEvent', participant: number, magic: number, revision: number, checkpoint: { x: number, y: number }, changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
         | { __typename: 'MatchCreatedEvent', revision: number, changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
-        | { __typename: 'MatchCreatureExchangedEvent', participant: number, handIndex: number, creature: number, cost: number, revision: number, position: { x: number, y: number }, card:
+        | { __typename: 'MatchCreatureExchangedEvent', participant: number, handIndex: number, creature: number, cost: number, revision: number, exchangeChoices: Array<{ handIndex: number }>, position: { x: number, y: number }, card:
             | { __typename: 'CreatureCardInfo', elements: Array<CreatureElement>, attack: number, hitPoints: number, itemRestrictions: Array<ItemCategory>, placementRestrictions: Array<BoardTileElement>, id: string, name: string, cost: number, rarity: CardRarity, effects: Array<
                 | { __typename: 'AttackModifierEffect', value: number, kind: EffectKind }
                 | { __typename: 'AttackMultiplierEffect', percent: number, kind: EffectKind, constraints: Array<{ elements: Array<CreatureElement>, kind: EffectConstraintKind }> }
@@ -1211,7 +1211,7 @@ export type MatchDebugEventsQuery = { matchEvents:
                | null }
           , changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
         | { __typename: 'MatchCreatureMovedEvent', participant: number, creature: number, revision: number, from: { x: number, y: number }, to: { x: number, y: number }, changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
-        | { __typename: 'MatchCreaturePlacedEvent', participant: number, handIndex: number, creature: number, cost: number, revision: number, card:
+        | { __typename: 'MatchCreaturePlacedEvent', participant: number, placeChoices: Array<number>, handIndex: number, creature: number, cost: number, revision: number, card:
             | { __typename: 'CreatureCardInfo', elements: Array<CreatureElement>, attack: number, hitPoints: number, itemRestrictions: Array<ItemCategory>, placementRestrictions: Array<BoardTileElement>, id: string, name: string, cost: number, rarity: CardRarity, effects: Array<
                 | { __typename: 'AttackModifierEffect', value: number, kind: EffectKind }
                 | { __typename: 'AttackMultiplierEffect', percent: number, kind: EffectKind, constraints: Array<{ elements: Array<CreatureElement>, kind: EffectConstraintKind }> }
@@ -1255,7 +1255,7 @@ export type MatchDebugEventsQuery = { matchEvents:
                | null }
           , position: { x: number, y: number }, changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
         | { __typename: 'MatchCreatureStruckEvent', striker: MatchBattleSide, attack: number, damage: number, remainingHitPoints: number, revision: number, changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
-        | { __typename: 'MatchCreatureUsedAsItemEvent', participant: number, handIndex: number, cost: number, revision: number, card:
+        | { __typename: 'MatchCreatureUsedAsItemEvent', participant: number, itemChoices: Array<number>, creatureAsItemChoices: Array<number>, handIndex: number, cost: number, revision: number, card:
             | { __typename: 'CreatureCardInfo', elements: Array<CreatureElement>, attack: number, hitPoints: number, itemRestrictions: Array<ItemCategory>, placementRestrictions: Array<BoardTileElement>, id: string, name: string, cost: number, rarity: CardRarity, effects: Array<
                 | { __typename: 'AttackModifierEffect', value: number, kind: EffectKind }
                 | { __typename: 'AttackMultiplierEffect', percent: number, kind: EffectKind, constraints: Array<{ elements: Array<CreatureElement>, kind: EffectConstraintKind }> }
@@ -1423,8 +1423,8 @@ export type MatchDebugEventsQuery = { matchEvents:
                | null }
           , changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
         | { __typename: 'MatchInvasionSucceededEvent', participant: number, creature: number, territoryHitPoints: number, revision: number, position: { x: number, y: number }, changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
-        | { __typename: 'MatchItemSkippedEvent', participant: number, revision: number, changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
-        | { __typename: 'MatchItemUsedEvent', participant: number, handIndex: number, cost: number, revision: number, card:
+        | { __typename: 'MatchItemSkippedEvent', participant: number, itemChoices: Array<number>, creatureAsItemChoices: Array<number>, revision: number, changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
+        | { __typename: 'MatchItemUsedEvent', participant: number, itemChoices: Array<number>, creatureAsItemChoices: Array<number>, handIndex: number, cost: number, revision: number, card:
             | { __typename: 'CreatureCardInfo', elements: Array<CreatureElement>, attack: number, hitPoints: number, itemRestrictions: Array<ItemCategory>, placementRestrictions: Array<BoardTileElement>, id: string, name: string, cost: number, rarity: CardRarity, effects: Array<
                 | { __typename: 'AttackModifierEffect', value: number, kind: EffectKind }
                 | { __typename: 'AttackMultiplierEffect', percent: number, kind: EffectKind, constraints: Array<{ elements: Array<CreatureElement>, kind: EffectConstraintKind }> }
@@ -1493,7 +1493,7 @@ export type MatchDebugEventsQuery = { matchEvents:
               | { __typename: 'GainMagicSpellEffect' }
               | { __typename: 'MultipleDiceSpellEffect', count: number, turns: number }
              }, changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
-        | { __typename: 'MatchSpellUsedEvent', participant: number, handIndex: number, cost: number, revision: number, card:
+        | { __typename: 'MatchSpellUsedEvent', participant: number, handIndex: number, cost: number, revision: number, spellChoices: Array<{ handIndex: number }>, card:
             | { __typename: 'CreatureCardInfo', id: string, name: string, cost: number, rarity: CardRarity }
             | { __typename: 'ItemCardInfo', id: string, name: string, cost: number, rarity: CardRarity }
             | { __typename: 'SpellCardInfo', id: string, name: string, cost: number, rarity: CardRarity }
@@ -1545,7 +1545,7 @@ export type MatchDebugEventsQuery = { matchEvents:
             | { name: string }
             | { name: string }
           , changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
-        | { __typename: 'MatchTerritoryInvadedEvent', participant: number, handIndex: number, cost: number, revision: number, card:
+        | { __typename: 'MatchTerritoryInvadedEvent', participant: number, invadeChoices: Array<number>, handIndex: number, cost: number, revision: number, card:
             | { __typename: 'CreatureCardInfo', elements: Array<CreatureElement>, attack: number, hitPoints: number, itemRestrictions: Array<ItemCategory>, placementRestrictions: Array<BoardTileElement>, id: string, name: string, cost: number, rarity: CardRarity, effects: Array<
                 | { __typename: 'AttackModifierEffect', value: number, kind: EffectKind }
                 | { __typename: 'AttackMultiplierEffect', percent: number, kind: EffectKind, constraints: Array<{ elements: Array<CreatureElement>, kind: EffectConstraintKind }> }
@@ -3441,6 +3441,9 @@ export const MatchDebugEventsDocument = new TypedDocumentString(`
         }
         ... on MatchSpellUsedEvent {
           participant
+          spellChoices {
+            handIndex
+          }
           handIndex
           cost
           card {
@@ -3601,6 +3604,7 @@ export const MatchDebugEventsDocument = new TypedDocumentString(`
         }
         ... on MatchCreaturePlacedEvent {
           participant
+          placeChoices
           handIndex
           card {
             __typename
@@ -3746,6 +3750,7 @@ export const MatchDebugEventsDocument = new TypedDocumentString(`
         }
         ... on MatchTerritoryInvadedEvent {
           participant
+          invadeChoices
           handIndex
           card {
             __typename
@@ -3893,6 +3898,8 @@ export const MatchDebugEventsDocument = new TypedDocumentString(`
         }
         ... on MatchItemUsedEvent {
           participant
+          itemChoices
+          creatureAsItemChoices
           handIndex
           card {
             __typename
@@ -4033,6 +4040,8 @@ export const MatchDebugEventsDocument = new TypedDocumentString(`
         }
         ... on MatchCreatureUsedAsItemEvent {
           participant
+          itemChoices
+          creatureAsItemChoices
           handIndex
           card {
             __typename
@@ -4173,6 +4182,8 @@ export const MatchDebugEventsDocument = new TypedDocumentString(`
         }
         ... on MatchItemSkippedEvent {
           participant
+          itemChoices
+          creatureAsItemChoices
         }
         ... on MatchBattleStartedEvent {
           attacker {
@@ -5256,6 +5267,9 @@ export const MatchDebugEventsDocument = new TypedDocumentString(`
         }
         ... on MatchCreatureExchangedEvent {
           participant
+          exchangeChoices {
+            handIndex
+          }
           position {
             x
             y
