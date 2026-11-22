@@ -448,6 +448,104 @@
   }
 }
 
+/* ダメージのスペルが当たった立ち絵: 赤く光って大きく揺れる。マスは閃光で光り、光の輪が広がる。減った HP の数は大きく弾んで
+   浮かんで消える（2026-11-22 オーナー「もうちょっと派手に」。game#131） */
+.hit {
+  transform-origin: 50% 100%;
+  animation: hit 560ms ease-out;
+}
+@keyframes hit {
+  0%,
+  100% {
+    transform: none;
+    filter: none;
+  }
+  10% {
+    transform: translateX(-6px) rotate(-14deg) scale(1.08);
+    filter: drop-shadow(0 0 6px var(--danger)) brightness(1.8);
+  }
+  30% {
+    transform: translateX(6px) rotate(11deg);
+    filter: drop-shadow(0 0 4px var(--danger)) brightness(1.4);
+  }
+  50% {
+    transform: translateX(-4px) rotate(-7deg);
+  }
+  70% {
+    transform: translateX(2px) rotate(3deg);
+  }
+}
+.impact {
+  position: absolute;
+  inset: -20%;
+  z-index: 2;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    var(--paper-raised) 0 15%,
+    color-mix(in srgb, var(--honey) 85%, transparent) 35%,
+    color-mix(in srgb, var(--danger) 45%, transparent) 55%,
+    color-mix(in srgb, var(--danger) 0%, transparent) 70%
+  );
+  animation: impact 520ms ease-out both;
+}
+@keyframes impact {
+  0% {
+    transform: scale(0.2);
+    opacity: 1;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+.damage {
+  position: absolute;
+  z-index: 3;
+  top: -10px;
+  font-weight: 800;
+  font-size: 22px;
+  color: var(--danger);
+  text-shadow:
+    0 0 3px var(--paper-raised),
+    0 0 3px var(--paper-raised),
+    0 0 8px var(--paper-raised);
+  pointer-events: none;
+  animation: damageFloat 900ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes damageFloat {
+  0% {
+    translate: 0 8px;
+    scale: 0.4;
+    opacity: 0;
+  }
+  20% {
+    translate: 0 0;
+    scale: 1.4;
+    opacity: 1;
+  }
+  35% {
+    scale: 1;
+  }
+  100% {
+    translate: 0 -22px;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .impact {
+    display: none;
+  }
+  .hit,
+  .damage {
+    animation: none;
+  }
+}
+
 /* 侵略で倒された守るクリーチャー: 足元を軸に左右に揺れてから後ろへ倒れ、薄れて消える。倒れたところでインクの粒を散らす
    （game#133）。今の領地の立ち絵は、倒れ終えるまで寝かせてから起き上がる（board-grid.tsx の fall） */
 .fallen {

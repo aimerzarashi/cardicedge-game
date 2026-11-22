@@ -11,7 +11,12 @@ import { BoardGrid } from "../../boards/board-grid";
 import { participantColor } from "../../boards/board-paint";
 import { Card, HandCards } from "../../cards/card";
 import { cardFace } from "../../cards/card-face";
-import { MATCH_END_REASON_LABELS } from "../../messages";
+import {
+  diceSpellNote,
+  lastingSpellEffectMark,
+  MATCH_END_REASON_LABELS,
+  spellEffectLabel,
+} from "../../messages";
 import {
   participantPieces,
   reviewRows,
@@ -55,12 +60,14 @@ import {
   CARD_RETURN_MS,
   CONQUEROR_RISE_MS,
   cameraReturnsAfter,
+  cameraStaysFor,
   cardMotionPhaseAt,
   cardMotionPhases,
   checkpointMarks,
   closesUpBefore,
   closeUpPosition,
   conquestShown,
+  DAMAGE_SPARK_MS,
   DEFAULT_MOTION_SPEEDS,
   DEFENDER_FALL_MS,
   DRAW_FLIP_MS,
@@ -86,6 +93,8 @@ import {
   motionSpeedFor,
   othersHandPick,
   RESULT_HOLD_MS,
+  SPARK_MS,
+  SPELL_FLIGHT_MS,
   showsBattleResult,
   showsCenterDice,
   startFrame,
@@ -274,7 +283,11 @@ export function MatchScreenView({
   const cameraFactor = holdFactor(motion);
   const lastRevision = last?.revision ?? 0;
   const holdMs = holdAfterMs(last) * cameraFactor;
-  const backMs = (cameraReturnsAfter(last) ? CAMERA_MOVE_MS : 0) * cameraFactor;
+  // 次も同じマスへ寄るなら引かない（ダメージ → 倒される。game#131）
+  const backMs =
+    (cameraReturnsAfter(last) && !cameraStaysFor(last, next)
+      ? CAMERA_MOVE_MS
+      : 0) * cameraFactor;
   const [cameraStage, setCameraStage] = useState<{
     revision: number;
     stage: "hold" | "back" | "ready";
@@ -314,9 +327,11 @@ export function MatchScreenView({
       return phaseEnd;
     })
     .join(",");
+  // 当てる前の間は、直前の出来事を見せる間とカメラが引く間（stage）が済んでから始まる（再生の待ちは lead と hold の和のため）
+  const leadStarted = stage === "ready";
   const [phaseClock, setPhaseClock] = useState({ revision: 0, elapsed: 0 });
   useEffect(() => {
-    if (!phaseEndsKey) return;
+    if (!phaseEndsKey || !leadStarted) return;
     const timers = phaseEndsKey
       .split(",")
       .map((end) =>
@@ -328,12 +343,16 @@ export function MatchScreenView({
     return () => {
       for (const timer of timers) clearTimeout(timer);
     };
-  }, [nextRevision, phaseEndsKey]);
-  const cardPhase = cardMotionPhaseAt(
-    motionPhases.map((part) => ({ ...part, ms: part.ms * factor })),
-    phaseClock.revision === nextRevision ? phaseClock.elapsed : 0,
-  );
+  }, [nextRevision, phaseEndsKey, leadStarted]);
+  const cardPhase = leadStarted
+    ? cardMotionPhaseAt(
+        motionPhases.map((part) => ({ ...part, ms: part.ms * factor })),
+        phaseClock.revision === nextRevision ? phaseClock.elapsed : 0,
+      )
+    : null;
   const cardFlying = cardPhase === "fly" || cardPhase === "burst";
+  // 選んだカードが手札を離れている間（手札の元の場所を空ける）。スペルは中央で見せる間も
+  const cardAway = cardFlying || cardPhase === "show";
   // 侵略で守るクリーチャーを倒したら、結果の札の後に、盤面で倒れて攻めたクリーチャーが起き上がるのを見せる（game#133）。
   // 札を見せる間は再生の lead（速さの倍率）、盤面の段は見せる間（見せる間の倍率）で、再生の待ちと同じに区切る
   const conquest = motion === "none" ? null : conquestShown(last, frame);
@@ -828,6 +847,97 @@ export function MatchScreenView({
           durationMs: CARD_RETURN_MS * factor,
         }
       : null;
+  // スペル（game#131）: 使ったカードは、当てるまで手札にあるのでフレームから引く
+  const casting = next?.__typename === "MatchSpellUsedEvent" ? next : null;
+  const castCard =
+    casting && casting.participant != null
+      ? frame.participants[casting.participant]?.hand[casting.handIndex ?? -1]
+      : undefined;
+  const castCenter = (): CardAnchor => ({
+    cx: window.innerWidth / 2,
+    cy: window.innerHeight * 0.46,
+    // 中央に大きく見せるカードの幅（トークンの --card-detail-width。値を写さずに読む）
+    width:
+      Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue(
+          "--card-detail-width",
+        ),
+      ) || 0,
+  });
+  const castFlight =
+    casting && castCard && cardPhase === "fly"
+      ? {
+          key: `cast-${casting.revision}`,
+          face: cardFace(frameCardInput(castCard)),
+          from: () =>
+            casting.participant === myIndex
+              ? handAnchorOf(myIndex)
+              : anchorOf(
+                  document.querySelector(
+                    '[data-testid="others-hand"] [data-state="selected"]',
+                  ),
+                ),
+          to: castCenter,
+          durationMs: SPELL_FLIGHT_MS * factor,
+        }
+      : null;
+  const castShown =
+    casting && castCard && (cardPhase === "show" || cardPhase === "burst")
+      ? {
+          key: `cast-shown-${casting.revision}`,
+          card: castCard,
+          label:
+            casting.participant === myIndex
+              ? `スペル「${castCard.name}」を使った`
+              : `${frame.participants[casting.participant ?? 0]?.avatar.name ?? ""}がスペル「${castCard.name}」を使った`,
+          effect: spellEffectLabel(castCard.effect ?? null),
+          burst: cardPhase === "burst",
+        }
+      : null;
+  // 光の粒: 魔力を得る・サイコロのスペルは中央から対象の名札へ。ダメージは、使った人の駒から対象のマスへ、カメラが寄るのと
+  // 同時に飛ぶ（中央からでは誰が撃ったかわからず、寄ってから飛ばすと使った人の駒が画面の外に出る。2026-11-22 オーナー）
+  const sparkTarget:
+    | { tagOf: number }
+    | { tile: Position; caster: Position | undefined }
+    | null =
+    cardPhase !== "spark" || !next
+      ? null
+      : next.__typename === "MatchMagicGainedEvent"
+        ? { tagOf: next.participant ?? 0 }
+        : next.__typename === "MatchSpellEffectStartedEvent"
+          ? { tagOf: next.target ?? 0 }
+          : next.__typename === "MatchSpellCreatureDamagedEvent" &&
+              next.position
+            ? {
+                tile: next.position,
+                caster: frame.participants[next.participant ?? -1]?.position,
+              }
+            : null;
+  const spark =
+    next && sparkTarget
+      ? {
+          key: `spark-${next.revision}`,
+          from: () =>
+            ("tile" in sparkTarget && sparkTarget.caster
+              ? anchorOf(
+                  tileElement(sparkTarget.caster)?.querySelector(
+                    '[data-testid="piece"]',
+                  ) ?? null,
+                )
+              : null) ?? castCenter(),
+          to: () =>
+            anchorOf(
+              "tile" in sparkTarget
+                ? tileElement(sparkTarget.tile)
+                : document.querySelector(
+                    `[data-tag-of="${sparkTarget.tagOf}"]`,
+                  ),
+            ),
+          durationMs:
+            ("tile" in sparkTarget ? DAMAGE_SPARK_MS : SPARK_MS) * factor,
+          bolt: "tile" in sparkTarget,
+        }
+      : null;
   // 交換で戻るクリーチャーは、カードになって飛び立ってから当てるまで、マスの立ち絵を隠す
   const lifted =
     placing?.__typename === "MatchCreatureExchangedEvent" &&
@@ -867,9 +977,25 @@ export function MatchScreenView({
           // 寄って見せている間だけ、的のマスの動きを出す
           const kind = last ? tileEffectKind(last) : null;
           const at = last ? closeUpAt(last) : undefined;
-          return motion !== "none" && last && kind && at && stage === "hold"
-            ? { ...at, kind, key: `${kind}-${last.revision}` }
-            : null;
+          if (motion === "none" || !last || !kind || !at || stage !== "hold") {
+            return null;
+          }
+          // ダメージ: 減った HP の数を浮かべる。倒された: 当てる前のフレームの持ち主の色で倒す（当てた後は領地が消えている。game#131）
+          const owner = previous?.territories.find(
+            (territory) =>
+              territory.position.x === at.x && territory.position.y === at.y,
+          )?.owner;
+          return {
+            ...at,
+            kind,
+            key: `${kind}-${last.revision}`,
+            amount:
+              last.__typename === "MatchSpellCreatureDamagedEvent"
+                ? (last.damage ?? 0)
+                : undefined,
+            color: owner === undefined ? undefined : participantColor(owner),
+            fallMs: DEFENDER_FALL_MS * cameraFactor,
+          };
         })()}
         cameraInset={cameraInset}
         onInspect={(position) =>
@@ -937,6 +1063,9 @@ export function MatchScreenView({
           const assetsShown = !assetsPending && assetDelta !== 0;
           const totalDelta = assetsShown ? assetDelta : magicDelta;
           const isCurrent = index === frame.currentParticipant;
+          const spellMark = lastingSpellEffectMark(
+            participant.lastingSpellEffect,
+          );
           return (
             <div
               key={participant.turnOrder}
@@ -961,8 +1090,20 @@ export function MatchScreenView({
                 data-current={isCurrent}
                 data-checkpoint={(justPassed && motion !== "none") || undefined}
                 data-testid="match-name-tag"
-                aria-label={`席 ${index + 1} ${participant.avatar.name} 総魔力 ${magicText(plate.totalMagic)} 魔力 ${magicText(plate.magic)} 山札 ${participant.drawPileCount} 枚${isCurrent ? " 今の番" : ""}`}
+                // スペルの効果の光の粒が飛んでくる所（game#131）
+                data-tag-of={index}
+                aria-label={`席 ${index + 1} ${participant.avatar.name} 総魔力 ${magicText(plate.totalMagic)} 魔力 ${magicText(plate.magic)} 山札 ${participant.drawPileCount} 枚${spellMark ? ` スペル ${spellMark}` : ""}${isCurrent ? " 今の番" : ""}`}
               >
+                {spellMark && (
+                  // 効いているスペルの印（効き方と残り。game#131）
+                  <span
+                    className={styles.spellMark}
+                    data-testid="name-tag-spell"
+                    aria-hidden
+                  >
+                    {spellMark}
+                  </span>
+                )}
                 <AvatarIcon seat={index} />
                 <span className={styles.seat} aria-hidden>
                   {index + 1}
@@ -1181,7 +1322,7 @@ export function MatchScreenView({
           <div
             className={othersPick.item ? styles.pickHand : styles.hand}
             data-testid="others-hand"
-            data-flying={cardFlying || undefined}
+            data-flying={cardAway || undefined}
           >
             <HandCards
               label={`${frame.participants[othersPick.participant]?.avatar.name ?? ""}の手札`}
@@ -1297,6 +1438,14 @@ export function MatchScreenView({
               あと {frame.remainingSteps} マス
             </p>
           )}
+          {/* 振るときに効いたスペルの効果（振った直後だけ。game#131） */}
+          {justRolled(frame) &&
+            last?.__typename === "MatchDiceRolledEvent" &&
+            diceSpellNote(last.spellEffect ?? null) && (
+              <p className={styles.diceSpellNote} data-testid="dice-spell-note">
+                {diceSpellNote(last.spellEffect ?? null)}
+              </p>
+            )}
         </div>
       )}
       {lapShown && (
@@ -1344,6 +1493,50 @@ export function MatchScreenView({
           from={returning.from}
           to={returning.to}
           durationMs={returning.durationMs}
+        />
+      )}
+      {castFlight && (
+        // スペル: 光ったカードが手札から中央へ飛ぶ（game#131）
+        <FlyingCard
+          key={castFlight.key}
+          face={castFlight.face}
+          from={castFlight.from}
+          to={castFlight.to}
+          durationMs={castFlight.durationMs}
+        />
+      )}
+      {castShown && (
+        // スペル: 中央で光の輪を広げ、使った人とスペルの名前・効果の名前を見せてから、光になって消える（game#131）
+        <div
+          key={castShown.key}
+          className={styles.spellCast}
+          data-burst={castShown.burst || undefined}
+          data-testid="spell-cast"
+          style={
+            {
+              "--burst-ms": `${Math.round(CARD_BURST_MS * factor)}ms`,
+            } as CSSProperties
+          }
+          aria-live="polite"
+        >
+          <p className={styles.drawnLabel}>{castShown.label}</p>
+          <div className={styles.spellCastCard}>
+            <Card
+              face={cardFace(frameCardInput(castShown.card))}
+              flippable={false}
+            />
+          </div>
+          <p className={styles.spellEffectName}>{castShown.effect}</p>
+        </div>
+      )}
+      {spark && (
+        // スペルの効果: 光の粒が中央から名札・マスへ飛ぶ（game#131）
+        <FlyingCard
+          key={spark.key}
+          from={spark.from}
+          to={spark.to}
+          durationMs={spark.durationMs}
+          bolt={spark.bolt}
         />
       )}
       {flight && (

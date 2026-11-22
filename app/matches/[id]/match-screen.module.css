@@ -992,3 +992,137 @@
     display: none;
   }
 }
+
+/* スペル（game#131）: 光の粒。中央から効果が当たる名札・マスへ飛ぶ（card-motion.tsx の FlyingCard に face を渡さないとき） */
+.spark {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--paper-raised) 0 20%,
+    var(--honey) 45%,
+    color-mix(in srgb, var(--honey) 0%, transparent) 72%
+  );
+  filter: drop-shadow(0 0 6px var(--honey));
+}
+
+/* スペルを使った: 中央に使ったカードを大きく見せ、光の輪を広げ、使った人とスペルの名前・効果の名前を添える */
+.spellCast {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  z-index: 8;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+.spellCastCard {
+  position: relative;
+}
+.spellCastCard::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  z-index: -1;
+  border-radius: 50%;
+  animation: spellRing 900ms ease-out both;
+}
+@keyframes spellRing {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--honey) 90%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 60px color-mix(in srgb, var(--honey) 0%, transparent);
+  }
+}
+.spellCast[data-burst="true"] .spellCastCard {
+  animation: cardBurst var(--burst-ms, 250ms) ease-out forwards;
+}
+.spellCast[data-burst="true"] .drawnLabel {
+  animation: fadeOut var(--burst-ms, 250ms) ease-out forwards;
+}
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
+}
+.spellEffectName {
+  margin: 0;
+  padding: 2px 12px;
+  font-size: 13px;
+  font-weight: 800;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--honey);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-card);
+}
+
+/* 名札のスペルの印: 効いている間、名札の右上に小さな札で効き方と残りを出す */
+.spellMark {
+  position: absolute;
+  top: -10px;
+  right: 10px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--honey);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--honey) 70%, transparent);
+  animation: slideUp 260ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+/* 中央のサイコロに添える、振るときに効いたスペルの効果 */
+.diceSpellNote {
+  margin: 4px 0 0;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--honey);
+  border-radius: var(--radius-pill);
+}
+@media (prefers-reduced-motion: reduce) {
+  .spellCastCard::before,
+  .spellMark {
+    animation: none;
+  }
+}
+
+/* ダメージのスペルの光の矢: 光の粒より大きく強く光らせ、明滅させながら飛ばす（2026-11-22 オーナー「もうちょっと派手に」。game#131） */
+.bolt {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--paper-raised) 0 18%,
+    var(--paper-raised) 24%,
+    var(--honey) 46%,
+    color-mix(in srgb, var(--danger) 70%, transparent) 62%,
+    color-mix(in srgb, var(--danger) 0%, transparent) 74%
+  );
+  filter: drop-shadow(0 0 10px var(--honey))
+    drop-shadow(0 0 22px color-mix(in srgb, var(--danger) 70%, transparent));
+  animation: boltFlicker 120ms linear infinite alternate;
+}
+@keyframes boltFlicker {
+  from {
+    transform: scale(0.9) rotate(0deg);
+  }
+  to {
+    transform: scale(1.15) rotate(25deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bolt {
+    animation: none;
+  }
+}

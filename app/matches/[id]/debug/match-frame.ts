@@ -257,6 +257,8 @@ export type PlayEvent = {
   dice?: number[];
   target?: number;
   effect?: { remainingTurns: number; effect?: SpellEffectView };
+  // 振るときに効いたスペルの効果（対戦の画面の中央のサイコロに添える。game#131）
+  spellEffect?: SpellEffectView;
 };
 
 // 1 歩の演出にかける時間。演出を足すときは、種類ごとにここを変える

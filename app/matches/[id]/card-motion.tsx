@@ -31,21 +31,26 @@ export function tileElement(position: { x: number; y: number }) {
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
 // カードを from から to へ、弧を描いて飛ばす（配置・交換。game#133）。to は毎フレーム読み直す（カメラが寄る間も動くマスを追う
-// ため。CSS の transition では、動いている的へは飛ばせない）。burstMs があれば、着いたところで光になって消える
+// ため。CSS の transition では、動いている的へは飛ばせない）。burstMs があれば、着いたところで光になって消える。
+// face が無ければ、カードの代わりに光の粒を飛ばす（スペルの効果が名札・マスへ届く。game#131）
 export function FlyingCard({
   face,
   from,
   to,
   durationMs,
   burstMs = 0,
+  bolt = false,
 }: {
-  face: CardFace;
+  face?: CardFace;
+  // 光の粒を、尾を引く大きな光の矢にする（ダメージのスペル。2026-11-22 オーナー「もうちょっと派手に」。game#131）
+  bolt?: boolean;
   from: () => CardAnchor | null;
   to: () => CardAnchor | null;
   durationMs: number;
   burstMs?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const light = face === undefined;
   // 的は描き直しのたびに新しい関数で届くので、最新のものを ref に置き、飛ぶ動きは作られたときに 1 回だけ始める
   // （関数を effect の依存にすると、描き直しのたびに飛び直した）。呼び出し側は出来事ごとの key で作り直す
   const targets = useRef({ from, to });
@@ -65,7 +70,9 @@ export function FlyingCard({
     const begin = performance.now();
     let frame = 0;
     const place = (at: CardAnchor) => {
-      element.style.transform = `translate(${at.cx - natural / 2}px, ${at.cy - element.offsetHeight / 2}px) scale(${at.width / natural})`;
+      // 光の粒は CSS の大きさのまま飛ばす（幅は使わない）
+      const scale = light ? 1 : at.width / natural;
+      element.style.transform = `translate(${at.cx - natural / 2}px, ${at.cy - element.offsetHeight / 2}px) scale(${scale})`;
     };
     const step = (now: number) => {
       const t = Math.min(1, (now - begin) / Math.max(durationMs, 1));
@@ -93,10 +100,14 @@ export function FlyingCard({
     place(origin);
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [durationMs, burstMs]);
+  }, [durationMs, burstMs, light]);
   return (
     <div ref={ref} className={styles.flyingCard} aria-hidden>
-      <Card face={face} size="hand" flippable={false} />
+      {face ? (
+        <Card face={face} size="hand" flippable={false} />
+      ) : (
+        <div className={bolt ? styles.bolt : styles.spark} />
+      )}
     </div>
   );
 }

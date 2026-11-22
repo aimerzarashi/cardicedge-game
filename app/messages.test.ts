@@ -3,12 +3,14 @@ import { describe, it } from "node:test";
 import {
   continuesLabel,
   creatureSpecSummary,
+  diceSpellNote,
   effectsLabel,
   effectView,
   fieldErrorMessage,
   itemRestrictionsLabel,
   itemSpecSummary,
   lastingSpellEffectLabel,
+  lastingSpellEffectMark,
   matchNumberLabel,
   placementRestrictionsLabel,
   RULE_LABELS,
@@ -285,5 +287,35 @@ describe("一覧の性能の列", () => {
       "防具／HP +25",
     );
     assert.equal(itemSpecSummary({ category: "WEAPON", effects: [] }), "武器");
+  });
+});
+
+describe("lastingSpellEffectMark", () => {
+  it("名札の印は効き方と残りだけを短く、無ければ出さない", () => {
+    assert.equal(
+      lastingSpellEffectMark({
+        effect: { __typename: "MultipleDiceSpellEffect", count: 2, turns: 3 },
+        remainingTurns: 1,
+      }),
+      "サイコロ 2 個・残り 1",
+    );
+    assert.equal(
+      lastingSpellEffectMark({
+        effect: { __typename: "FixedDiceSpellEffect", value: 6, turns: 3 },
+        remainingTurns: 2,
+      }),
+      "目 6 に固定・残り 2",
+    );
+    assert.equal(lastingSpellEffectMark(null), null);
+  });
+});
+
+describe("diceSpellNote", () => {
+  it("振るときに効いたスペルの効果を添え、効いていなければ出さない", () => {
+    assert.equal(
+      diceSpellNote({ __typename: "FixedDiceSpellEffect", value: 1, turns: 1 }),
+      "スペルの効果（目 1 に固定）",
+    );
+    assert.equal(diceSpellNote(null), null);
   });
 });

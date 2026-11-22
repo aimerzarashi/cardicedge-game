@@ -320,6 +320,31 @@ export function lastingSpellEffectLabel(
     : "なし";
 }
 
+// 対戦の画面の名札に付けるスペルの印（狭いので効き方の値と残りだけ。無ければ null。game#131）
+export function lastingSpellEffectMark(
+  lasting: { effect: SpellEffectView; remainingTurns: number } | null,
+): string | null {
+  const short = lasting && diceSpellShort(lasting.effect);
+  return short ? `${short}・残り ${lasting.remainingTurns}` : null;
+}
+
+// 対戦の画面の中央のサイコロに添える、振るときに効いたスペルの効果（無ければ null。game#131）
+export function diceSpellNote(effect: SpellEffectView): string | null {
+  const short = diceSpellShort(effect);
+  return short ? `スペルの効果（${short}）` : null;
+}
+
+function diceSpellShort(effect: SpellEffectView): string | null {
+  switch (effect?.__typename) {
+    case "MultipleDiceSpellEffect":
+      return `サイコロ ${effect.count} 個`;
+    case "FixedDiceSpellEffect":
+      return `目 ${effect.value} に固定`;
+    default:
+      return null;
+  }
+}
+
 // スペルを使い、対象にターンをまたいで効き続ける効果がかかった行（使ったときに発動する。2026-11-13 オーナー）
 export function spellEffectStartedLabel(
   target: string,
