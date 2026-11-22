@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  CONQUEST_HOLD_MS,
+  CONQUEST_STAGE_MS,
+  CONQUEST_STAGES,
   cameraReturnsAfter,
   cameraStaysFor,
   cardMotionPhaseAt,
@@ -284,10 +287,10 @@ describe("conquestShown", () => {
 
   it("conquered_result_is_followed_by_the_defender_falling_on_the_board", () => {
     assert.deepEqual(conquestShown(succeeded, conquered), { x: 2, y: 0 });
-    // 結果の札 1800 ＋ 寄る 600 ＋ 倒れる 600 ＋ 起き上がる 500 ＋ 引く 600
+    // 結果の札 1800 ＋ 寄る 600 ＋ 飛び込む 400 ＋ 倒れる 600 ＋ 色が移る 500 ＋ 真ん中へ移る 400 ＋ 引く 600（game#137）
     assert.equal(
       screenEventDurationMs(next, conquered, succeeded),
-      1800 + 600 + 600 + 500 + 600,
+      1800 + 600 + 400 + 600 + 500 + 400 + 600,
     );
   });
 
@@ -979,5 +982,18 @@ describe("spell_motion", () => {
       false,
     );
     assert.equal(cameraStaysFor(null, destroyed), false);
+  });
+});
+
+describe("conquest_stages", () => {
+  it("conqueror_strikes_then_defender_falls_then_color_is_claimed", () => {
+    assert.deepEqual(
+      [...CONQUEST_STAGES],
+      ["zoom", "strike", "fall", "claim", "settle", "back"],
+    );
+    assert.equal(
+      CONQUEST_STAGE_MS.reduce((sum, ms) => sum + ms, 0),
+      CONQUEST_HOLD_MS,
+    );
   });
 });

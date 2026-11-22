@@ -150,12 +150,35 @@ export const DRAW_FLIP_MS = 250;
 export const DRAW_SHOWN_MS = 800;
 export const DRAW_TO_HAND_MS = 400;
 
-// 侵略で守るクリーチャーが倒されたとき、戦闘の結果の札の後に、盤面で見せる段取り（game#133）。
-// 的のマスへ寄る → 守る立ち絵が揺れて倒れる → 攻めたクリーチャーが起き上がる → 引く
+// 侵略で守るクリーチャーが倒されたとき、戦闘の結果の札の後に、盤面で見せる段取り（game#133・game#137）。
+// 的のマスへ寄る（守る立ち絵・守った側の色のまま）→ 攻めた立ち絵が上から飛び込んで体当たりする → 守る立ち絵が弾き飛ばされて
+// 倒れる → 攻めた側の色が足元から広がってマスの色が移り変わる → 攻めた立ち絵が真ん中へ移って立つ → 引く（2026-11-22 オーナー。
+// 戦闘があったので、攻めたクリーチャーが守るクリーチャーを破壊した様子を盤面でも見せる）
+export const CONQUEROR_STRIKE_MS = 400;
 export const DEFENDER_FALL_MS = 600;
-export const CONQUEROR_RISE_MS = 500;
-export const CONQUEST_HOLD_MS =
-  CAMERA_MOVE_MS + DEFENDER_FALL_MS + CONQUEROR_RISE_MS + CAMERA_MOVE_MS;
+export const TERRITORY_CLAIM_MS = 500;
+export const CONQUEROR_SETTLE_MS = 400;
+// 盤面で見せる段（結果の札の後）。段の長さは CONQUEST_STAGE_MS の順
+export const CONQUEST_STAGES = [
+  "zoom",
+  "strike",
+  "fall",
+  "claim",
+  "settle",
+  "back",
+] as const;
+export const CONQUEST_STAGE_MS = [
+  CAMERA_MOVE_MS,
+  CONQUEROR_STRIKE_MS,
+  DEFENDER_FALL_MS,
+  TERRITORY_CLAIM_MS,
+  CONQUEROR_SETTLE_MS,
+  CAMERA_MOVE_MS,
+];
+export const CONQUEST_HOLD_MS = CONQUEST_STAGE_MS.reduce(
+  (sum, ms) => sum + ms,
+  0,
+);
 
 // 侵略に成功して結果の札を出したところなら、倒された守る側の場所（結果の札の後に、盤面で倒れるのを見せる）
 export function conquestShown(

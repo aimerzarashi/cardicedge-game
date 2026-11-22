@@ -606,14 +606,20 @@ export type TileEffect = {
   x: number;
   y: number;
   key: string;
-  // lift: 交換で戻るクリーチャーがカードになって手札へ飛ぶ間、立ち絵を隠す。fall: 侵略で倒された守るクリーチャー（color の
-  // 立ち絵）が揺れて倒れ、続けて今の領地の立ち絵が起き上がる（game#133）
+  // lift: 交換で戻るクリーチャーがカードになって手札へ飛ぶ間、立ち絵を隠す（game#133）。
+  // fall: 倒されたクリーチャー（color の立ち絵）が揺れて倒れて消える（ダメージのスペル。game#131）。
+  // conquest: 侵略で奪ったマス（game#137）。stage ごとに、zoom は守った側（color）の色と立ち絵のまま描き、strike で今の
+  //   立ち絵（攻めたクリーチャー）が上から飛び込んで体当たりし、fall で守る立ち絵を弾き飛ばして倒し、claim で今の持ち主の色の
+  //   光の輪を足元から広げて色を移し、settle で今の立ち絵を真ん中へ移す。
   // hit: ダメージのスペルが当たり、立ち絵が揺れて減った HP（amount）の数が浮かぶ（game#131）
-  kind: "toll" | "land" | "creature" | "lift" | "fall" | "hit";
+  kind: "toll" | "land" | "creature" | "lift" | "fall" | "hit" | "conquest";
+  stage?: "zoom" | "strike" | "fall" | "claim" | "settle";
   amount?: number;
   color?: string;
   fallMs?: number;
-  riseMs?: number;
+  strikeMs?: number;
+  claimMs?: number;
+  settleMs?: number;
 };
 
 function TileButton({
@@ -648,12 +654,39 @@ function TileButton({
   const text = tileText(tile, pair);
   const tollTaken = effect?.kind === "toll" ? effect.key : undefined;
   const heading = pieces.find((piece) => piece.heading)?.heading;
-  const risen =
-    effect?.kind === "creature" || effect?.kind === "fall"
-      ? effect.key
-      : undefined;
-  const fall = effect?.kind === "fall" ? effect : undefined;
+  const risen = effect?.kind === "creature" ? effect.key : undefined;
   const hit = effect?.kind === "hit" ? effect : undefined;
+  // 奪ったマスの段（game#137）。倒れ終えるまではマスを守った側の色で描き、寄る間は今の立ち絵（攻めたクリーチャー）を隠す
+  const conquest = effect?.kind === "conquest" ? effect : undefined;
+  const stage = conquest?.stage;
+  const defenderSide =
+    stage === "zoom" || stage === "strike" || stage === "fall";
+  const conquerorHidden = stage === "zoom";
+  // 攻めた立ち絵の動き: 飛び込んで体当たりし、守る立ち絵のそばに止まり、色を移した後に真ん中へ移る
+  const conquerorMotion =
+    stage === "strike"
+      ? styles.strike
+      : stage === "fall" || stage === "claim"
+        ? styles.beside
+        : stage === "settle"
+          ? styles.settle
+          : undefined;
+  // 倒れる立ち絵（ダメージのスペルで倒された・侵略で倒された）。侵略の寄る間と体当たりの間は、倒れる前の守る立ち絵として描く
+  const fall =
+    effect?.kind === "fall"
+      ? effect
+      : stage === "zoom" || stage === "strike" || stage === "fall"
+        ? conquest
+        : undefined;
+  const falling = effect?.kind === "fall" || stage === "fall";
+  const fallMotion =
+    effect?.kind === "fall"
+      ? styles.fall
+      : stage === "strike"
+        ? styles.struck
+        : stage === "fall"
+          ? styles.knocked
+          : undefined;
   const symbol = tileSymbol(tile);
   const pieceNames = pieces.map((piece) => `駒 ${piece.label}`).join(" ");
   const territoryName = territory
@@ -687,7 +720,19 @@ function TileButton({
       onBlur={inspectable ? () => onInspect(null) : undefined}
       style={{
         ...paint(tile),
-        ...tileSide(territory?.color, territory?.level ?? landLevel),
+        ...tileSide(
+          defenderSide ? conquest?.color : territory?.color,
+          territory?.level ?? landLevel,
+        ),
+        // 奪ったマスの色を、守った側から今の持ち主へ移す（影の色だけを移り変わらせる。game#137）
+        ...(stage === "claim" && {
+          transition: `box-shadow ${conquest?.claimMs ?? 500}ms ease-out`,
+        }),
+        ...(conquest &&
+          ({
+            "--strike-ms": `${conquest.strikeMs ?? 400}ms`,
+            "--settle-ms": `${conquest.settleMs ?? 400}ms`,
+          } as CSSProperties)),
       }}
     >
       {text !== undefined && (
@@ -711,13 +756,20 @@ function TileButton({
             top: "50%",
             left: "30%",
             marginTop: -14,
-            visibility: effect?.kind === "lift" ? "hidden" : undefined,
+            visibility:
+              effect?.kind === "lift" || conquerorHidden ? "hidden" : undefined,
           }}
         >
           <span className={styles.rise} style={{ display: "block" }}>
             {/* 起き上がる動きと重ならないよう、受け取る動きは内側の要素に当てる。key で通行料のたびに作り直して 1 回動かす */}
             <span
-              key={tollTaken ?? risen ?? hit?.key ?? "still"}
+              key={
+                tollTaken ??
+                risen ??
+                hit?.key ??
+                (conquerorMotion && `${stage}-${conquest?.key}`) ??
+                "still"
+              }
               className={
                 tollTaken
                   ? styles.take
@@ -725,17 +777,9 @@ function TileButton({
                     ? styles.rise
                     : hit
                       ? styles.hit
-                      : undefined
+                      : conquerorMotion
               }
-              style={{
-                display: "block",
-                // 倒れるのを見せ終えてから起き上がる（それまでは寝かせておく）
-                ...(fall && {
-                  animationDelay: `${fall.fallMs ?? 0}ms`,
-                  animationDuration: `${fall.riseMs ?? 520}ms`,
-                  animationFillMode: "backwards",
-                }),
-              }}
+              style={{ display: "block" }}
             >
               <CreatureStandee color={territory.color} />
             </span>
@@ -745,6 +789,14 @@ function TileButton({
       {hit && (
         // ダメージのスペルが当たった: マスが閃光で光り、光の輪が広がる（2026-11-22 オーナー「もうちょっと派手に」。game#131）
         <span key={`impact-${hit.key}`} aria-hidden className={styles.impact} />
+      )}
+      {stage === "strike" && conquest && (
+        // 攻めた立ち絵が体当たりしたところで、同じ閃光を出す（飛び込む動きの 7 割の時点。game#137）
+        <span
+          key={`impact-${conquest.key}`}
+          aria-hidden
+          className={`${styles.impact} ${styles.strikeImpact}`}
+        />
       )}
       {territory && hit && (
         // ダメージのスペルが当たった: 減った HP の数が立ち絵の上に浮かんで消える（game#131）
@@ -757,8 +809,22 @@ function TileButton({
           -{hit.amount ?? 0}
         </span>
       )}
+      {conquest?.stage === "claim" && (
+        // 奪ったマス: 今の持ち主の色の光の輪が足元から広がる（game#137）
+        <span
+          key={`claim-${conquest.key}`}
+          aria-hidden
+          className={styles.claim}
+          style={
+            {
+              "--claim-color": territory?.color ?? "var(--honey)",
+              animationDuration: `${conquest.claimMs ?? 500}ms`,
+            } as CSSProperties
+          }
+        />
+      )}
       {fall && (
-        // 倒された守るクリーチャー: 揺れて倒れ、インクの粒を散らして消える（game#133）
+        // 倒された守るクリーチャー: 揺れて倒れ、インクの粒を散らして消える（game#133）。侵略の寄る間は止めて描く（game#137）
         <span
           key={`fall-${fall.key}`}
           aria-hidden
@@ -773,18 +839,19 @@ function TileButton({
             } as CSSProperties
           }
         >
-          <span className={styles.fall} style={{ display: "block" }}>
+          <span className={fallMotion} style={{ display: "block" }}>
             <CreatureStandee color={fall.color ?? "var(--ink)"} />
           </span>
-          {[0, 1, 2, 3, 4, 5].map((index) => (
-            <span
-              key={index}
-              className={styles.ink}
-              style={
-                { "--ink-angle": `${index * 60 + 15}deg` } as CSSProperties
-              }
-            />
-          ))}
+          {falling &&
+            [0, 1, 2, 3, 4, 5].map((index) => (
+              <span
+                key={index}
+                className={styles.ink}
+                style={
+                  { "--ink-angle": `${index * 60 + 15}deg` } as CSSProperties
+                }
+              />
+            ))}
         </span>
       )}
       {effect && (effect.kind === "land" || effect.kind === "creature") && (
