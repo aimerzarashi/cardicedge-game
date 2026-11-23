@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  CHECKPOINT_SHOWN_MS,
   CONQUEST_HOLD_MS,
   CONQUEST_STAGE_MS,
   CONQUEST_STAGES,
@@ -9,6 +10,7 @@ import {
   cardMotionPhaseAt,
   cardMotionPhases,
   checkpointMarks,
+  checkpointPassedShown,
   closesUpBefore,
   closeUpPosition,
   conquestShown,
@@ -767,6 +769,46 @@ describe("checkpointMarks", () => {
       { x: 2, y: 0, passed: false, just: false },
       { x: 4, y: 4, passed: true, just: true },
     ]);
+  });
+});
+
+describe("checkpointPassedShown", () => {
+  const tiles = [
+    { __typename: "CheckpointTile", x: 2, y: 0 },
+    { __typename: "CheckpointTile", x: 4, y: 4 },
+  ];
+  const passed = {
+    __typename: "MatchCheckpointPassedEvent",
+    revision: 5,
+    participant: 1,
+    checkpoint: { x: 4, y: 4 },
+    magic: 100,
+  } as unknown as Parameters<typeof checkpointPassedShown>[0];
+  // 当てた後のフレーム（通ったチェックポイントに今のものが入っている）
+  const frame = {
+    participants: [
+      { passedCheckpoints: [] },
+      { passedCheckpoints: [{ x: 4, y: 4 }] },
+    ],
+  } as unknown as Parameters<typeof checkpointPassedShown>[1];
+
+  it("passing_shows_the_bonus_and_the_flags_of_the_one_who_passed", () => {
+    assert.deepEqual(checkpointPassedShown(passed, frame, tiles), {
+      participant: 1,
+      magic: 100,
+      marks: [
+        { x: 2, y: 0, passed: false, just: false },
+        { x: 4, y: 4, passed: true, just: true },
+      ],
+    });
+  });
+
+  it("other_events_show_nothing", () => {
+    assert.equal(checkpointPassedShown(null, frame, tiles), null);
+  });
+
+  it("walking_waits_while_the_card_is_shown", () => {
+    assert.equal(holdAfterMs(passed), CHECKPOINT_SHOWN_MS);
   });
 });
 

@@ -58,6 +58,7 @@ import {
   CARD_BURST_MS,
   CARD_FLIGHT_MS,
   CARD_RETURN_MS,
+  CHECKPOINT_SHOWN_MS,
   CONQUEROR_SETTLE_MS,
   CONQUEROR_STRIKE_MS,
   CONQUEST_STAGE_MS,
@@ -67,6 +68,7 @@ import {
   cardMotionPhaseAt,
   cardMotionPhases,
   checkpointMarks,
+  checkpointPassedShown,
   closesUpBefore,
   closeUpPosition,
   conquestShown,
@@ -541,6 +543,27 @@ export function MatchScreenView({
     const timer = setTimeout(() => setLapHidden(revision), 1800);
     return () => clearTimeout(timer);
   }, [lapShown, last]);
+  // チェックポイントを通ったら、中央に札を出す（次の出来事か見せる間で消す。game#142）
+  const [checkpointHidden, setCheckpointHidden] = useState<number | null>(null);
+  // ボーナスの札の見出しは「周回ボーナス」「チェックポイントボーナス」だけにする（2026-11-23 オーナー。game#142）。誰が受け取ったかは
+  // 名札の魔力の増減で見えるので、読み上げにだけ添える
+  const receiverName = (participant: number) =>
+    participant === myIndex
+      ? "あなた"
+      : (frame.participants[participant]?.avatar.name ?? "");
+  const checkpointShown =
+    motion !== "none" && last !== null && checkpointHidden !== last.revision
+      ? checkpointPassedShown(last, frame, board.tiles)
+      : null;
+  useEffect(() => {
+    if (!checkpointShown || !last) return;
+    const revision = last.revision;
+    const timer = setTimeout(
+      () => setCheckpointHidden(revision),
+      CHECKPOINT_SHOWN_MS * cameraFactor,
+    );
+    return () => clearTimeout(timer);
+  }, [checkpointShown, last, cameraFactor]);
   // 山札から飛んで、見せて、手札・名札へ入り終えるまで（再生が次の出来事を待つ間と同じ。game#133）
   const drawnTiming = {
     fromMs: DRAW_FROM_DECK_MS * cameraFactor,
@@ -1210,7 +1233,6 @@ export function MatchScreenView({
                   magicDeltas !== null && (magicDeltas.deltas[index] ?? 0) !== 0
                 }
                 data-current={isCurrent}
-                data-checkpoint={(justPassed && motion !== "none") || undefined}
                 data-testid="match-name-tag"
                 // スペルの効果の光の粒が飛んでくる所（game#131）
                 data-tag-of={index}
@@ -1302,15 +1324,6 @@ export function MatchScreenView({
                   <span className={styles.deckStack} />
                   {participant.drawPileCount}
                 </span>
-                {justPassed && motion !== "none" && (
-                  <span
-                    key={`checkpoint-${last?.revision}`}
-                    className={styles.checkpointNote}
-                    aria-hidden
-                  >
-                    チェックポイント通過
-                  </span>
-                )}
               </section>
               {isCurrent && bubble && (
                 // サイコロの目と残りの歩数は、吹き出しでなく中央のサイコロで見せる（2026-11-22 オーナー）
@@ -1587,6 +1600,11 @@ export function MatchScreenView({
           data-walking={
             !justRolled(frame) || target?.confirm != null || undefined
           }
+          // 中央の札（チェックポイント・周回）を出している間は、上へ寄せたサイコロが札の上端に重なるので隠す（歩きはその間止まって
+          // いる。札を下へずらすと、止まった駒を隠すため。game#142）
+          data-yielding={
+            checkpointShown !== null || lapShown !== null || undefined
+          }
           data-testid="match-center-dice"
         >
           <DiceView
@@ -1612,21 +1630,64 @@ export function MatchScreenView({
             )}
         </div>
       )}
+      {checkpointShown && (
+        // チェックポイントを通った: 周回の札と同じ形・同じ大きさで、ボーナスと名札と同じ旗の並びを出す（game#142）
+        <div
+          key={`checkpoint-${last?.revision}`}
+          className={styles.lap}
+          aria-live="polite"
+          data-testid="match-checkpoint"
+        >
+          <p className={styles.lapTitle}>
+            <span className={styles.visuallyHidden}>
+              {receiverName(checkpointShown.participant)}に
+            </span>
+            チェックポイントボーナス
+          </p>
+          <p className={styles.lapMagic}>
+            ＋{magicText(checkpointShown.magic)}
+          </p>
+          <p className={styles.checkpointCount}>
+            <span className={styles.checkpoints} aria-hidden>
+              {checkpointShown.marks.map((mark) => (
+                <svg
+                  key={`${mark.x}-${mark.y}`}
+                  className={`${styles.checkpoint} ${styles.checkpointLarge}`}
+                  data-passed={mark.passed || undefined}
+                  data-just={mark.just || undefined}
+                  viewBox="0 0 12 14"
+                  aria-hidden
+                >
+                  <path className={styles.checkpointPole} d="M2 1v12" />
+                  <path
+                    className={styles.checkpointFlag}
+                    d="M2.5 1.5h8l-2 3 2 3h-8z"
+                  />
+                </svg>
+              ))}
+            </span>{" "}
+            {checkpointShown.marks.filter((mark) => mark.passed).length} /{" "}
+            {checkpointShown.marks.length}
+          </p>
+        </div>
+      )}
       {lapShown && (
         // 周回のボーナス: 合計と内訳を出す（core が返した値をそのまま並べる。game#132）
         <div className={styles.lap} aria-live="polite" data-testid="match-lap">
           <p className={styles.lapTitle}>
-            {lapShown.participant === myIndex
-              ? "一周した！"
-              : `${frame.participants[lapShown.participant]?.avatar.name ?? ""}が一周した！`}
+            <span className={styles.visuallyHidden}>
+              {receiverName(lapShown.participant)}に
+            </span>
+            周回ボーナス
           </p>
-          <p className={styles.lapMagic}>
-            周回ボーナス ＋{magicText(lapShown.magic)}
+          <p className={styles.lapMagic}>＋{magicText(lapShown.magic)}</p>
+          {/* 内訳は基本と領地で行を分け、チェックポイントの旗の行と同じ文字にする（2026-11-23 オーナー。game#142） */}
+          <p className={styles.lapDetail}>
+            基本 {magicText(lapShown.lapBonus)}
           </p>
           <p className={styles.lapDetail}>
-            基本 {magicText(lapShown.lapBonus)} ＋ 領地{" "}
-            {magicText(lapShown.territoryBonus)}（{lapShown.territoryCount} つ ×{" "}
-            {magicText(lapShown.perTerritory)}）
+            領地 {magicText(lapShown.territoryBonus)}（{lapShown.territoryCount}{" "}
+            つ × {magicText(lapShown.perTerritory)}）
           </p>
         </div>
       )}
