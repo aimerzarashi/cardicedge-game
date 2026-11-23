@@ -658,6 +658,10 @@
 .bigDice[data-walking="true"] {
   top: 24%;
 }
+.bigDice[data-yielding="true"] {
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
 .bigDiceSteps {
   margin: 4px 0 0;
   padding: 0 8px;
@@ -810,61 +814,8 @@
 .checkpoint[data-just="true"] {
   animation: checkpointPop 520ms cubic-bezier(0.3, 1.5, 0.5, 1);
 }
-/* チェックポイントを通ったら、名札をチェックポイントの色で光らせ、「チェックポイント通過」の札を浮かせて消す */
-.tag[data-checkpoint="true"] {
-  animation: checkpointGlow 900ms ease-out;
-}
-@keyframes checkpointGlow {
-  0% {
-    box-shadow:
-      0 0 0 0 var(--tile-checkpoint),
-      var(--shadow-card);
-  }
-  30% {
-    box-shadow:
-      0 0 0 6px var(--tile-checkpoint),
-      0 0 18px 6px color-mix(in srgb, var(--tile-checkpoint) 70%, transparent),
-      var(--shadow-card);
-  }
-  100% {
-    box-shadow:
-      0 0 0 0 transparent,
-      var(--shadow-card);
-  }
-}
-.checkpointNote {
-  position: absolute;
-  right: 8px;
-  bottom: -14px;
-  z-index: 2;
-  padding: 1px 8px;
-  white-space: nowrap;
-  font-size: 11px;
-  font-weight: 800;
-  background: var(--tile-checkpoint);
-  border: var(--stroke-ink) solid var(--ink);
-  border-radius: var(--radius-pill);
-  pointer-events: none;
-  animation: checkpointNote 1100ms ease-out both;
-}
-@keyframes checkpointNote {
-  0% {
-    opacity: 0;
-    transform: translateY(6px) scale(0.8);
-  }
-  20% {
-    opacity: 1;
-    transform: none;
-  }
-  75% {
-    opacity: 1;
-    transform: translateY(-2px);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-}
+/* 名札の光の輪と「チェックポイント通過」の札はやめた（中央の札と重なり、周回より派手に見えたため。周回に合わせて中央の札と旗が
+   弾むだけにした。2026-11-23 オーナー。game#142） */
 @keyframes checkpointPop {
   0% {
     transform: scale(0.4) rotate(-12deg);
@@ -877,16 +828,22 @@
   }
 }
 
-/* 周回のボーナスの札: 中央に合計と内訳を出す（game#132） */
+/* 周回のボーナスの札: 中央に合計と内訳を出す（game#132）。チェックポイントの札と同じ大きさに固定する（中身の文字数で大きさが
+   変わると、見出しの長いチェックポイントのほうが目立ったため。2026-11-23 オーナー。game#142）。幅は長いほうの見出し
+   「チェックポイントボーナス」（12 文字）が 1 行に収まる大きさ */
 .lap {
   position: absolute;
   left: 50%;
   top: 40%;
   z-index: 8;
   transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: calc(var(--text-heading-1-size) * 14);
+  height: calc(var(--text-heading-1-size) * 5.5);
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 2px;
   padding: var(--space-3) var(--space-4);
   background: var(--paper-raised);
@@ -901,22 +858,32 @@
 }
 .lapTitle {
   font-family: var(--font-display);
-  font-size: var(--text-title-size);
+  font-size: var(--text-heading-1-size);
+  white-space: nowrap;
 }
 .lapMagic {
   font-weight: 900;
   font-size: 22px;
   font-variant-numeric: tabular-nums;
 }
-.lapDetail {
-  font-size: 12px;
-  color: var(--ink-muted);
+.lapDetail,
+.checkpointCount {
+  font-size: var(--text-label-size);
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+/* チェックポイントを通った札（game#142）。周回の札と同じ形で、旗は名札と同じ形を大きく並べ、通った数 / 全部の数を添える */
+.checkpointCount {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.checkpointLarge {
+  width: 22px;
+  height: 25px;
 }
 @media (prefers-reduced-motion: reduce) {
   .checkpoint[data-just="true"],
-  .tag[data-checkpoint="true"],
-  .checkpointNote,
   .lap {
     animation: none;
   }
@@ -1273,4 +1240,13 @@
     opacity: 1;
     transform: translate(-50%, -50%);
   }
+}
+/* 読み上げにだけ渡す文字 */
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

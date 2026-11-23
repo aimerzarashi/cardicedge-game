@@ -240,10 +240,14 @@ const LEAD_IN_MS: Record<string, number> = {
   MatchHandsDealtEvent: 0,
 };
 
+// チェックポイントを通ったときに、中央の札を見せる間（歩きをこの間止める。名札が光って旗が弾むのもこの間に収まる。
+// 2026-11-22 オーナー。game#142）
+export const CHECKPOINT_SHOWN_MS = 1100;
+
 // 当てた後に見せる間（当てたときに始まる動きの長さ ＋ 少し見せる）
 const HOLD_AFTER_MS: Record<string, number> = {
-  // チェックポイント: 名札の印が塗られて弾むのを見せる（game#132）
-  MatchCheckpointPassedEvent: 700,
+  // チェックポイント: 中央の札を見せ、名札の印が塗られて弾むのを見せる（game#132・game#142）
+  MatchCheckpointPassedEvent: CHECKPOINT_SHOWN_MS,
   // 周回: 周回のボーナスの札を見せる（game#132）
   MatchLapCompletedEvent: 1800,
   // 引いた: 山札から飛んで表に返り、大きく見せてから手札・名札へ入る間（自分も NPC も同じに見せる。NPC はすぐ次の出来事が
@@ -640,6 +644,30 @@ export function checkpointMarks(
       passed: passed.some((at) => at.x === tile.x && at.y === tile.y),
       just: just !== null && just.x === tile.x && just.y === tile.y,
     }));
+}
+
+// チェックポイントを通った出来事なら、中央の札に出す値（ボーナスの魔力と、名札と同じ旗の並び）。旗は当てた後のフレームの通った
+// チェックポイントで塗る
+export function checkpointPassedShown(
+  event: PlayEvent | null,
+  frame: MatchFrame,
+  tiles: { __typename?: string; x: number; y: number }[],
+): {
+  participant: number;
+  magic: number;
+  marks: ReturnType<typeof checkpointMarks>;
+} | null {
+  if (event?.__typename !== "MatchCheckpointPassedEvent") return null;
+  const participant = event.participant ?? 0;
+  return {
+    participant,
+    magic: event.magic ?? 0,
+    marks: checkpointMarks(
+      tiles,
+      frame.participants[participant]?.passedCheckpoints ?? [],
+      event.checkpoint ?? null,
+    ),
+  };
 }
 
 // 周回を終えた出来事なら、周回のボーナスの札に出す値（合計と内訳。core が返した値をそのまま並べ、画面で計算しない）
