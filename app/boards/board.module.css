@@ -74,18 +74,23 @@
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  animation: glow 1.6s ease-in-out infinite;
+  /* 手札・メニューカードの選べるものと同じく点滅させる（光る＝選べるものを示す。2026-11-23 オーナー。game#145） */
+  animation: glow 1.4s ease-in-out infinite;
 }
+/* 光ったときは、選んだマス（shadow-selected。交換で止まったマス等）と同じく外へも広げる（内側の光だけでは、候補の多い領地コマンドで
+   見分けにくかった。2026-11-23 オーナー。game#145） */
 @keyframes glow {
   0%,
   100% {
-    box-shadow: inset 0 0 0 3px
-      color-mix(in srgb, var(--mark-glow) 70%, transparent);
+    box-shadow:
+      var(--shadow-selected),
+      inset 0 0 10px 4px var(--mark-glow);
   }
   50% {
     box-shadow:
-      inset 0 0 0 3px var(--mark-glow),
-      inset 0 0 10px 4px var(--mark-glow);
+      0 0 0 0 transparent,
+      0 0 0 0 transparent,
+      inset 0 0 0 0 transparent;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -94,7 +99,7 @@
   }
   .selectable::before {
     box-shadow:
-      inset 0 0 0 3px var(--mark-glow),
+      var(--shadow-selected),
       inset 0 0 10px 2px var(--mark-glow);
   }
 }
@@ -311,22 +316,6 @@
   }
   to {
     translate: 0 0;
-  }
-}
-/* 押せるマスが多いときは、光の強弱の幅を小さくする（不透明度 25% ⇄ 55% に相当） */
-.fillFieldset[data-many="true"] .selectable::before {
-  animation-name: glowSoft;
-}
-@keyframes glowSoft {
-  0%,
-  100% {
-    box-shadow: inset 0 0 0 3px
-      color-mix(in srgb, var(--mark-glow) 50%, transparent);
-  }
-  50% {
-    box-shadow:
-      inset 0 0 0 3px color-mix(in srgb, var(--mark-glow) 80%, transparent),
-      inset 0 0 6px 2px color-mix(in srgb, var(--mark-glow) 60%, transparent);
   }
 }
 @media (prefers-reduced-motion: reduce) {

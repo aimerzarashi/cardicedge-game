@@ -26,7 +26,7 @@ const stopped = { x: 2, y: 0 };
 const label = ({ x, y }: { x: number; y: number }) => `マス${x}-${y}`;
 
 describe("targetingView", () => {
-  it("nothing_chosen_lights_the_hand_and_lines_up_the_action_cards_without_lighting_territories", () => {
+  it("nothing_chosen_after_stopping_lines_up_the_menu_cards_without_lighting_the_hand_or_territories", () => {
     const choices = {
       ...none,
       actionChoices: [
@@ -38,11 +38,92 @@ describe("targetingView", () => {
       levelUpChoices: [{ x: 4, y: 0, level: 2, magic: 80, name: "ゴブリン" }],
     };
     const view = targetingView(null, choices, hand, stopped, label);
-    assert.deepEqual(view.hand, [1]);
+    // 配置の手札は、配置のメニューカードを選ぶまで光らせない（game#145）
+    assert.deepEqual(view.hand, []);
     // 領地コマンドを使える領地は、行動カードを選ぶまで光らせない（game#76）
     assert.deepEqual(view.tiles, []);
-    assert.deepEqual(view.actions, ["levelUp", "endTurn"]);
+    assert.deepEqual(view.actions, ["place", "levelUp", "endTurn"]);
     assert.equal(view.confirm, null);
+  });
+
+  it("choosing_the_place_menu_lights_the_placeable_hand_and_marks_the_stopped_tile", () => {
+    const choices = {
+      ...none,
+      actionChoices: ["PLACE_CREATURE" as const, "END_TURN" as const],
+      placeChoices: [1],
+    };
+    const pressed = pressAction("place", choices);
+    assert.ok("targeting" in pressed);
+    const view = targetingView(
+      pressed.targeting,
+      choices,
+      hand,
+      stopped,
+      label,
+    );
+    assert.deepEqual(view.hand, [1]);
+    assert.deepEqual(view.selectedTiles, [stopped]);
+    assert.equal(view.selectedAction, "place");
+    assert.equal(view.confirm, null);
+    // 手札を選ぶ段は案内を出さない（光る手札と選んだメニューの印で伝える。game#145）
+    assert.equal(view.prompt, null);
+  });
+
+  it("choosing_the_exchanging_territory_lights_the_hand_without_a_prompt", () => {
+    const choices = {
+      ...none,
+      actionChoices: ["EXCHANGE_CREATURE" as const],
+      exchangeChoices: [
+        { x: 4, y: 0, handIndex: 0, magic: 30, name: "ゴブリン" },
+      ],
+    };
+    const view = targetingView(
+      {
+        step: "territory",
+        position: { x: 4, y: 0 },
+        command: "exchange",
+        handIndex: null,
+        to: null,
+      },
+      choices,
+      hand,
+      stopped,
+      label,
+    );
+    assert.equal(view.prompt, null);
+    assert.deepEqual(view.hand, [0]);
+  });
+
+  it("the_place_menu_stays_chosen_and_the_hand_stays_lit_while_confirming", () => {
+    const choices = {
+      ...none,
+      actionChoices: ["PLACE_CREATURE" as const],
+      placeChoices: [0, 1],
+    };
+    const targeting = pressHand({ step: "menu", menu: "place" }, 1, choices);
+    const view = targetingView(targeting, choices, hand, stopped, label);
+    assert.equal(view.confirm?.title, "ゴブリンを配置する");
+    assert.equal(view.selectedAction, "place");
+    // 確認を出している間も、ほかの配置できる手札を押して選び直せる
+    assert.deepEqual(view.hand, [0]);
+  });
+
+  it("choosing_the_invade_menu_lights_only_the_hand_that_can_invade", () => {
+    const choices = {
+      ...none,
+      actionChoices: ["INVADE_TERRITORY" as const, "PAY_TOLL" as const],
+      invadeChoices: [0],
+    };
+    const view = targetingView(
+      { step: "menu", menu: "invade" },
+      choices,
+      hand,
+      stopped,
+      label,
+    );
+    assert.deepEqual(view.actions, ["invade", "payToll"]);
+    assert.deepEqual(view.hand, [0]);
+    assert.equal(view.selectedAction, "invade");
   });
 
   it("ending_the_turn_is_confirmed", () => {

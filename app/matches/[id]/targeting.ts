@@ -26,20 +26,33 @@ export type Targeting =
   // 領地コマンドの行動カードを選んだ。使える領地を盤面で選ぶ（スペルと同じく、カード → 対象の順）
   | { step: "command"; command: TerritoryCommand }
   // 対象の無い行動カード（通行料を払う・ターンを終える）を選んだ。取り消せないので確認で決める
-  | { step: "action"; action: "payToll" | "endTurn" };
+  | { step: "action"; action: "payToll" | "endTurn" }
+  // 配置・侵略のメニューカードを選んだ。出せる手札を光らせる（止まった後は、まずできることをメニューカードで並べ、手札は
+  // メニューを選んでから光らせる。手札を直接押す形では、手札が何に使えるのかが読み取れなかったため。2026-11-23 オーナー。game#145）
+  | { step: "menu"; menu: HandMenu };
+
+export type HandMenu = "place" | "invade";
 
 // 手前の並びに、手札と同じ大きさのカードで出す行動（2026-11-22 オーナー。game#127）。ほかに選べるものがある操作だけを並べ、
 // その場面でやることが 1 つしかない操作（ターンの最初に引く）は中央に出す
-export type ActionCardKind = "roll" | "payToll" | TerritoryCommand | "endTurn";
+export type ActionCardKind =
+  | "roll"
+  | HandMenu
+  | "payToll"
+  | TerritoryCommand
+  | "endTurn";
 
 export const ACTION_CARD_LABELS: Record<ActionCardKind, string> = {
   roll: "サイコロを振る",
+  place: "クリーチャー配置",
+  invade: "侵略する",
   payToll: "通行料を払う",
   levelUp: "土地レベルアップ",
   exchange: "クリーチャー交換",
   elementChange: "土地の属性変更",
   move: "クリーチャー移動",
-  endTurn: "ターンを終える",
+  // 止まった後にしか出ないので、ほかのメニューと並べて「何もしない」と呼ぶ（2026-11-23 オーナー。game#145）
+  endTurn: "何もしない",
 };
 
 // 決めたときに送る操作（対戦の画面が Server Action に結びつける）
@@ -83,7 +96,7 @@ export type TargetingView = {
   // 予告: 止まるマス（分かれ道の行き先ごと）と、そこまでに通るマス（止まるマスは除く）
   stopTiles: Position[];
   passTiles: Position[];
-  // 次に何を選ぶかの案内（確認を出していない間だけ）
+  // 次に何を選ぶかの案内（確認を出していない間だけ）。盤面のマスを選ぶ段は画面の上の帯に出す
   prompt: string | null;
   // 中央の確認。null なら出さない
   confirm: {
@@ -154,13 +167,11 @@ function unique(positions: Position[]): Position[] {
     );
 }
 
-// 何も選んでいないときに押せる手札。交換の手札は領地を先に選ぶので、ここには入れない
+// 何も選んでいないときに押せる手札。配置・侵略はメニューカード、交換は領地を先に選ぶので、ここには入れない
 export function targetableHand(choices: Choices, handCount: number): number[] {
-  const indexes = new Set<number>([
-    ...choices.placeChoices,
-    ...choices.invadeChoices,
-    ...choices.spellChoices.map((choice) => choice.handIndex),
-  ]);
+  const indexes = new Set<number>(
+    choices.spellChoices.map((choice) => choice.handIndex),
+  );
   if (choices.actionChoices.includes("DISCARD_CARD")) {
     for (let index = 0; index < handCount; index++) {
       indexes.add(index);
@@ -193,6 +204,12 @@ export function actionCards(choices: Choices): ActionCardKind[] {
   const actions = choices.actionChoices;
   return [
     ...(actions.includes("ROLL_DICE") ? (["roll"] as const) : []),
+    ...(actions.includes("PLACE_CREATURE") && choices.placeChoices.length > 0
+      ? (["place"] as const)
+      : []),
+    ...(actions.includes("INVADE_TERRITORY") && choices.invadeChoices.length > 0
+      ? (["invade"] as const)
+      : []),
     ...(actions.includes("PAY_TOLL") ? (["payToll"] as const) : []),
     ...(["levelUp", "exchange", "elementChange", "move"] as const).filter(
       (command) =>
@@ -229,6 +246,9 @@ export function pressAction(
   if (kind === "payToll" || kind === "endTurn") {
     return { targeting: { step: "action", action: kind } };
   }
+  if (kind === "place" || kind === "invade") {
+    return { targeting: { step: "menu", menu: kind } };
+  }
   const positions = commandPositions(choices, kind);
   if (positions.length === 1) {
     return {
@@ -247,8 +267,25 @@ export function pressAction(
   return { targeting: { step: "command", command: kind } };
 }
 
+// 配置・侵略の手札を選んでいる段のメニュー（手札を選んだ後も、メニューを選んだ印と光る手札を残す）
+function handMenuOf(
+  targeting: Targeting | null,
+  choices: Choices,
+): HandMenu | null {
+  if (targeting?.step === "menu") return targeting.menu;
+  if (targeting?.step !== "hand") return null;
+  if (choices.placeChoices.includes(targeting.handIndex)) return "place";
+  if (choices.invadeChoices.includes(targeting.handIndex)) return "invade";
+  return null;
+}
+
 // 選んでいる行動カード（並びで選んだ印を付ける）
-function selectedActionOf(targeting: Targeting | null): ActionCardKind | null {
+function selectedActionOf(
+  targeting: Targeting | null,
+  choices: Choices,
+): ActionCardKind | null {
+  const menu = handMenuOf(targeting, choices);
+  if (menu) return menu;
   if (targeting?.step === "command") return targeting.command;
   if (targeting?.step === "action") return targeting.action;
   if (targeting?.step === "territory") return targeting.command;
@@ -300,6 +337,13 @@ function candidatesOf(
     hand: targetableHand(choices, handCount),
     tiles: targetableTiles(choices),
   };
+  const menu = handMenuOf(targeting, choices);
+  if (menu) {
+    return {
+      hand: menu === "place" ? choices.placeChoices : choices.invadeChoices,
+      tiles: base.tiles,
+    };
+  }
   if (targeting?.step === "command") {
     return {
       hand: base.hand,
@@ -481,7 +525,7 @@ export function targetingView(
   return {
     ...decision,
     actions: actionCards(choices),
-    selectedAction: selectedActionOf(targeting),
+    selectedAction: selectedActionOf(targeting, choices),
     stopTiles,
     passTiles,
     hand: candidates.hand.filter((index) => index !== decision.selectedHand),
@@ -502,10 +546,18 @@ function decisionOf(
   if (targeting === null) {
     return NO_DECISION;
   }
+  if (targeting.step === "menu") {
+    // 出す先は止まったマスに決まっているので、選んだ印を付けて寄せる
+    return {
+      ...NO_DECISION,
+      selectedTiles: [stopped],
+      focus: stopped,
+    };
+  }
   if (targeting.step === "command") {
     return {
       ...NO_DECISION,
-      prompt: `${TERRITORY_COMMAND_LABELS[targeting.command]}を使う領地を、盤面の光っている領地から選んでください`,
+      prompt: `${TERRITORY_COMMAND_LABELS[targeting.command]}を使う領地を選ぶ`,
     };
   }
   if (targeting.step === "action") {
@@ -596,7 +648,7 @@ function decisionOf(
     return {
       ...NO_DECISION,
       selectedHand: handIndex,
-      prompt: `${name}を使うクリーチャーを、盤面の光っている領地から選んでください`,
+      prompt: `${name}を使うクリーチャーを選ぶ`,
     };
   }
   if (targeting.step === "tile") {
@@ -670,7 +722,7 @@ function decisionOf(
       return {
         ...NO_DECISION,
         selectedTiles: [position],
-        prompt: `${name}と交換するクリーチャーを、手札の光っているカードから選んでください`,
+
         focus: position,
       };
     }
@@ -699,7 +751,7 @@ function decisionOf(
     return {
       ...NO_DECISION,
       selectedTiles: [position],
-      prompt: `${name}を動かす先を、盤面の光っているマスから選んでください`,
+      prompt: `${name}を動かす先を選ぶ`,
       focus: position,
     };
   }

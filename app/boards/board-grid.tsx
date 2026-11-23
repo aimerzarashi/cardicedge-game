@@ -411,7 +411,6 @@ export function BoardGrid({
       aria-label="ボードの格子"
       className={fill ? styles.fillFieldset : undefined}
       // 押せるマスが多いときは、光の強弱の幅を小さくする（盤面が光で埋まらないように）
-      data-many={selectable.length > 6 || undefined}
       style={{ border: "none", margin: 0, padding: 0, minInlineSize: 0 }}
     >
       <div className={fill ? styles.fillControls : styles.controls}>

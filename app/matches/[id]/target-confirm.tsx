@@ -98,15 +98,5 @@ export function TargetConfirm({
       </section>
     );
   }
-  if (view.prompt) {
-    return (
-      <div className={styles.targetPrompt} role="status">
-        <span>{view.prompt}</span>
-        <button type="button" onClick={onCancel}>
-          やめる
-        </button>
-      </div>
-    );
-  }
   return null;
 }

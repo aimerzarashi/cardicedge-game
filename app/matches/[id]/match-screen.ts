@@ -720,6 +720,8 @@ export const INSPECT_DELAY_MS = 200;
 // カーソルを合わせたもの。手札は自分の手札の何枚目か、領地はマスの位置
 export type InspectTarget =
   | { kind: "hand"; index: number }
+  // 番でない人の手札（game#145）
+  | { kind: "othersHand"; participant: number; index: number }
   | { kind: "territory"; x: number; y: number };
 
 // 右の欄に出す中身（見出し・添える一言・カード）。合わせたものが無くなっていたら（使った・倒された）null
@@ -728,7 +730,7 @@ export function inspectedPanel(
   frame: MatchFrame,
   hand: FrameCard[],
 ): {
-  kind: InspectTarget["kind"];
+  kind: "hand" | "territory";
   key: string;
   title: string;
   note: string;
@@ -742,6 +744,19 @@ export function inspectedPanel(
           kind: "hand",
           key: `hand-${target.index}-${card.id}`,
           title: "手札",
+          note: `${target.index + 1} 枚目`,
+          card,
+        }
+      : null;
+  }
+  if (target.kind === "othersHand") {
+    const participant = frame.participants[target.participant];
+    const card = participant?.hand[target.index];
+    return card
+      ? {
+          kind: "hand",
+          key: `others-hand-${target.participant}-${target.index}-${card.id}`,
+          title: `${participant.avatar.name}の手札`,
           note: `${target.index + 1} 枚目`,
           card,
         }

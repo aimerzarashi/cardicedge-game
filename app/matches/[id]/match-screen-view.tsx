@@ -110,6 +110,7 @@ import styles from "./match-screen.module.css";
 import { TargetConfirm } from "./target-confirm";
 import {
   ACTION_CARD_LABELS,
+  type ActionCardKind,
   initialTargeting,
   pressAction,
   pressHand,
@@ -162,6 +163,8 @@ const STATS_CYCLE_MS = 3000;
 
 // 戦闘の結果の札を見せる間（ms）。再生が次の出来事を待たせる間（match-screen.ts の RESULT_HOLD_MS）と同じ
 const RESULT_SHOWN_MS = 1800;
+// 振る・引くの誤りを出しておく時間（ms）
+const ACTION_ERROR_MS = 5000;
 
 // 始まりの発表を見せる間（落ちてくる 500ms ＋ 順番が並ぶ ＋ 見せる ＋ 消える）
 const INTRO_MS = 2400;
@@ -201,6 +204,16 @@ function AvatarIcon({ seat }: { seat: number }) {
 // 対戦の画面（デザインシステムの MatchScreen）。盤面を画面いっぱいに敷き、上にラウンドと参加者の名札と吹き出しを出し、
 // 手札・詳しい欄・操作は、その場面で要るときだけ出す。記録（イベントの欄）は出さない（2026-11-20 オーナー。デバッグの画面にだけある）。
 // 表示はデバッグの画面と同じ再生のフレームから作り、操作もデバッグの画面と同じ部品で送る（作りを 2 つにしないため）
+// 合わせたときに予告するメニュー（光らせる対象のあるもの）
+const PREVIEW_ACTIONS: ActionCardKind[] = [
+  "place",
+  "invade",
+  "levelUp",
+  "exchange",
+  "elementChange",
+  "move",
+];
+
 export function MatchScreenView({
   id,
   latest,
@@ -655,9 +668,24 @@ export function MatchScreenView({
   // 盤面のマス・手札を押して選んでいる途中のこと（game#127）。targetingDismissedAt は、選ばずに確認から始めた（手放す領地が
   // 1 つ）のを「やめる」で閉じた版（同じ版のうちは出し直さない）
   const [targeting, setTargeting] = useState<Targeting | null>(null);
+  // カーソルを合わせているメニューカード。選ぶ前の予告（対象を光らせるだけ）に使う（2026-11-23 オーナー。game#145）
+  const [previewKind, setPreviewKind] = useState<ActionCardKind | null>(null);
   // 確認を挟まずにすぐ送る操作（行動カードの「サイコロを振る」と、中央の「カードを引く」）
   const [rollState, rollAction] = useActionState(rollMatchDice, {});
   const [drawState, drawAction, drawing] = useActionState(drawMatchCard, {});
+  // 振る・引くの誤り（ほかで進んで読み直した等）は、手札の上に残ると盤面と手札を隠すので、小さく出して少しで消す
+  // （2026-11-23 オーナー。game#145）。同じ文言の誤りが続いても出し直すよう、結果の値が変わるたびに出す
+  const actionError = rollState.error ?? drawState.error;
+  const [actionErrorShown, setActionErrorShown] = useState(false);
+  useEffect(() => {
+    if (!(rollState.error ?? drawState.error)) {
+      setActionErrorShown(false);
+      return;
+    }
+    setActionErrorShown(true);
+    const timer = setTimeout(() => setActionErrorShown(false), ACTION_ERROR_MS);
+    return () => clearTimeout(timer);
+  }, [rollState, drawState]);
   const sendNow = (dispatch: (form: FormData) => void) => {
     const form = new FormData();
     form.set("id", id);
@@ -710,6 +738,7 @@ export function MatchScreenView({
   if (selectedAt !== latest.revision) {
     setSelectedAt(latest.revision);
     setTargeting(null);
+    setPreviewKind(null);
     setFocusedTile(null);
     setPreview(null);
     setChosenCard(null);
@@ -819,10 +848,21 @@ export function MatchScreenView({
       (targetingDismissedAt === latest.revision
         ? null
         : initialTargeting(operations)));
+  // メニューカードに合わせている間は、選んだときと同じ対象を光らせるだけにする（確認・案内・カメラは出さず、束ねもしない）。
+  // 振る・払う・何もしないは光らせる対象が無いので予告しない
+  const previewTargeting =
+    activeTargeting === null &&
+    previewKind !== null &&
+    PREVIEW_ACTIONS.includes(previewKind)
+      ? (() => {
+          const pressed = pressAction(previewKind, operations);
+          return "targeting" in pressed ? pressed.targeting : null;
+        })()
+      : null;
   // 候補・予告・選んだもの・確認は targeting.ts が段ごとに決め、ここはそれを盤面と手札に渡すだけにする
-  const target = targetable
+  const targetShown = targetable
     ? targetingView(
-        activeTargeting,
+        activeTargeting ?? previewTargeting,
         operations,
         hand,
         stopped,
@@ -830,6 +870,21 @@ export function MatchScreenView({
         pointedTile,
       )
     : null;
+  const target =
+    targetShown && previewTargeting
+      ? {
+          ...targetShown,
+          selectedAction: null,
+          prompt: null,
+          confirm: null,
+          focus: null,
+        }
+      : targetShown;
+  // 押して選んだメニュー。ほかのメニューをその裏に束ね、隣に「やめる」を置く（2026-11-23 オーナー。game#145）
+  const collapsedTo =
+    activeTargeting !== null
+      ? (target?.selectedAction ?? undefined)
+      : undefined;
   const cancelTargeting = () => {
     setTargeting(null);
     setTargetingDismissedAt(latest.revision);
@@ -839,7 +894,8 @@ export function MatchScreenView({
   // 手札を広げるのは、押せる手札があるか、手札のカードを選んでいるとき
   const choosing =
     target !== null && (targetHand.size > 0 || targetCard !== null);
-  const selecting = target?.confirm != null || target?.prompt != null;
+  // 何か選んでいる間（手札を選ぶ段は案内を出さないので、案内・確認の有無ではなく選んでいるかで決める。game#145）
+  const selecting = target !== null && activeTargeting !== null;
   // Esc で、選びかけをやめる（確認の「やめる」と同じ）
   useEffect(() => {
     if (!selecting) return;
@@ -872,18 +928,29 @@ export function MatchScreenView({
   // アイテムを選ぶ間は、使えるカードが無くても手札を全部出す（使えないカードは「使えない」の札。2026-11-20 オーナー）
   // 自分の番で行動カードを並べている間は、手札も同じ並びに出す（選べないカードも見えるように）
   const actionRow = target !== null && target.actions.length > 0;
-  // 自分の番で手札を並べているときは、押せないカードにいつも「選べない」を付ける（押せる手札が 1 枚も無いとき（スペルを使った後の
-  // 振る段階等）に印の無いふつうの見た目になり、選べるように見えていたため。2026-11-22 オーナー）
-  const markUnselectable = choosing || actionRow;
+  // 振る段階で手札を並べているときは、押せないカードにいつも「選べない」を付ける（押せる手札が 1 枚も無いとき（スペルを使った後の
+  // 振る段階等）に印の無いふつうの見た目になり、選べるように見えていたため。2026-11-22 オーナー）。止まった後は、メニューカードを
+  // 選ぶまで手札は何にも使っていないので付けない（game#145）
+  const markUnselectable =
+    choosing || (actionRow && target?.actions.includes("roll") === true);
+  // 止まった後、メニューカードを押すまでは手札を薄くして押せなくする（手札をうっかり押してしまい、目線もメニューへ行かなかった
+  // ため。2026-11-23 オーナー。game#145）。メニューに合わせただけでは光らせず、押してから使える手札を光らせる。振る段階は今までどおり。
+  // 手札を捨てる段階のように、メニューを通らずに手札を選ぶ段階（合わせていないのに光る手札がある）は薄くしない
+  const handWaitsMenu =
+    actionRow &&
+    target.actions.includes("roll") === false &&
+    activeTargeting === null &&
+    (previewTargeting !== null || targetHand.size === 0);
+  // 番の人の手札は、番の間ずっと全員の画面に出す（手札を見られるようにするため。2026-11-23 オーナー。game#145）。戦闘の間は
+  // アイテムを選ぶ人の画面で選ぶ間だけ（2026-11-20 オーナー）
+  const turnShown =
+    !inBattle && frame.phase !== "ENDED" && frame.currentParticipant !== null;
+  const myTurn = turnShown && frame.currentParticipant === myIndex;
   const showsHand =
     me !== undefined &&
-    (choosing || picking || actionRow || (handOpen && !inBattle));
+    (choosing || picking || actionRow || (!inBattle && (handOpen || myTurn)));
   // ターンの最初に引くのは、その場面でやることが 1 つしか無いので、並びに置かず中央に出す（2026-11-22 オーナー。game#127）
   const drawCall = targetable && actions.includes("DRAW_CARD");
-  // 手札が上限を超えて捨てるしか無いときも、中央に知らせる（名札の吹き出しだけでは気づきにくかった。2026-11-22 オーナー）。
-  // 捨てる枚数は画面で計算しないので、数は書かない。捨てるカードを押して確認を出している間は出さない
-  const discardCall =
-    targetable && actions.includes("DISCARD_CARD") && !target?.confirm;
   const withItem =
     actions.includes("ATTACK_WITH_ITEM") ||
     actions.includes("DEFEND_WITH_ITEM");
@@ -915,13 +982,22 @@ export function MatchScreenView({
   // ほかの人（NPC を含む）が手札から選ぶ出来事を当てる前は、自分の番と同じく、その人の手札を同じ印で広げ、選んだカードを光らせる
   // （game#124）。自分の手札を出している間は出さない。始まりからの再生の間も、配った出来事で手札の中身が入るので出す（game#134）
   const othersPick = showsHand ? null : othersHandPick(next, frame, myIndex);
+  // 選ぶ出来事の前でなくても、ほかの人の番の間はその人の手札を印なしで出す（game#145）
+  const othersTurn =
+    othersPick === null &&
+    !showsHand &&
+    turnShown &&
+    frame.currentParticipant !== myIndex
+      ? frame.currentParticipant
+      : null;
+  const othersParticipant = othersPick?.participant ?? othersTurn;
   const othersHand =
-    othersPick === null
+    othersParticipant === null
       ? []
-      : (frame.participants[othersPick.participant]?.hand ?? []);
+      : (frame.participants[othersParticipant]?.hand ?? []);
 
-  // 配置・交換で飛ぶカード（game#133）。手札の位置は、ほかの人は広げた手札、自分は「手札 N 枚」のボタン（自分の番は選んで
-  // 送った後なので手札をしまっている）。どちらも無ければ画面の下の中央
+  // 配置・交換で飛ぶカード（game#133）。手札の位置は、ほかの人は広げた手札、自分は出している手札か「手札 N 枚」のボタン。
+  // どちらも無ければ画面の下の中央
   const handAnchorOf = (participant: number): CardAnchor => {
     const element =
       participant === myIndex
@@ -1325,15 +1401,32 @@ export function MatchScreenView({
                   {participant.drawPileCount}
                 </span>
               </section>
-              {isCurrent && bubble && (
-                // サイコロの目と残りの歩数は、吹き出しでなく中央のサイコロで見せる（2026-11-22 オーナー）
+              {isCurrent && bubble && !inBattle && (
+                // サイコロの目と残りの歩数は、吹き出しでなく中央のサイコロで見せる（2026-11-22 オーナー）。戦闘の間は、中央の見出しが
+                // 同じことを言い、名札の下に出す伏せたアイテムと重なるので出さない（2026-11-23 オーナー。game#145）
                 <div
                   className={styles.bubble}
                   data-testid="match-bubble"
                   aria-live="polite"
                 >
                   <span className={styles.bubbleWho}>{bubble.who}</span>
-                  {bubble.what}
+                  {/* 盤面で次に何を選ぶかは、盤面の上に帯で出さず番の吹き出しに入れる（帯が盤面を隠していた。2026-11-23 オーナー。
+                      game#145） */}
+                  {index === myIndex && target?.prompt
+                    ? target.prompt
+                    : bubble.what}
+                  {index === myIndex &&
+                    target?.prompt &&
+                    target.selectedAction === null && (
+                      // メニューを選んでいるときは、束ねたメニューの隣の「やめる」のカードでやめる
+                      <button
+                        type="button"
+                        className={styles.bubbleCancel}
+                        onClick={cancelTargeting}
+                      >
+                        やめる
+                      </button>
+                    )}
                 </div>
               )}
             </div>
@@ -1408,11 +1501,57 @@ export function MatchScreenView({
       </aside>
 
       <div className={styles.bottom}>
-        {/* 手札と行動カードを同じ並びに置き、「この場面で選べるもの」を 1 か所にまとめる（2026-11-22 オーナー。game#127） */}
+        {/* 止まった後は、できることをメニューカードで並べ、手札はその下の別の段に出す（並べると手札が何に使えるのかが読み取れなかった
+            ため。2026-11-23 オーナー。game#145） */}
         <div className={styles.choiceRow}>
+          {target && actionRow && (
+            <div className={`${styles.hand} ${styles.menuRow}`}>
+              <ActionCards
+                cards={target.actions.map((kind) => ({
+                  key: kind,
+                  name: ACTION_CARD_LABELS[kind],
+                  // 光る＝選べるものを示す。メニューを選んだ後は、選んだもの以外を光らせない（押せば選び直せる。
+                  // 2026-11-23 オーナー。game#145）
+                  state:
+                    target.selectedAction === kind
+                      ? "selected"
+                      : target.selectedAction === null
+                        ? "selectable"
+                        : "none",
+                }))}
+                collapsedTo={collapsedTo}
+                onSelect={(kind) => {
+                  setPreviewKind(null);
+                  const pressed = pressAction(kind, operations);
+                  if ("send" in pressed) {
+                    sendNow(rollAction);
+                    return;
+                  }
+                  setTargeting(pressed.targeting);
+                }}
+                // 合わせると予告、押すと選んで束ねる（通り過ぎただけで束ねないように。2026-11-23 オーナー。game#145）
+                onPoint={setPreviewKind}
+                onPointLeave={() => setPreviewKind(null)}
+              />
+              {collapsedTo !== undefined && (
+                // 選びかけをやめて、メニューを広げ直す。どのメニューでも束ねたメニューの隣に置く（2026-11-23 オーナー）
+                <ActionCards
+                  label="やめる"
+                  cards={[{ key: "cancel" as const, name: "やめる" }]}
+                  onSelect={cancelTargeting}
+                  enter
+                />
+              )}
+            </div>
+          )}
           {showsHand && (
             // アイテムを選ぶ手札は、手前の中央に出す（攻める側・守る側とも、選ぶ人の画面で。2026-11-20 オーナー）
-            <div className={picking ? styles.pickHand : styles.hand}>
+            <div
+              className={picking ? styles.pickHand : styles.hand}
+              // 自分のカードが手札から飛び立つ・手札へ入る所（game#133）
+              data-hand-anchor={picking ? undefined : true}
+              data-dimmed={(!picking && handWaitsMenu) || undefined}
+            >
               <HandCards
                 label="手札"
                 cards={hand.map((card, index) => ({
@@ -1425,20 +1564,26 @@ export function MatchScreenView({
                     ? pickNumbers.has(index)
                       ? "none"
                       : "disabled"
-                    : targetCard === index
-                      ? "selected"
-                      : targetHand.has(index)
-                        ? "selectable"
-                        : markUnselectable
-                          ? "disabled"
-                          : chosenCard === index
-                            ? "selected"
-                            : "none",
+                    : handWaitsMenu
+                      ? "none"
+                      : targetCard === index
+                        ? "selected"
+                        : targetHand.has(index)
+                          ? // 手札を選んだ後は、ほかの候補を光らせない（押せば選び直せる。game#145）
+                            targetCard === null
+                            ? "selectable"
+                            : "none"
+                          : markUnselectable
+                            ? "disabled"
+                            : chosenCard === index
+                              ? "selected"
+                              : "none",
                   reason: picking
                     ? pickNumbers.has(index)
                       ? undefined
                       : "使えない"
-                    : markUnselectable &&
+                    : !handWaitsMenu &&
+                        markUnselectable &&
                         !targetHand.has(index) &&
                         targetCard !== index
                       ? "選べない"
@@ -1450,8 +1595,8 @@ export function MatchScreenView({
                   )
                 }
                 onSelect={(key) => {
-                  // 戦闘のアイテム選びでは、カードを押しても選ばれない（番号で選ぶ）
-                  if (picking) return;
+                  // 戦闘のアイテム選びでは、カードを押しても選ばれない（番号で選ぶ）。メニューカードを選ぶ前も反応させない
+                  if (picking || handWaitsMenu) return;
                   const index = Number(key);
                   // 光っている手札は、押すと対象に選んで確認を出す（game#127）。ほかは詳しく見るだけ
                   if (targetHand.has(index)) {
@@ -1463,68 +1608,64 @@ export function MatchScreenView({
               />
             </div>
           )}
-          {target && actionRow && (
-            <div className={styles.hand}>
-              <ActionCards
-                cards={target.actions.map((kind) => ({
-                  key: kind,
-                  name: ACTION_CARD_LABELS[kind],
-                  state:
-                    target.selectedAction === kind ? "selected" : "selectable",
-                }))}
-                onSelect={(kind) => {
-                  const pressed = pressAction(kind, operations);
-                  if ("send" in pressed) {
-                    sendNow(rollAction);
-                    return;
-                  }
-                  setTargeting(pressed.targeting);
-                }}
-              />
-            </div>
-          )}
         </div>
-        {(rollState.error ?? drawState.error) && (
-          <p className={styles.panel} role="alert">
-            {rollState.error ?? drawState.error}
+        {actionErrorShown && (
+          <p className={styles.actionError} role="alert">
+            {actionError}
           </p>
         )}
-        {othersPick && (
+        {othersParticipant !== null && (
           // 自分の手札と同じ出し方・同じ印（アイテム選びは手前の中央に番号と「使えない」、ほかは選べる・選べない）。
           // 戦闘のアイテムは、選んだものを伏せ札にするので光らせない
           <div
-            className={othersPick.item ? styles.pickHand : styles.hand}
+            className={othersPick?.item ? styles.pickHand : styles.hand}
             data-testid="others-hand"
             data-flying={cardAway || undefined}
           >
             <HandCards
-              label={`${frame.participants[othersPick.participant]?.avatar.name ?? ""}の手札`}
+              label={`${frame.participants[othersParticipant]?.avatar.name ?? ""}の手札`}
+              // 番でない人の手札も、合わせると右の欄で性能を見られる（2026-11-23 オーナー。game#145）
+              onInspect={(key) =>
+                setInspecting(
+                  key === null
+                    ? null
+                    : {
+                        kind: "othersHand",
+                        participant: othersParticipant,
+                        index: Number(key),
+                      },
+                )
+              }
               cards={othersHand.map((card, index) => ({
                 key: `${index}`,
                 face: cardFace(frameCardInput(card)),
-                number: othersPick.numbers.get(index),
-                state: othersPick.item
-                  ? othersPick.numbers.has(index)
-                    ? "none"
-                    : "disabled"
-                  : index === othersPick.handIndex
-                    ? "selected"
+                number: othersPick?.numbers.get(index),
+                state: !othersPick
+                  ? "none"
+                  : othersPick.item
+                    ? othersPick.numbers.has(index)
+                      ? "none"
+                      : "disabled"
+                    : index === othersPick.handIndex
+                      ? "selected"
+                      : othersPick.selectable.has(index)
+                        ? "selectable"
+                        : "disabled",
+                reason: !othersPick
+                  ? undefined
+                  : othersPick.item
+                    ? othersPick.numbers.has(index)
+                      ? undefined
+                      : "使えない"
                     : othersPick.selectable.has(index)
-                      ? "selectable"
-                      : "disabled",
-                reason: othersPick.item
-                  ? othersPick.numbers.has(index)
-                    ? undefined
-                    : "使えない"
-                  : othersPick.selectable.has(index)
-                    ? undefined
-                    : "選べない",
+                      ? undefined
+                      : "選べない",
               }))}
             />
           </div>
         )}
         <div className={styles.links}>
-          {me && !choosing && !actionRow && !inBattle && (
+          {me && !myTurn && !choosing && !actionRow && !inBattle && (
             <button
               type="button"
               className={styles.smallLink}
@@ -1840,7 +1981,8 @@ export function MatchScreenView({
           }
         />
       )}
-      {/* 中央の指示: その場面でやることが 1 つしか無いとき（ターンの最初に引く・手札を捨てる）に出す（game#127） */}
+      {/* 中央の指示: その場面でやることが 1 つしか無いとき（ターンの最初に引く）に出す（game#127）。手札を捨てる知らせは中央に
+          出していたが、盤面を隠すので番の吹き出し（「手札を上限まで捨てる」）と光る手札だけにした（2026-11-23 オーナー。game#145） */}
       {drawCall && (
         // ターンの最初に引く（確認を挟まずに押したら引く）
         <section
@@ -1858,20 +2000,6 @@ export function MatchScreenView({
               カードを引く
             </button>
           </div>
-        </section>
-      )}
-      {discardCall && (
-        // 捨てるカードは手札で光るので、ボタンは置かず言葉だけ。盤面の操作を止めないよう押せない窓にする
-        <section
-          className={`${styles.dialog} ${styles.confirm} ${styles.centerNotice}`}
-          aria-label="手札を捨てる"
-          role="status"
-          data-testid="discard-call"
-        >
-          <h2 className={styles.confirmTitle}>手札を捨てる</h2>
-          <p className={styles.confirmNote}>
-            手札が上限を超えています。捨てるカードを手札から選んでください
-          </p>
         </section>
       )}
       {target && (
