@@ -901,12 +901,43 @@ describe("inspectedPanel", () => {
     assert.equal(panel?.card.name, "ウルフ");
   });
 
+  it("others_hand_shows_whose_hand_and_the_card_position", () => {
+    const withHand = {
+      ...frame,
+      participants: [
+        {
+          avatar: { name: "ゴリガン" },
+          hand: [dragon, { ...dragon, id: "c2", name: "ウルフ" }],
+        },
+      ],
+    } as unknown as Parameters<typeof inspectedPanel>[1];
+    const panel = inspectedPanel(
+      { kind: "othersHand", participant: 0, index: 1 },
+      withHand,
+      [],
+    );
+    assert.equal(panel?.title, "ゴリガンの手札");
+    assert.equal(panel?.note, "2 枚目");
+    assert.equal(panel?.card.name, "ウルフ");
+  });
+
   it("gone_target_shows_nothing", () => {
     assert.equal(
       inspectedPanel({ kind: "territory", x: 9, y: 9 }, frame, []),
       null,
     );
     assert.equal(inspectedPanel({ kind: "hand", index: 0 }, frame, []), null);
+    assert.equal(
+      inspectedPanel(
+        { kind: "othersHand", participant: 0, index: 0 },
+        {
+          ...frame,
+          participants: [{ avatar: { name: "ゴリガン" }, hand: [] }],
+        } as unknown as Parameters<typeof inspectedPanel>[1],
+        [],
+      ),
+      null,
+    );
     assert.equal(inspectedPanel(null, frame, []), null);
   });
 });

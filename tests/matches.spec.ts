@@ -194,7 +194,11 @@ test("空いている土地に止まると、対戦の画面で手札に合わ�
   await page.getByTestId("match-round").hover();
   await expect(inspected).toHaveCount(0);
 
-  // 配置は対戦の画面で、光っている手札を押し、中央の確認で決める（game#127）
+  // 配置は対戦の画面で、配置のメニューカードを選び（game#145）、光った手札を押し、中央の確認で決める（game#127）
+  await page
+    .getByRole("list", { name: "行動" })
+    .getByRole("button", { name: "クリーチャー配置" })
+    .click();
   await page
     .getByRole("list", { name: "手札" })
     .getByRole("button", { name: /^(?!.*（選べない）)/ })

@@ -1,6 +1,12 @@
 "use client";
 
-import { type CSSProperties, type KeyboardEvent, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { CreatureElement } from "@/graphql/graphql";
 import styles from "./card.module.css";
 import { type CardArt, type CardFace, handJitter } from "./card-face";
@@ -37,7 +43,7 @@ const SILHOUETTES: Record<CardArt, string> = {
 };
 
 function artBackground(face: CardFace): string {
-  if (face.kind === "item") return "var(--land-neutral)";
+  if (face.kind === "item") return "var(--card-item)";
   if (face.kind === "spell") return "var(--tile-facility)";
   const colors = face.elements.map((e) => ELEMENT_COLORS[e]);
   if (colors.length <= 1) return colors[0] ?? "var(--land-neutral)";
@@ -277,6 +283,8 @@ export type HandCardState = "none" | "selectable" | "selected" | "disabled";
 // 行動カードの記号（インクの線。viewBox 0 0 100 80）
 const ACTION_ICONS = {
   roll: "M32 16h36v36H32z M42 26h.1 M58 26h.1 M50 34h.1 M42 42h.1 M58 42h.1",
+  place: "M36 12h28v40H36z M50 56v12 M42 62l8 8 8-8",
+  invade: "M24 60l40-40 M56 20h8v8 M30 46l8 8 M22 66l8-8",
   payToll: "M50 14a20 20 0 1 0 .1 0 M50 24v20 M42 30h16",
   levelUp: "M22 58h40 M22 48h40 M22 38h40 M78 58V18 M70 26l8-8 8 8",
   exchange: "M22 30h50 M64 22l8 8-8 8 M78 50H28 M36 42l-8 8 8 8",
@@ -284,6 +292,7 @@ const ACTION_ICONS = {
   move: "M18 40h58 M66 30l10 10-10 10",
   endTurn:
     "M36 14h28 M36 62h28 M38 14c0 16 24 16 24 24s-24 8-24 24 M62 14c0 16-24 16-24 24s24 8 24 24",
+  cancel: "M34 22l32 32 M66 22L34 54",
 } as const;
 
 export type ActionCardIcon = keyof typeof ACTION_ICONS;
@@ -295,24 +304,87 @@ export function ActionCards<Key extends ActionCardIcon>({
   cards,
   label = "行動",
   onSelect,
+  onPoint,
+  onPointLeave,
+  collapsedTo,
+  enter,
 }: {
   cards: { key: Key; name: string; state?: HandCardState }[];
   label?: string;
   onSelect?: (key: Key) => void;
+  // カーソルを合わせた・外した（何をするかは使う側が決める）
+  onPoint?: (key: Key) => void;
+  onPointLeave?: () => void;
+  // 選んだカード。渡すと、ほかのカードをこのカードの裏に束ねて隠す（押せない・読み上げない。2026-11-23 オーナー。game#145）
+  collapsedTo?: Key;
+  // 出てきたときに横から滑り込ませる（束ねたメニューの隣に出す「やめる」用）
+  enter?: boolean;
 }) {
+  const list = useRef<HTMLUListElement>(null);
+  const placed = useRef<{ collapsedTo?: Key; at: Map<string, DOMPoint> }>({
+    collapsedTo,
+    at: new Map(),
+  });
+  // 束ねる・広げるのを、元の位置から滑らせて見せる（2026-11-23 オーナー。game#145）。束ねたカードは絶対配置に変わり CSS の
+  // transition では位置を補えないため、前の位置との差を translate で打ち消してから 0 へ戻す（FLIP）。位置は transform を
+  // 含まない offsetLeft・offsetTop で測る（持ち上げ・傾きの途中の値を拾わないため）
+  useLayoutEffect(() => {
+    const ul = list.current;
+    if (ul === null) return;
+    const box = ul.getBoundingClientRect();
+    const at = new Map<string, DOMPoint>();
+    for (const li of ul.querySelectorAll<HTMLLIElement>(":scope > li")) {
+      at.set(
+        li.dataset.key ?? "",
+        new DOMPoint(box.left + li.offsetLeft, box.top + li.offsetTop),
+      );
+    }
+    const before = placed.current;
+    placed.current = { collapsedTo, at };
+    if (before.collapsedTo === collapsedTo) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const li of ul.querySelectorAll<HTMLLIElement>(":scope > li")) {
+      const from = before.at.get(li.dataset.key ?? "");
+      const to = at.get(li.dataset.key ?? "");
+      if (from === undefined || to === undefined) continue;
+      const dx = from.x - to.x;
+      const dy = from.y - to.y;
+      if (dx === 0 && dy === 0) continue;
+      li.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], {
+        duration: 240,
+        easing: "ease-out",
+      });
+    }
+  });
+  let behind = 0;
   return (
-    <ul className={styles.hand} aria-label={label}>
+    <ul
+      ref={list}
+      className={`${styles.hand} ${styles.actionHand}`}
+      aria-label={label}
+      data-collapsed={collapsedTo !== undefined || undefined}
+      data-enter={enter || undefined}
+    >
       {cards.map((card, index) => {
         const state = card.state ?? "none";
         // 手札と同じく、決まった並びで傾きと上下を少しずつばらつかせる（2026-11-22 オーナー）
         const { tilt, lift } = handJitter(index);
+        const stacked = collapsedTo !== undefined && card.key !== collapsedTo;
+        const depth = stacked ? ++behind : 0;
         return (
           <li
             key={card.key}
             className={styles.handItem}
+            data-key={card.key}
             data-state={state}
+            data-stacked={stacked || undefined}
+            aria-hidden={stacked || undefined}
             style={
-              { "--tilt": `${tilt}deg`, "--lift": `${lift}px` } as CSSProperties
+              {
+                "--tilt": `${tilt}deg`,
+                "--lift": `${lift}px`,
+                "--depth": depth,
+              } as CSSProperties
             }
           >
             <button
@@ -322,7 +394,15 @@ export function ActionCards<Key extends ActionCardIcon>({
               data-side="front"
               aria-label={card.name}
               aria-pressed={state === "selected"}
+              tabIndex={stacked ? -1 : undefined}
               onClick={() => onSelect?.(card.key)}
+              onPointerEnter={(event) => {
+                // タッチは押したときだけ選ぶ（触れた瞬間の enter で選ぶと、押した後の click で同じものをもう一度押すため）
+                if (event.pointerType === "mouse") onPoint?.(card.key);
+              }}
+              onPointerLeave={(event) => {
+                if (event.pointerType === "mouse") onPointLeave?.();
+              }}
             >
               <div className={styles.inner}>
                 <div

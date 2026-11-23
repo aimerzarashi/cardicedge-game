@@ -24,11 +24,12 @@
 }
 
 /* 上: ラウンドの札と参加者の名札（いつも出す） */
+/* ラウンドの札と名札の並び。画面の端との間を広めにあける（端に寄って窮屈に見えたため。2026-11-23 オーナー。game#145） */
 .topbar {
   position: absolute;
-  left: var(--space-3);
-  top: var(--space-3);
-  right: var(--space-3);
+  left: var(--space-6);
+  top: var(--space-6);
+  right: var(--space-6);
   z-index: 5;
   display: flex;
   flex-wrap: wrap;
@@ -77,12 +78,14 @@
   /* 総魔力・魔力の右に増減の数を並べる分、広くとる（上へ浮かせると画面の上端で切れたため。2026-11-20 オーナー）。
      チェックポイントの旗の段を足した分、さらに広く高くした（2026-11-22 オーナー。game#132） */
   width: 248px;
-  height: 66px;
+  /* 高さは中身（名前・総魔力・魔力・旗の 4 段）に合わせ、上下に内側の余白をとる（66px に固定していて、名前が枠の上の線に
+     重なっていたため。2026-11-23 オーナー。game#145） */
+  min-height: 66px;
   box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 0 12px 0 6px;
+  padding: var(--space-2) 12px var(--space-2) 6px;
   background: var(--glass);
   backdrop-filter: blur(var(--blur-glass));
   -webkit-backdrop-filter: blur(var(--blur-glass));
@@ -92,9 +95,31 @@
 }
 .tag[data-current="true"] {
   background: var(--paper-raised);
-  box-shadow:
-    0 0 0 3px var(--honey),
-    var(--shadow-card);
+}
+/* 今の番の honey の輪は、選べるものの光と同じく点滅させる（2026-11-23 オーナー。game#145）。名札の弾む動き（data-bump）と
+   ぶつからないよう、輪は外側に重ねた層で動かす */
+.tag[data-current="true"]::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--stroke-ink) * -1);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: currentRing 1.4s ease-in-out infinite;
+}
+@keyframes currentRing {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px var(--honey);
+  }
+  50% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tag[data-current="true"]::after {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--honey);
+  }
 }
 .avatar {
   position: relative;
@@ -166,7 +191,8 @@
 .bubble {
   position: absolute;
   left: 4px;
-  top: 76px;
+  /* 名札の高さは中身で決まるので、名札のすぐ下に置く */
+  top: calc(100% + 10px);
   z-index: 6;
   white-space: nowrap;
   padding: 6px 12px;
@@ -190,6 +216,25 @@
   transform: rotate(45deg);
   border-top-left-radius: 3px;
 }
+/* 番の吹き出しの中の「やめる」（盤面で選ぶ段の案内に添える。game#145） */
+.bubbleCancel {
+  margin-left: var(--space-3);
+  padding: 2px 10px;
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.bubbleCancel:active {
+  transform: translateY(1px);
+}
+.bubbleCancel:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
 .bubbleWho {
   margin-right: 6px;
   font-size: 11px;
@@ -209,7 +254,7 @@
 .side {
   position: absolute;
   right: var(--space-3);
-  top: 98px;
+  top: 122px;
   bottom: var(--space-3);
   z-index: 5;
   width: 260px;
@@ -325,12 +370,11 @@
 .bottom > * {
   pointer-events: auto;
 }
-/* 手札と行動カードの並び（game#127）。手札のすぐ右に、すき間をあけて行動カードを置く */
+/* メニューカードの段と、その下の手札の段（game#145）。段のすき間は詰め、どちらの段かはカードの面で見分ける */
 .choiceRow {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  column-gap: var(--space-5);
+  flex-direction: column;
+  align-items: flex-start;
   max-width: 100%;
   pointer-events: none;
 }
@@ -1171,8 +1215,7 @@
 .confirmOptions button {
   width: 100%;
 }
-.confirmActions button,
-.targetPrompt button {
+.confirmActions button {
   padding: 6px 14px;
   border: var(--stroke-ink) solid var(--ink);
   border-radius: var(--radius-md);
@@ -1187,8 +1230,7 @@
 .confirmActions button:not(.confirmCancel) {
   background: var(--honey);
 }
-.confirmActions button:active,
-.targetPrompt button:active {
+.confirmActions button:active {
   transform: translateY(2px);
   box-shadow: var(--shadow-pressed);
 }
@@ -1196,8 +1238,7 @@
   cursor: default;
   opacity: 0.6;
 }
-.confirmActions button:focus-visible,
-.targetPrompt button:focus-visible {
+.confirmActions button:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
 }
@@ -1205,26 +1246,6 @@
 .rankRow .confirmActions {
   flex-basis: 100%;
   justify-content: flex-start;
-}
-/* 次に何を選ぶかの案内。名札の下の中央に出し、盤面を隠さない */
-.targetPrompt {
-  position: absolute;
-  left: 50%;
-  top: 112px;
-  z-index: 6;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  max-width: calc(100% - 32px);
-  box-sizing: border-box;
-  padding: var(--space-2) var(--space-3);
-  background: var(--paper-raised);
-  border: var(--stroke-ink) solid var(--ink);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-  font-size: 14px;
-  font-weight: 700;
 }
 .targetHint {
   margin: var(--space-2) 0 0;
@@ -1249,4 +1270,41 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+/* メニューカードの段: 束ねたメニューの隣に「やめる」を並べる（game#145） */
+.menuRow {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+
+/* メニューカードを押すまでの手札: 薄くして、押しても反応させない（目線をメニューへ寄せる。game#145）。カーソルを合わせて性能を
+   見るのは残すので pointer-events は切らず、持ち上げ（押せそうに見える）だけを止める */
+.hand[data-dimmed="true"] {
+  opacity: 0.5;
+  filter: grayscale(0.8);
+  transition:
+    opacity 180ms ease-out,
+    filter 180ms ease-out;
+}
+.hand[data-dimmed="true"] li:hover,
+.hand[data-dimmed="true"] li:focus-within {
+  transform: translateY(var(--lift)) rotate(var(--tilt));
+}
+.hand[data-dimmed="true"] button {
+  cursor: default;
+}
+
+/* 振る・引くの誤り: 手札の上に小さく出す（少しで消す。game#145） */
+.actionError {
+  align-self: flex-start;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  font-size: 12px;
+  font-weight: 700;
+  animation: slideIn 180ms ease-out both;
 }

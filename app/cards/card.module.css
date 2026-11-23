@@ -55,7 +55,7 @@ button.card {
   border-radius: var(--radius-sm);
 }
 
-/* 表: 絵が入るまでは属性の色（アイテムは land-neutral、スペルは tile-facility）の地に紙の粒と影絵 */
+/* 表: 絵が入るまでは属性の色（アイテムは card-item、スペルは tile-facility）の地に紙の粒と影絵 */
 .art {
   position: absolute;
   inset: 0;
@@ -325,8 +325,11 @@ button.card {
 .handItem .card .face {
   transition: box-shadow 150ms ease-out;
 }
+/* 選んでいるカードは、カーソルが離れても持ち上げたままにする（メニューカードから手札へカーソルを動かすと、決め終える前に
+   選んだメニューが下がって見えたため。2026-11-23 オーナー。game#145） */
 .handItem:hover,
-.handItem:focus-within {
+.handItem:focus-within,
+.handItem[data-state="selected"] {
   transform: translateY(-12px) rotate(var(--tilt));
 }
 .handItem:hover .face,
@@ -336,8 +339,9 @@ button.card {
 .handItem[data-state="selected"] .face {
   box-shadow: var(--shadow-selected);
 }
+/* 選べるもの（押せる候補）は点滅させて目立たせる（ゆっくりした強弱では目に入りにくかったため。2026-11-23 オーナー。game#145） */
 .handItem[data-state="selectable"] .face {
-  animation: glow 1.6s ease-in-out infinite;
+  animation: glow 1.4s ease-in-out infinite;
 }
 .handItem[data-state="disabled"] .card {
   filter: saturate(0.35) opacity(0.75);
@@ -359,12 +363,12 @@ button.card {
 @keyframes glow {
   0%,
   100% {
-    box-shadow: 0 0 0 2px var(--mark-glow);
-  }
-  50% {
     box-shadow:
       0 0 0 3px var(--mark-glow),
-      0 0 14px 3px color-mix(in srgb, var(--mark-glow) 55%, transparent);
+      0 0 16px 4px color-mix(in srgb, var(--mark-glow) 70%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 0 transparent;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -488,4 +492,42 @@ button.card {
   line-height: 1.25;
   text-align: center;
   color: var(--ink);
+}
+
+/* 選んだメニューカードの裏に、ほかのメニューカードを束ねる（2026-11-23 オーナー。game#145）。束ねたカードは選んだカードの位置に
+   重ね、奥ほど少しずつずらして傾ける */
+.actionHand {
+  position: relative;
+}
+.handItem[data-stacked] {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 0;
+  pointer-events: none;
+  transform: translate(calc(var(--depth) * 5px), calc(var(--depth) * -4px))
+    rotate(calc(var(--depth) * 3deg));
+}
+.hand[data-collapsed] .handItem:not([data-stacked]) {
+  z-index: 1;
+}
+
+/* 束ねたメニューの隣に出す「やめる」は、左から滑り込ませる（transform は傾き・持ち上げが使うため translate で動かす） */
+.hand[data-enter] .handItem {
+  animation: cardEnter 240ms ease-out;
+}
+@keyframes cardEnter {
+  from {
+    opacity: 0;
+    translate: -24px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hand[data-enter] .handItem {
+    animation: none;
+  }
 }
