@@ -693,8 +693,15 @@ export function lapBonusShown(event: PlayEvent | null): {
 // 中央にサイコロを出すか。振ってから歩き終えるまで（進む歩数が残っている間）出したままにする。振った目はターンが終わるまで残るので、
 // 歩数で区切る（前は吹き出しに段階によらず添えていて、配置・侵略などサイコロと関係の無い場面にも数字が付き、何の数かわからなかった。
 // 2026-11-22 オーナー）
+// 歩いている間（core は歩く途中の段階を返さないので段階が無い）と分かれ道で選ぶ間だけ出す。歩数だけで決めると、歩き切らずに
+// 止まったとき（目標の魔力に届いて拠点に戻って勝つ等）に歩数が残り、勝ち負けの発表の上に「あと N マス」が出た（2026-11-23 オーナー。
+// game#144）
 export function showsCenterDice(frame: MatchFrame): boolean {
-  return frame.dice !== null && frame.remainingSteps > 0;
+  return (
+    frame.dice !== null &&
+    frame.remainingSteps > 0 &&
+    (frame.phase === null || frame.phase === "CHOOSING_PATH")
+  );
 }
 
 export function justRolled(frame: MatchFrame | undefined): boolean {

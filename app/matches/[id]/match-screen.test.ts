@@ -42,17 +42,34 @@ describe("turnBubble", () => {
     });
   });
 
-  it("center_dice_only_while_steps_remain", () => {
-    const frame = (dice: number | null, remainingSteps: number) =>
-      ({ dice, remainingSteps }) as unknown as Parameters<
+  it("center_dice_only_while_walking_or_choosing_a_path", () => {
+    const frame = (
+      dice: number | null,
+      remainingSteps: number,
+      phase: string | null = null,
+    ) =>
+      ({ dice, remainingSteps, phase }) as unknown as Parameters<
         typeof showsCenterDice
       >[0];
+    // 歩く途中（core は段階を返さない）
     assert.equal(showsCenterDice(frame(6, 4)), true);
     // 振った直後も出す（1 個ずつの目を回して見せる）
     assert.equal(showsCenterDice(frame(6, 6)), true);
+    assert.equal(showsCenterDice(frame(6, 3, "CHOOSING_PATH")), true);
     // 歩き終えた後（配置・侵略などの場面）は、目が残っていても出さない
     assert.equal(showsCenterDice(frame(6, 0)), false);
     assert.equal(showsCenterDice(frame(null, 0)), false);
+  });
+
+  it("center_dice_is_hidden_after_stopping_with_steps_left", () => {
+    const frame = (phase: string) =>
+      ({ dice: 6, remainingSteps: 3, phase }) as unknown as Parameters<
+        typeof showsCenterDice
+      >[0];
+    // 目標の魔力に届いて拠点に戻って勝つと、歩数を残して終わる（game#144）
+    assert.equal(showsCenterDice(frame("ENDED")), false);
+    assert.equal(showsCenterDice(frame("PLACING")), false);
+    assert.equal(showsCenterDice(frame("ATTACKING")), false);
   });
 
   it("ended_match_has_no_bubble", () => {
