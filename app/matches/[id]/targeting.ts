@@ -13,8 +13,11 @@ export type Targeting =
   | { step: "hand"; handIndex: number }
   // 対象の要るスペルを選んだ。クリーチャーの対象は盤面で選ぶ
   | { step: "spell"; handIndex: number; position: Position | null }
-  // 分かれ道の行き先・手放す領地を選んだ
+  // 手放す領地を選んだ
   | { step: "tile"; position: Position }
+  // 分かれ道で止まるマスを選んだ。通りたいマスを押して（through。押した順）、そのマスに止まるコースを狭める。course は、マスでは
+  // 狭められずに切り替えて選ぶときの何番目か（2026-11-24 オーナー。core#204）
+  | { step: "course"; stop: Position; through: Position[]; course: number }
   // 領地コマンドの領地を選んだ。コマンド → 手札（交換）・行き先（移動）の順に選ぶ
   | {
       step: "territory";
@@ -65,7 +68,9 @@ export type TargetSend =
       targetX?: number;
       targetY?: number;
     }
-  | { action: "path" | "relinquish"; x: number; y: number }
+  | { action: "relinquish"; x: number; y: number }
+  // 選ぶ行き先の並び（core が狭めた道の path。止まるマスまで 1 回で進む。core#204）
+  | { action: "path"; path: Position[] }
   | { action: "levelUp"; x: number; y: number; level: number }
   | {
       action: "elementChange";
@@ -93,9 +98,18 @@ export type TargetingView = {
   // 選んだもの（確認中の対象）
   selectedHand: number | null;
   selectedTiles: Position[];
+  // 選んだマスも点滅させる（ルートを選ぶ段。止まるマスと押したマスを、押せるマスと色を変えて点滅させる。点滅を止めると、選んだのか
+  // 押せなくなったのかが見分けにくかった。2026-11-24 オーナー。core#204）
+  selectedBlinks: boolean;
   // 予告: 止まるマス（分かれ道の行き先ごと）と、そこまでに通るマス（止まるマスは除く）
   stopTiles: Position[];
   passTiles: Position[];
+  // 決まったコースで入るマス（入る順。最後が止まるマス）。盤面にマスに沿った矢印で進む順を描く（2026-11-24 オーナー。core#204）
+  route: Position[];
+  // 「1 つ戻る」を出す（コースを狭めるのに押したマスがあるとき）
+  canStepBack: boolean;
+  // 読み込みを待っている間、前に光らせていたマス（見るだけの印で残す。消すと押すたびに盤面がちらついたため。core#204）
+  waitingTiles: Position[];
   // 次に何を選ぶかの案内（確認を出していない間だけ）。盤面のマスを選ぶ段は画面の上の帯に出す
   prompt: string | null;
   // 中央の確認。null なら出さない
@@ -103,6 +117,8 @@ export type TargetingView = {
     title: string;
     note: string | null;
     options: ConfirmOption[];
+    // 切り替えて選ぶコース（残りの道がどれも同じマスを通り、マスでは狭められないときだけ。index は 0 始まり）
+    courses: { index: number; count: number } | null;
   } | null;
   // カメラを寄せるマス（確認を出す前に寄せて、確認の窓に隠れない所に見せる）
   focus: Position | null;
@@ -110,17 +126,31 @@ export type TargetingView = {
 
 type Card = { name: string };
 
-// 分かれ道で行き先を 1 つ選んだときの道のり（core の Match.pathRoutes。止まるまでの決まりは core が持つ。core#203）
+// 分かれ道から止まるマスまでの道のり 1 つ（core の matchPathCourse の routes。止まるまでの決まりは core が持つ。core#203・core#204）
 export type PathRoute = {
-  to: Position;
+  path: Position[];
   positions: Position[];
-  choosesAgain: boolean;
+};
+
+// 止まるマスと押したマスで core が狭めたコース（matchPathCourse）。どの止まるマス・押したマスで読んだかを添える
+export type PathCourse = {
+  stop: Position;
+  through: Position[];
+  // 残りの道が通るマス（止まるマスは除く）
+  tiles: Position[];
+  count: number;
+  // 残りが 1 つならその道、マスでは狭められないときは残りのすべての道。ほかは空
+  routes: PathRoute[];
 };
 
 type Choices = {
   actionChoices: MatchAction[];
   pathChoices: Position[];
-  pathRoutes: PathRoute[];
+  pathStops: Position[];
+  // 今のコースを選ぶ段で読んだもの（画面が押すたびに core から読んで添える。読み終えるまでは無い）
+  pathCourse?: PathCourse | null;
+  // 読み終えるまでの間に見せる、1 つ前（最後に押したマスの前）のコース
+  pathCourseWaiting?: PathCourse | null;
   spellChoices: {
     handIndex: number;
     targets: { index: number; name: string }[];
@@ -185,7 +215,7 @@ export function targetableHand(choices: Choices, handCount: number): number[] {
 export function targetableTiles(choices: Choices): Position[] {
   const actions = choices.actionChoices;
   return unique([
-    ...(actions.includes("CHOOSE_PATH") ? pathStops(choices) : []),
+    ...(actions.includes("CHOOSE_PATH") ? choices.pathStops : []),
     ...(actions.includes("RELINQUISH_TERRITORY")
       ? choices.relinquishChoices
       : []),
@@ -292,25 +322,50 @@ function selectedActionOf(
   return null;
 }
 
-// 分かれ道の行き先ごとの止まるマス（core が返す道のりの最後）
-function pathStops(choices: Choices): Position[] {
-  return unique(
-    choices.pathRoutes.flatMap((route) => {
-      const stop = stopOf(route);
-      return stop ? [stop] : [];
-    }),
-  );
+// 今のコースを選ぶ段で読んだコース（止まるマスと押したマスが今の選び方と同じときだけ。読み直している間の古いものは使わない）
+function courseOf(
+  targeting: Targeting | null,
+  choices: Choices,
+): PathCourse | undefined {
+  const course = choices.pathCourse;
+  if (targeting?.step !== "course" || !course) return undefined;
+  const sameThrough =
+    course.through.length === targeting.through.length &&
+    course.through.every((tile, index) => same(tile, targeting.through[index]));
+  return same(course.stop, targeting.stop) && sameThrough ? course : undefined;
 }
 
-// 止まるマスから、その方向の道のりを引く。2 つの方向が同じマスで止まるときは、行き先の並びの先のもの
-function routeStoppingAt(
+// 決まったコース（残りが 1 つか、マスでは狭められずに切り替えて選んでいるもの）
+function chosenRoute(
+  targeting: Targeting | null,
   choices: Choices,
-  position: Position,
 ): PathRoute | undefined {
-  return choices.pathRoutes.find((route) => {
-    const stop = stopOf(route);
-    return stop !== undefined && same(stop, position);
-  });
+  const course = courseOf(targeting, choices);
+  if (targeting?.step !== "course" || !course) return undefined;
+  return course.routes[targeting.course] ?? course.routes[0];
+}
+
+// コースを前・次へ切り替える（マスでは狭められないときだけ。端から先は反対の端へ回る）
+export function switchCourse(
+  targeting: Targeting | null,
+  delta: number,
+  choices: Choices,
+): Targeting | null {
+  if (targeting?.step !== "course") return targeting;
+  const count = courseOf(targeting, choices)?.routes.length ?? 0;
+  if (count < 2) return targeting;
+  return {
+    ...targeting,
+    course: (((targeting.course + delta) % count) + count) % count,
+  };
+}
+
+// 「1 つ戻る」: 最後に押したマスを外す（押したマスが無ければそのまま。止まるマスを選び直すのは「やめる」）
+export function stepBack(targeting: Targeting | null): Targeting | null {
+  if (targeting?.step !== "course" || targeting.through.length === 0) {
+    return targeting;
+  }
+  return { ...targeting, through: targeting.through.slice(0, -1), course: 0 };
 }
 
 // 選ばなくても対象が決まるときは、選んだ形から始める（2026-11-22 オーナー「対象が 1 つしか無いときは選ばせずに確認から」）。
@@ -342,6 +397,18 @@ function candidatesOf(
     return {
       hand: menu === "place" ? choices.placeChoices : choices.invadeChoices,
       tiles: base.tiles,
+    };
+  }
+  // コースを選ぶ段は、選ばなかった止まるマスを光らせず（どこに止まるのかを 1 つに見せるため。選び直しはやめるで 1 段目に戻る）、
+  // 残りの道が通るマスを光らせる（押しても狭まらないマスも押せる）。コースが決まったら光らせない（2026-11-24 オーナー。core#204）
+  if (targeting?.step === "course") {
+    const course = courseOf(targeting, choices);
+    return {
+      hand: base.hand,
+      tiles:
+        course && !chosenRoute(targeting, choices)
+          ? course.tiles.filter((tile) => !includes(targeting.through, tile))
+          : [],
     };
   }
   if (targeting?.step === "command") {
@@ -425,12 +492,21 @@ export function pressTile(
     return { ...targeting, to: position };
   }
   const actions = choices.actionChoices;
-  // 分かれ道は止まるマスを押す。選んだのはその方向の行き先（core に送る chooseMatchPath の to）
-  const route = actions.includes("CHOOSE_PATH")
-    ? routeStoppingAt(choices, position)
-    : undefined;
-  if (route) {
-    return { step: "tile", position: route.to };
+  // 分かれ道は止まるマスを押してコースを選ぶ段に入り、その段では光っているマスを押すたびに通るマスに足して狭める
+  if (actions.includes("CHOOSE_PATH")) {
+    if (targeting?.step === "course") {
+      return same(targeting.stop, position) ||
+        includes(targeting.through, position)
+        ? targeting
+        : {
+            ...targeting,
+            through: [...targeting.through, position],
+            course: 0,
+          };
+    }
+    if (includes(choices.pathStops, position)) {
+      return { step: "course", stop: position, through: [], course: 0 };
+    }
   }
   if (
     actions.includes("RELINQUISH_TERRITORY") &&
@@ -466,7 +542,16 @@ export function withSingleDestination(
 // 選んだ段の中身（案内・確認・選んだもの・カメラ）。候補は candidatesOf、予告は targetingView が道のりから作る
 type Decision = Omit<
   TargetingView,
-  "hand" | "tiles" | "actions" | "selectedAction" | "stopTiles" | "passTiles"
+  | "hand"
+  | "tiles"
+  | "actions"
+  | "selectedAction"
+  | "stopTiles"
+  | "passTiles"
+  | "route"
+  | "canStepBack"
+  | "waitingTiles"
+  | "selectedBlinks"
 >;
 
 const NO_DECISION: Decision = {
@@ -477,57 +562,58 @@ const NO_DECISION: Decision = {
   focus: null,
 };
 
-function routeOf(choices: Choices, to: Position): PathRoute | undefined {
-  return choices.pathRoutes.find((route) => same(route.to, to));
-}
-
-function stopOf(route: PathRoute): Position | undefined {
-  return route.positions[route.positions.length - 1];
-}
-
 // 今押せるもの・予告・選んだもの・案内・中央の確認。stopped は止まったマス（配置・侵略の場所）、tileLabel はマスの呼び方
-// （座標を読まなくてよいように、確認では「火属性の土地」等で呼ぶ）、pointed はカーソルを合わせた・フォーカスを当てた候補の
-// マス（その候補を選ぶとどうなるかを予告する）
+// （座標を読まなくてよいように、確認では「火属性の土地」等で呼ぶ）
 export function targetingView(
   targeting: Targeting | null,
   choices: Choices,
   hand: Card[],
   stopped: Position,
   tileLabel: (position: Position) => string,
-  pointed: Position | null = null,
 ): TargetingView {
   const candidates = candidatesOf(targeting, choices, hand.length);
   const decision = decisionOf(targeting, choices, hand, stopped, tileLabel);
-  // 分かれ道の予告に出す道のり: カーソルを合わせた止まるマスの方向 → 選んだ方向 → 選ぶ前はすべての方向
+  // 分かれ道の予告: 止まるマスを選ぶ段は止まるマスだけ、コースを選ぶ段は選んだ止まるマスと、コースが決まったらその道
+  // （1 段目で道まで見せると、同じマスへの道が重なって何を選ぶのかが見えにくいため。狭めている間は、残りの道が通るマスが押せる候補として
+  // 光る。2026-11-24 オーナー。core#204）
   const choosingPath = choices.actionChoices.includes("CHOOSE_PATH");
-  const pointedRoute =
-    pointed && choosingPath ? routeStoppingAt(choices, pointed) : undefined;
-  const chosenRoute =
-    targeting?.step === "tile" && choosingPath
-      ? routeOf(choices, targeting.position)
-      : undefined;
-  const shownRoutes = pointedRoute
-    ? [pointedRoute]
-    : chosenRoute
-      ? [chosenRoute]
-      : targeting === null && choosingPath
-        ? choices.pathRoutes
+  const route = choosingPath ? chosenRoute(targeting, choices) : undefined;
+  const stopTiles =
+    targeting === null && choosingPath
+      ? choices.pathStops
+      : targeting?.step === "course" && choosingPath
+        ? [targeting.stop]
         : [];
-  const stopTiles = unique(
-    shownRoutes.flatMap((route) => {
-      const stop = stopOf(route);
-      return stop ? [stop] : [];
-    }),
-  );
-  const passTiles = unique(
-    shownRoutes.flatMap((route) => route.positions.slice(0, -1)),
-  ).filter((tile) => !includes(stopTiles, tile));
+  const passTiles = route
+    ? unique(route.positions.slice(0, -1)).filter(
+        (tile) => !includes(stopTiles, tile),
+      )
+    : [];
   return {
     ...decision,
+    // 1 段目も何をするかを案内する（案内が無いと、何をしたらいいかわかりにくかった。2026-11-25 オーナー。core#204）
+    prompt:
+      targeting === null && choosingPath ? "止まるマスを選ぶ" : decision.prompt,
     actions: actionCards(choices),
     selectedAction: selectedActionOf(targeting, choices),
     stopTiles,
     passTiles,
+    route: route?.positions ?? [],
+    waitingTiles:
+      choosingPath &&
+      targeting?.step === "course" &&
+      !courseOf(targeting, choices) &&
+      choices.pathCourseWaiting &&
+      same(choices.pathCourseWaiting.stop, targeting.stop)
+        ? choices.pathCourseWaiting.tiles.filter(
+            (tile) => !includes(targeting.through, tile),
+          )
+        : [],
+    selectedBlinks: choosingPath && targeting?.step === "course",
+    canStepBack:
+      choosingPath &&
+      targeting?.step === "course" &&
+      targeting.through.length > 0,
     hand: candidates.hand.filter((index) => index !== decision.selectedHand),
     tiles: candidates.tiles.filter(
       (tile) => !includes(decision.selectedTiles, tile),
@@ -667,17 +753,53 @@ function decisionOf(
         },
       );
     }
-    // 分かれ道: 選んだ止まるマスを選んだ印にし、カメラはそこへ寄せる（道のりの予告は targetingView）
-    const route = routeOf(choices, position);
-    const stop = route ? stopOf(route) : undefined;
-    return confirmOf(
-      `${stop ? tileLabel(stop) : tileLabel(position)}で止まる`,
-      route?.choosesAgain ? "そこでもう一度、行き先を選ぶ" : null,
+    return NO_DECISION;
+  }
+  if (targeting.step === "course") {
+    // 分かれ道: 選んだ止まるマスと押したマスを選んだ印にし、カメラは止まるマスへ寄せる。コースが 1 つに決まるまでは確認を出さない
+    // （2026-11-24 オーナー。core#204）
+    const tiles = [targeting.stop, ...targeting.through];
+    const course = courseOf(targeting, choices);
+    const route = chosenRoute(targeting, choices);
+    if (!course) {
+      // 読み込みを待つ間も案内（と「1 つ戻る」「やめる」）を出したままにする
+      return {
+        ...NO_DECISION,
+        selectedTiles: tiles,
+        prompt: "通るマスを選ぶ",
+        focus: targeting.stop,
+      };
+    }
+    if (course.count === 0) {
+      return { ...NO_DECISION, selectedTiles: tiles, focus: targeting.stop };
+    }
+    if (!route) {
+      return {
+        ...NO_DECISION,
+        selectedTiles: tiles,
+        prompt: "通るマスを選ぶ",
+        focus: targeting.stop,
+      };
+    }
+    const confirm = confirmOf(
+      "この経路で進むでよろしいですか？",
+      `${tileLabel(targeting.stop)}で止まる`,
       {
-        tiles: [stop ?? position],
-        options: [send("進む", { action: "path", ...position })],
+        tiles,
+        options: [send("進む", { action: "path", path: route.path })],
+        courses:
+          course.routes.length > 1
+            ? { index: targeting.course, count: course.routes.length }
+            : null,
       },
     );
+    // カメラは道の真ん中へ寄せる（止まるマスへ寄せると、進む順の矢印が確認の窓の外にはみ出したため）
+    return {
+      ...confirm,
+      focus:
+        route.positions[Math.floor((route.positions.length - 1) / 2)] ??
+        targeting.stop,
+    };
   }
   const { position, command } = targeting;
   const label = tileLabel(position);
@@ -781,17 +903,19 @@ function confirmOf(
     hand = null,
     tiles = [],
     options,
+    courses = null,
   }: {
     hand?: number | null;
     tiles?: Position[];
     options: ConfirmOption[];
+    courses?: { index: number; count: number } | null;
   },
 ): Decision {
   return {
     selectedHand: hand,
     selectedTiles: tiles,
     prompt: null,
-    confirm: { title, note, options },
+    confirm: { title, note, options, courses },
     focus: tiles[0] ?? null,
   };
 }

@@ -3,8 +3,11 @@
 import { Button } from "@mantine/core";
 import {
   type CSSProperties,
+  memo,
   type PointerEvent,
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -83,8 +86,10 @@ export function BoardGrid({
   selectable = [],
   previewed = [],
   selected = [],
+  selectedBlinks = false,
   stopping = [],
   passing = [],
+  route = [],
   onTile,
   legend = "below",
   fill = false,
@@ -110,10 +115,15 @@ export function BoardGrid({
   previewed?: Position[];
   // 選んだマス（止まった shadow-selected の光。選べるものの光の強弱をやめて、選んだ対象と詳しい欄を同じ光で結ぶ。game#117）
   selected?: Position[];
+  // 選んだマスも、押せるマスと色を変えて点滅させる（対戦の画面のルートを選ぶ段。2026-11-24 オーナー。core#204）
+  selectedBlinks?: boolean;
   // 分かれ道の予告（対戦の画面。game#127）。止まるマス（外側の太い輪が脈打つ）と、そこまでに通るマス（内側の点線の輪）。
   // 押せる・選んだの印と重ねて付け、形で見分ける
   stopping?: Position[];
   passing?: Position[];
+  // 決まったコースの進む順（入る順。最初が今いるマス）。マスとマスの間に、進む向きの矢印を描く（対戦の画面。2026-11-24 オーナー。
+  // core#204）。隣どうしでない間（転送円で飛ぶ）は描かない
+  route?: Position[];
   onTile?: (position: Position) => void;
   // 凡例の出し方。below は盤面の下にいつも出す、toggle は操作の並びのボタンで開閉する（対戦の画面は盤面の下に戦闘を出すため。
   // game だけの違い。2026-11-14 オーナー。game#98）
@@ -334,76 +344,38 @@ export function BoardGrid({
     setDragging(false);
   }
 
-  const cells = [];
-  for (let row = 0; row < 2 * height - 1; row++) {
-    for (let column = 0; column < 2 * width - 1; column++) {
-      const key = `${column}-${row}`;
-      const x = Math.floor(column / 2);
-      const y = Math.floor(row / 2);
-      if (column % 2 === 0 && row % 2 === 0) {
-        const tile = tileAt(tiles, { x, y });
-        cells.push(
-          // マスの無い所は描かない（間と同じく空白にして背景を見せる。空きは studio の編集で押す場所のためのもの）
-          tile ? (
-            <TileButton
-              // 対戦の画面では、レベルが上がったらマスを作り直して板を落とす動きを 1 回出す
-              key={
-                fill
-                  ? `${key}-${territories?.find((t) => t.x === x && t.y === y)?.level ?? landLevels.find((l) => l.x === x && l.y === y)?.level ?? 1}`
-                  : key
-              }
-              position={{ x, y }}
-              tile={tile}
-              pair={pairLabel({ tiles, pairs }, tile)}
-              pieces={pieces.filter((piece) => piece.x === x && piece.y === y)}
-              territory={territories?.find(
-                (territory) => territory.x === x && territory.y === y,
-              )}
-              showsStats={showsStats}
-              landLevel={
-                landLevels.find((land) => land.x === x && land.y === y)
-                  ?.level ?? 1
-              }
-              previewed={previewed.some(
-                (position) => position.x === x && position.y === y,
-              )}
-              selected={selected.some(
-                (position) => position.x === x && position.y === y,
-              )}
-              stopping={stopping.some(
-                (position) => position.x === x && position.y === y,
-              )}
-              passing={passing.some(
-                (position) => position.x === x && position.y === y,
-              )}
-              onSelect={
-                selectable.some(
-                  (position) => position.x === x && position.y === y,
-                )
-                  ? onTile
-                  : undefined
-              }
-              effect={
-                tileEffect && tileEffect.x === x && tileEffect.y === y
-                  ? tileEffect
-                  : undefined
-              }
-              onInspect={onInspect}
-              onSelectableFocus={onSelectableFocus}
-              onSelectableHover={onSelectableHover}
-            />
-          ) : (
-            <span key={key} />
-          ),
-        );
-      } else if (column % 2 === row % 2) {
-        cells.push(<span key={key} />);
-      } else {
-        // マスとマスの間は描かない（空白にして背景を見せる。将来は背景画を敷く）。つながりの印は studio の編集のためのもの
-        cells.push(<span key={key} />);
-      }
-    }
-  }
+  // マスを押した等の関数は、変わらない入口を渡し、呼ばれたときに最新のものを呼ぶ（格子を作り直さないため）
+  const handlers = useRef({
+    onTile,
+    onInspect,
+    onSelectableFocus,
+    onSelectableHover,
+  });
+  useLayoutEffect(() => {
+    handlers.current = {
+      onTile,
+      onInspect,
+      onSelectableFocus,
+      onSelectableHover,
+    };
+  });
+  const handleTile = useCallback(
+    (position: Position) => handlers.current.onTile?.(position),
+    [],
+  );
+  const handleInspect = useCallback(
+    (position: Position | null) => handlers.current.onInspect?.(position),
+    [],
+  );
+  const handleSelectableFocus = useCallback(
+    (position: Position) => handlers.current.onSelectableFocus?.(position),
+    [],
+  );
+  const handleSelectableHover = useCallback(
+    (position: Position | null) =>
+      handlers.current.onSelectableHover?.(position),
+    [],
+  );
 
   return (
     // fieldset の既定の min-inline-size（min-content）だと、中身の幅に合わせて広がり、枠からはみ出して隠れるため 0 にする
@@ -507,7 +479,33 @@ export function BoardGrid({
               : undefined,
           }}
         >
-          {cells}
+          <BoardCells
+            width={width}
+            height={height}
+            tiles={tiles}
+            pairs={pairs}
+            pieces={pieces}
+            territories={territories}
+            landLevels={landLevels}
+            selectable={selectable}
+            previewed={previewed}
+            selected={selected}
+            selectedBlinks={selectedBlinks}
+            stopping={stopping}
+            passing={passing}
+            route={route}
+            tileEffect={tileEffect}
+            showsStats={showsStats}
+            fill={fill}
+            onTile={onTile ? handleTile : undefined}
+            onInspect={onInspect ? handleInspect : undefined}
+            onSelectableFocus={
+              onSelectableFocus ? handleSelectableFocus : undefined
+            }
+            onSelectableHover={
+              onSelectableHover ? handleSelectableHover : undefined
+            }
+          />
         </div>
       </div>
       {legend === "below" && !fill && <BoardLegend />}
@@ -643,7 +641,9 @@ export type TileEffect = {
   settleMs?: number;
 };
 
-function TileButton({
+// 渡す値が変わらないマスは描き直さない（盤面のマスはループで作るので、React Compiler だけでは描き直しを飛ばせず、大きい盤面で駒が
+// 1 歩進むたびに全部のマスを描き直してかくついた。2026-11-24 オーナー）
+const TileButton = memo(function TileButton({
   position,
   tile,
   pair,
@@ -653,6 +653,7 @@ function TileButton({
   landLevel,
   previewed,
   selected,
+  selectedBlinks,
   stopping,
   passing,
   onSelect,
@@ -671,6 +672,7 @@ function TileButton({
   landLevel: number;
   previewed: boolean;
   selected: boolean;
+  selectedBlinks: boolean;
   stopping: boolean;
   passing: boolean;
   onSelect: ((position: Position) => void) | undefined;
@@ -727,7 +729,9 @@ function TileButton({
     onSelect !== undefined
       ? styles.selectable
       : selected
-        ? styles.selected
+        ? selectedBlinks
+          ? styles.chosen
+          : styles.selected
         : previewed
           ? styles.previewed
           : "";
@@ -949,16 +953,7 @@ function TileButton({
             } as CSSProperties),
           }}
         >
-          <svg
-            viewBox="0 0 36 24"
-            width="36"
-            height="24"
-            aria-hidden="true"
-            style={{ display: "block" }}
-          >
-            <path d="M3 3 14 12 3 21 7 12z" />
-            <path d="M17 3 28 12 17 21 21 12z" />
-          </svg>
+          <HeadingChevrons />
         </span>
       )}
       {pieces.length > 0 && (
@@ -981,9 +976,257 @@ function TileButton({
       )}
     </button>
   );
-}
+});
 
 // マスの種類の凡例（studio の道具と同じ並び）。見本にマスと同じ塗りと記号を載せる
+// 進む向きの二重の矢じり（駒の進行方向と、決まったコースの進路で同じ形にする。2026-11-24 オーナー）
+function HeadingChevrons() {
+  return (
+    <svg
+      viewBox="0 0 36 24"
+      width="36"
+      height="24"
+      aria-hidden="true"
+      style={{ display: "block" }}
+    >
+      <path d="M3 3 14 12 3 21 7 12z" />
+      <path d="M17 3 28 12 17 21 21 12z" />
+    </svg>
+  );
+}
+
+type BoardCellsProps = {
+  width: number;
+  height: number;
+  tiles: Tile[];
+  pairs: Pair[];
+  pieces: Piece[];
+  territories?: TerritoryMark[];
+  landLevels: (Position & { level: number })[];
+  selectable: Position[];
+  previewed: Position[];
+  selected: Position[];
+  selectedBlinks: boolean;
+  stopping: Position[];
+  passing: Position[];
+  route: Position[];
+  tileEffect?: TileEffect | null;
+  showsStats: boolean;
+  fill: boolean;
+  onTile?: (position: Position) => void;
+  onInspect?: (position: Position | null) => void;
+  onSelectableFocus?: (position: Position) => void;
+  onSelectableHover?: (position: Position | null) => void;
+};
+
+// 盤面の格子（マスと、マスとマスの間）。渡す値の中身が変わらなければ作り直さない（対戦の画面は手札・カードの動き・カメラ等で
+// 何度も描き直し、そのたびに格子の 225 個（8×8）を作り直して、カードの動きや駒の歩みがかくついた。2026-11-24 オーナー）。
+// 並び・座標は描くたびに新しく作られても中身で比べる。関数は BoardGrid が変わらない入口を渡すので、あるか無いかだけを比べる
+const BoardCells = memo(function BoardCells({
+  width,
+  height,
+  tiles,
+  pairs,
+  pieces,
+  territories,
+  landLevels,
+  selectable,
+  previewed,
+  selected,
+  selectedBlinks,
+  stopping,
+  passing,
+  route,
+  tileEffect,
+  showsStats,
+  fill,
+  onTile,
+  onInspect,
+  onSelectableFocus,
+  onSelectableHover,
+}: BoardCellsProps) {
+  // マスごとの駒（駒の無いマスには同じ空の並びを渡し、駒が歩いても描き直さないようにする）
+  const piecesAt = new Map<string, Piece[]>();
+  for (const piece of pieces) {
+    const key = `${piece.x},${piece.y}`;
+    piecesAt.set(key, [...(piecesAt.get(key) ?? []), piece]);
+  }
+  const cells = [];
+  for (let row = 0; row < 2 * height - 1; row++) {
+    for (let column = 0; column < 2 * width - 1; column++) {
+      const key = `${column}-${row}`;
+      const x = Math.floor(column / 2);
+      const y = Math.floor(row / 2);
+      if (column % 2 === 0 && row % 2 === 0) {
+        const tile = tileAt(tiles, { x, y });
+        cells.push(
+          // マスの無い所は描かない（間と同じく空白にして背景を見せる。空きは studio の編集で押す場所のためのもの）
+          tile ? (
+            <TileButton
+              // 対戦の画面では、レベルが上がったらマスを作り直して板を落とす動きを 1 回出す
+              key={
+                fill
+                  ? `${key}-${territories?.find((t) => t.x === x && t.y === y)?.level ?? landLevels.find((l) => l.x === x && l.y === y)?.level ?? 1}`
+                  : key
+              }
+              position={positionAt(x, y)}
+              tile={tile}
+              pair={pairLabel({ tiles, pairs }, tile)}
+              pieces={piecesAt.get(`${x},${y}`) ?? NO_PIECES}
+              territory={territories?.find(
+                (territory) => territory.x === x && territory.y === y,
+              )}
+              showsStats={showsStats}
+              landLevel={
+                landLevels.find((land) => land.x === x && land.y === y)
+                  ?.level ?? 1
+              }
+              previewed={previewed.some(
+                (position) => position.x === x && position.y === y,
+              )}
+              selected={selected.some(
+                (position) => position.x === x && position.y === y,
+              )}
+              selectedBlinks={selectedBlinks}
+              stopping={stopping.some(
+                (position) => position.x === x && position.y === y,
+              )}
+              passing={passing.some(
+                (position) => position.x === x && position.y === y,
+              )}
+              onSelect={
+                selectable.some(
+                  (position) => position.x === x && position.y === y,
+                )
+                  ? onTile
+                  : undefined
+              }
+              effect={
+                tileEffect && tileEffect.x === x && tileEffect.y === y
+                  ? tileEffect
+                  : undefined
+              }
+              onInspect={onInspect}
+              onSelectableFocus={onSelectableFocus}
+              onSelectableHover={onSelectableHover}
+            />
+          ) : (
+            <span key={key} />
+          ),
+        );
+      } else if (column % 2 === row % 2) {
+        cells.push(<span key={key} />);
+      } else {
+        // マスとマスの間は描かない（空白にして背景を見せる。将来は背景画を敷く）。つながりの印は studio の編集のためのもの。
+        // 決まったコースが通る間にだけ、進む向きの矢印を置く
+        const arrows = routeArrows(route, column, row);
+        cells.push(
+          arrows.length > 0 ? (
+            <span key={key} className={styles.routeGap}>
+              {arrows.map(({ direction, step }, index) => (
+                <span
+                  // 同じ間を行きと帰りで 2 回通ることがある（行き止まりで折り返す）
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 同じ間の矢印は並びが変わらない
+                  key={index}
+                  className={styles.routeArrow}
+                  data-direction={direction}
+                  style={{ "--step": step } as CSSProperties}
+                  data-testid="route-arrow"
+                  aria-hidden
+                >
+                  <HeadingChevrons />
+                </span>
+              ))}
+            </span>
+          ) : (
+            <span key={key} />
+          ),
+        );
+      }
+    }
+  }
+
+  return <>{cells}</>;
+}, sameCells);
+
+function sameCells(before: BoardCellsProps, after: BoardCellsProps): boolean {
+  for (const key of Object.keys({
+    ...before,
+    ...after,
+  }) as (keyof BoardCellsProps)[]) {
+    const a = before[key];
+    const b = after[key];
+    if (typeof a === "function" || typeof b === "function") {
+      if ((a === undefined) !== (b === undefined)) return false;
+      continue;
+    }
+    if (!sameValue(a, b)) return false;
+  }
+  return true;
+}
+
+// 中身で比べる（盤面に渡す値は、数・文字・並び・入れ子の小さな物だけ）
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (
+    typeof a !== "object" ||
+    typeof b !== "object" ||
+    a === null ||
+    b === null
+  ) {
+    return false;
+  }
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length) return false;
+  return aKeys.every((key) =>
+    sameValue(
+      (a as Record<string, unknown>)[key],
+      (b as Record<string, unknown>)[key],
+    ),
+  );
+}
+
+// マスの部品に渡す位置と、駒の無いマスの駒の並びは、描くたびに作り直さず同じものを渡す（新しく作ると、変わっていないマスまで
+// 描き直し、大きい盤面で駒が 1 歩進むたびに全部のマスを描き直してかくついた。8×8 で 4 秒に 1,152 回。2026-11-24 オーナー）
+const NO_PIECES: Piece[] = [];
+const POSITIONS = new Map<string, Position>();
+function positionAt(x: number, y: number): Position {
+  const key = `${x},${y}`;
+  const found = POSITIONS.get(key);
+  if (found) return found;
+  const position = { x, y };
+  POSITIONS.set(key, position);
+  return position;
+}
+
+type RouteDirection = "right" | "left" | "down" | "up";
+
+// 格子の間（column・row のどちらかが奇数）を通る、コースの進む向き。column が奇数なら横の間、row が奇数なら縦の間
+function routeArrows(
+  route: Position[],
+  column: number,
+  row: number,
+): { direction: RouteDirection; step: number }[] {
+  const directions: { direction: RouteDirection; step: number }[] = [];
+  for (let i = 1; i < route.length; i++) {
+    const from = route[i - 1];
+    const to = route[i];
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    if (Math.abs(dx) + Math.abs(dy) !== 1) continue;
+    // (x,y) と (x+1,y) の間は column 2x+1・row 2y、(x,y) と (x,y+1) の間は column 2x・row 2y+1（どちらも 2 つのマスの和）
+    if (from.x + to.x === column && from.y + to.y === row) {
+      directions.push({
+        direction: dx > 0 ? "right" : dx < 0 ? "left" : dy > 0 ? "down" : "up",
+        step: i - 1,
+      });
+    }
+  }
+  return directions;
+}
+
 export function BoardLegend() {
   return (
     <ul aria-label="凡例" className={styles.legend}>

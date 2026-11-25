@@ -48,14 +48,20 @@ export function TargetConfirm({
   revision,
   view,
   onCancel,
+  onBack,
+  onCourse,
 }: {
   id: string;
   revision: number;
   view: TargetingView;
   onCancel: () => void;
+  // コースを狭めるのに押したマスを、最後のものから外す（view.canStepBack のときだけ出す）
+  onBack: () => void;
+  // コースを前（-1）・次（+1）へ切り替える
+  onCourse: (delta: number) => void;
 }) {
   if (view.confirm) {
-    const { title, note, options } = view.confirm;
+    const { title, note, options, courses } = view.confirm;
     return (
       <section
         className={`${styles.dialog} ${styles.confirm}`}
@@ -65,6 +71,21 @@ export function TargetConfirm({
       >
         <h2 className={styles.confirmTitle}>{title}</h2>
         {note && <p className={styles.confirmNote}>{note}</p>}
+        {courses && (
+          // 通るマスでは狭められないコース（四角を回る向きだけが違う）を切り替える。表示しているコースは盤面に矢印で描く
+          // （2026-11-24 オーナー。core#204）
+          <div className={styles.courseSwitch}>
+            <button type="button" onClick={() => onCourse(-1)}>
+              ‹ 前
+            </button>
+            <span aria-live="polite">
+              ルート {courses.index + 1} / {courses.count}
+            </span>
+            <button type="button" onClick={() => onCourse(1)}>
+              次 ›
+            </button>
+          </div>
+        )}
         {/* 選択肢が 2 つ以上（レベルを選ぶ等）なら、選択肢を同じ幅で縦に並べ、やめるは下の行に分ける（横に折り返すと、やめるが
             最後の選択肢の横にはみ出して並びが崩れたため。2026-11-22 オーナー） */}
         <div
@@ -80,13 +101,22 @@ export function TargetConfirm({
                   action={TARGET_ACTIONS[action]}
                   id={id}
                   revision={revision}
-                  values={values}
+                  values={formValues(values)}
                 >
                   {option.label}
                 </MatchActionButton>
               );
             })}
           </div>
+          {view.canStepBack && (
+            <button
+              type="button"
+              className={styles.confirmCancel}
+              onClick={onBack}
+            >
+              1 つ戻る
+            </button>
+          )}
           <button
             type="button"
             className={styles.confirmCancel}
@@ -99,4 +129,18 @@ export function TargetConfirm({
     );
   }
   return null;
+}
+
+// フォームで送る値。位置の並び（分かれ道の path）は JSON の文字列にする
+function formValues(
+  values: Record<string, unknown>,
+): Record<string, number | string> {
+  return Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [
+      name,
+      typeof value === "number" || typeof value === "string"
+        ? value
+        : JSON.stringify(value),
+    ]),
+  );
 }

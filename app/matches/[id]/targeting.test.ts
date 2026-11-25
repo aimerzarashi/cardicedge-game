@@ -5,13 +5,15 @@ import {
   pressAction,
   pressHand,
   pressTile,
+  stepBack,
+  switchCourse,
   targetingView,
 } from "./targeting.ts";
 
 const none = {
   actionChoices: [],
   pathChoices: [],
-  pathRoutes: [],
+  pathStops: [],
   spellChoices: [],
   placeChoices: [],
   invadeChoices: [],
@@ -178,6 +180,7 @@ describe("targetingView", () => {
     assert.deepEqual(view.confirm, {
       title: "ウルフを配置する",
       note: "マス2-0",
+      courses: null,
       options: [
         {
           kind: "send",
@@ -295,6 +298,7 @@ describe("spell_targeting", () => {
 });
 
 describe("path_targeting", () => {
+  // (2,0) と (0,2) に止まれる。コースは core が狭めて返す（matchPathCourse）
   const fork = {
     ...none,
     actionChoices: ["CHOOSE_PATH" as const],
@@ -302,86 +306,186 @@ describe("path_targeting", () => {
       { x: 1, y: 0 },
       { x: 0, y: 1 },
     ],
-    pathRoutes: [
-      {
-        to: { x: 1, y: 0 },
-        positions: [
-          { x: 1, y: 0 },
-          { x: 2, y: 0 },
-        ],
-        choosesAgain: false,
-      },
-      {
-        to: { x: 0, y: 1 },
-        positions: [
-          { x: 0, y: 1 },
-          { x: 0, y: 2 },
-        ],
-        choosesAgain: true,
-      },
+    pathStops: [
+      { x: 2, y: 0 },
+      { x: 0, y: 2 },
     ],
   };
+  const toCorner = { x: 0, y: 2 };
+  const viaTop = {
+    path: [
+      { x: 1, y: 0 },
+      { x: 1, y: 1 },
+    ],
+    positions: [{ x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }, toCorner],
+  };
+  const viaLeft = {
+    path: [{ x: 0, y: 1 }],
+    positions: [{ x: 0, y: 1 }, { x: 1, y: 1 }, toCorner],
+  };
+  // core が読んだコースを添えた選択肢
+  const withCourse = (
+    through: { x: number; y: number }[],
+    tiles: { x: number; y: number }[],
+    count: number,
+    routes: (typeof viaTop)[],
+  ) => ({
+    ...fork,
+    pathCourse: { stop: toCorner, through, tiles, count, routes },
+  });
 
-  it("before_choosing_the_stops_are_pressed_and_every_route_is_previewed", () => {
+  it("before_choosing_only_the_stops_are_lit", () => {
     const view = targetingView(null, fork, hand, stopped, label);
-    // 押すのは止まるマスで、隣の 1 マス目は押す候補にしない
-    assert.deepEqual(view.tiles, [
-      { x: 2, y: 0 },
-      { x: 0, y: 2 },
-    ]);
-    assert.deepEqual(view.stopTiles, [
-      { x: 2, y: 0 },
-      { x: 0, y: 2 },
-    ]);
-    assert.deepEqual(view.passTiles, [
+    // 押すのは止まるマスで、隣の 1 マス目は押す候補にしない。道は止まるマスを選ぶまで見せない
+    assert.deepEqual(view.tiles, fork.pathStops);
+    assert.deepEqual(view.stopTiles, fork.pathStops);
+    assert.deepEqual(view.passTiles, []);
+    assert.deepEqual(view.route, []);
+    assert.equal(view.prompt, "止まるマスを選ぶ");
+  });
+
+  it("after_choosing_a_stop_the_tiles_of_the_remaining_courses_are_lit_without_the_other_stops", () => {
+    const pressed = pressTile(null, toCorner, fork);
+    assert.deepEqual(pressed, {
+      step: "course",
+      stop: toCorner,
+      through: [],
+      course: 0,
+    });
+    const tiles = [
       { x: 1, y: 0 },
       { x: 0, y: 1 },
-    ]);
-  });
-
-  it("pointing_a_stop_previews_only_its_route", () => {
-    const view = targetingView(null, fork, hand, stopped, label, {
-      x: 0,
-      y: 2,
-    });
-    assert.deepEqual(view.stopTiles, [{ x: 0, y: 2 }]);
-    assert.deepEqual(view.passTiles, [{ x: 0, y: 1 }]);
-  });
-
-  it("pressing_a_stop_chooses_its_direction_and_confirms_where_it_stops", () => {
+      { x: 1, y: 1 },
+    ];
     const view = targetingView(
-      pressTile(null, { x: 2, y: 0 }, fork),
-      fork,
+      pressed,
+      withCourse([], tiles, 3, []),
       hand,
       stopped,
       label,
     );
-    assert.equal(view.confirm?.title, "マス2-0で止まる");
-    assert.equal(view.confirm?.note, null);
-    assert.deepEqual(view.selectedTiles, [{ x: 2, y: 0 }]);
-    assert.deepEqual(view.stopTiles, [{ x: 2, y: 0 }]);
-    assert.deepEqual(view.passTiles, [{ x: 1, y: 0 }]);
-    assert.deepEqual(view.focus, { x: 2, y: 0 });
-    // 送るのはその方向の行き先（隣のマス）
-    assert.deepEqual(view.confirm?.options[0], {
-      kind: "send",
-      label: "進む",
-      send: { action: "path", x: 1, y: 0 },
-    });
-    // 確認中も、ほかの止まるマスは押せる（押すと選び直す）
-    assert.deepEqual(view.tiles, [{ x: 0, y: 2 }]);
+    assert.deepEqual(view.stopTiles, [toCorner]);
+    assert.deepEqual(view.tiles, tiles);
+    assert.deepEqual(view.selectedTiles, [toCorner]);
+    assert.equal(view.prompt, "通るマスを選ぶ");
+    assert.equal(view.confirm, null);
+    assert.equal(view.canStepBack, false);
   });
 
-  it("a_route_ending_at_the_next_fork_says_the_path_is_chosen_again", () => {
-    const view = targetingView(
-      pressTile(null, { x: 0, y: 2 }, fork),
+  it("while_waiting_for_the_course_the_previous_lit_tiles_stay_as_marks_and_the_prompt_stays", () => {
+    const pressed = pressTile(
+      pressTile(null, toCorner, fork),
+      { x: 1, y: 0 },
       fork,
+    );
+    const view = targetingView(
+      pressed,
+      {
+        ...fork,
+        pathCourse: null,
+        pathCourseWaiting: {
+          stop: toCorner,
+          through: [],
+          tiles: [
+            { x: 1, y: 0 },
+            { x: 0, y: 1 },
+          ],
+          count: 3,
+          routes: [],
+        },
+      },
       hand,
       stopped,
       label,
     );
-    assert.equal(view.confirm?.title, "マス0-2で止まる");
-    assert.equal(view.confirm?.note, "そこでもう一度、行き先を選ぶ");
+    // 押したマスを除いて見るだけの印で残し、押せる候補にはしない
+    assert.deepEqual(view.waitingTiles, [{ x: 0, y: 1 }]);
+    assert.deepEqual(view.tiles, []);
+    assert.equal(view.prompt, "通るマスを選ぶ");
+    assert.equal(view.canStepBack, true);
+  });
+
+  it("courses_read_for_another_choice_are_not_used", () => {
+    // 押したマスが変わった後、読み直すまでは前のコースで光らせない
+    const pressed = pressTile(
+      pressTile(null, toCorner, fork),
+      { x: 1, y: 0 },
+      fork,
+    );
+    const view = targetingView(
+      pressed,
+      withCourse([], [{ x: 1, y: 0 }], 3, []),
+      hand,
+      stopped,
+      label,
+    );
+    assert.deepEqual(view.tiles, []);
+    assert.equal(view.confirm, null);
+    assert.deepEqual(view.selectedTiles, [toCorner, { x: 1, y: 0 }]);
+  });
+
+  it("pressing_lit_tiles_adds_them_in_order_and_one_left_asks_to_go_with_arrows_along_it", () => {
+    const pressed = pressTile(
+      pressTile(null, toCorner, fork),
+      { x: 1, y: 0 },
+      fork,
+    );
+    assert.deepEqual(pressed, {
+      step: "course",
+      stop: toCorner,
+      through: [{ x: 1, y: 0 }],
+      course: 0,
+    });
+    const view = targetingView(
+      pressed,
+      withCourse([{ x: 1, y: 0 }], viaTop.positions.slice(0, -1), 1, [viaTop]),
+      hand,
+      stopped,
+      label,
+    );
+    assert.equal(view.confirm?.title, "この経路で進むでよろしいですか？");
+    assert.equal(view.confirm?.note, "マス0-2で止まる");
+    assert.equal(view.confirm?.courses, null);
+    assert.deepEqual(view.confirm?.options[0]?.send, {
+      action: "path",
+      path: viaTop.path,
+    });
+    // 決まったら、進む順を矢印で描き、ほかのマスは光らせない
+    assert.deepEqual(view.route, viaTop.positions);
+    assert.deepEqual(view.tiles, []);
+    assert.equal(view.canStepBack, true);
+  });
+
+  it("step_back_removes_the_last_pressed_tile", () => {
+    const first = pressTile(null, toCorner, fork);
+    const pressed = pressTile(
+      pressTile(first, { x: 1, y: 0 }, fork),
+      { x: 1, y: 1 },
+      fork,
+    );
+    assert.deepEqual(stepBack(stepBack(pressed)), first);
+    // 押したマスが無ければそのまま（止まるマスの選び直しは「やめる」）
+    assert.deepEqual(stepBack(first), first);
+  });
+
+  it("courses_that_tiles_cannot_narrow_switch_around_with_previous_and_next", () => {
+    const pressed = pressTile(null, toCorner, fork);
+    const choices = withCourse([], [], 2, [viaTop, viaLeft]);
+    const first = targetingView(pressed, choices, hand, stopped, label);
+    assert.deepEqual(first.confirm?.courses, { index: 0, count: 2 });
+    assert.deepEqual(first.route, viaTop.positions);
+
+    const next = switchCourse(pressed, 1, choices);
+    const second = targetingView(next, choices, hand, stopped, label);
+    assert.deepEqual(second.confirm?.courses, { index: 1, count: 2 });
+    assert.deepEqual(second.route, viaLeft.positions);
+    assert.deepEqual(second.confirm?.options[0]?.send, {
+      action: "path",
+      path: viaLeft.path,
+    });
+    // 端から先は反対の端へ回る
+    assert.deepEqual(switchCourse(next, 1, choices), pressed);
+    assert.deepEqual(switchCourse(pressed, -1, choices), next);
   });
 });
 

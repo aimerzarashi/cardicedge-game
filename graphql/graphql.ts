@@ -130,10 +130,10 @@ export type ChangeRoomSeatsInput = {
 export type ChooseMatchPathInput = {
   /** 対戦の公開用の ID */
   id: string;
+  /** 選ぶ行き先の並び（最初は Match.pathChoices の中から、2 つ目からは前の行き先で着いた次の分かれ道で選ぶもの。matchPathCourse の routes の path をそのまま渡せば止まるマスまで進む。空は ValidationErrors の FieldRequired、選べないものがあれば FieldNotFound（項目名 path）。途中で止まれば残りは選べず、尽きてもまだ分かれ道なら選ぶ段階のまま） */
+  path: Array<BoardPositionInput>;
   /** 画面が見ていた対戦の revision */
   revision: number;
-  /** 行き先の位置（Match.pathChoices の中から選ぶ。選べないものは ValidationErrors の FieldNotFound） */
-  to: BoardPositionInput;
 };
 
 /** 戦利品のパックを選ぶ入力 */
@@ -788,7 +788,7 @@ export type MatchDebugQueryVariables = Exact<{
 
 
 export type MatchDebugQuery = { match:
-    | { __typename: 'Match', id: string, roomId: string | null, number: number | null, revision: number, round: number, phase: MatchPhase, actionChoices: Array<MatchAction>, dice: number | null, remainingSteps: number, placeChoices: Array<number>, invadeChoices: Array<number>, itemChoices: Array<number>, creatureAsItemChoices: Array<number>, currentParticipant: number | null, awaitingParticipant: number | null, pathChoices: Array<{ x: number, y: number }>, pathRoutes: Array<{ choosesAgain: boolean, to: { x: number, y: number }, positions: Array<{ x: number, y: number }> }>, spellChoices: Array<{ handIndex: number, targets: Array<number>, targetPositions: Array<{ x: number, y: number }> }>, relinquishChoices: Array<{ x: number, y: number }>, moveChoices: Array<{ from: { x: number, y: number }, to: { x: number, y: number } }>, landLevels: Array<{ level: number, position: { x: number, y: number } }>, levelUpChoices: Array<{ level: number, magic: number, position: { x: number, y: number } }>, exchangeChoices: Array<{ handIndex: number, magic: number, position: { x: number, y: number } }>, elementChangeChoices: Array<{ element: BoardTileElement, magic: number, position: { x: number, y: number } }>, invasion: { hitPoints: number, position: { x: number, y: number }, card: { __typename: 'CreatureCardInfo', id: string, name: string, cost: number, rarity: CardRarity, elements: Array<CreatureElement>, attack: number, hitPoints: number } } | null, territories: Array<{ owner: number, level: number, value: number, toll: number, relinquishMagic: number, position: { x: number, y: number }, creature: { id: number, hitPoints: number, card: { __typename: 'CreatureCardInfo', id: string, name: string, cost: number, rarity: CardRarity, elements: Array<CreatureElement>, attack: number, hitPoints: number, itemRestrictions: Array<ItemCategory>, placementRestrictions: Array<BoardTileElement>, effects: Array<
+    | { __typename: 'Match', id: string, roomId: string | null, number: number | null, revision: number, round: number, phase: MatchPhase, actionChoices: Array<MatchAction>, dice: number | null, remainingSteps: number, placeChoices: Array<number>, invadeChoices: Array<number>, itemChoices: Array<number>, creatureAsItemChoices: Array<number>, currentParticipant: number | null, awaitingParticipant: number | null, pathChoices: Array<{ x: number, y: number }>, pathStops: Array<{ x: number, y: number }>, spellChoices: Array<{ handIndex: number, targets: Array<number>, targetPositions: Array<{ x: number, y: number }> }>, relinquishChoices: Array<{ x: number, y: number }>, moveChoices: Array<{ from: { x: number, y: number }, to: { x: number, y: number } }>, landLevels: Array<{ level: number, position: { x: number, y: number } }>, levelUpChoices: Array<{ level: number, magic: number, position: { x: number, y: number } }>, exchangeChoices: Array<{ handIndex: number, magic: number, position: { x: number, y: number } }>, elementChangeChoices: Array<{ element: BoardTileElement, magic: number, position: { x: number, y: number } }>, invasion: { hitPoints: number, position: { x: number, y: number }, card: { __typename: 'CreatureCardInfo', id: string, name: string, cost: number, rarity: CardRarity, elements: Array<CreatureElement>, attack: number, hitPoints: number } } | null, territories: Array<{ owner: number, level: number, value: number, toll: number, relinquishMagic: number, position: { x: number, y: number }, creature: { id: number, hitPoints: number, card: { __typename: 'CreatureCardInfo', id: string, name: string, cost: number, rarity: CardRarity, elements: Array<CreatureElement>, attack: number, hitPoints: number, itemRestrictions: Array<ItemCategory>, placementRestrictions: Array<BoardTileElement>, effects: Array<
               | { __typename: 'AttackModifierEffect', value: number, kind: EffectKind }
               | { __typename: 'AttackMultiplierEffect', percent: number, kind: EffectKind, constraints: Array<{ elements: Array<CreatureElement>, kind: EffectConstraintKind }> }
               | { __typename: 'AttackOverrideEffect', minimum: number, maximum: number, kind: EffectKind }
@@ -2052,6 +2052,19 @@ export type DefendMatchTerritoryMutation = { defendMatchTerritory:
       > }
    };
 
+export type MatchPathCourseQueryVariables = Exact<{
+  id: string;
+  stop: BoardPositionInput;
+  through: Array<BoardPositionInput> | BoardPositionInput;
+}>;
+
+
+export type MatchPathCourseQuery = { matchPathCourse:
+    | { __typename: 'MatchNotFoundError' }
+    | { __typename: 'MatchPathCourse', revision: number, count: number, tiles: Array<{ x: number, y: number }>, routes: Array<{ path: Array<{ x: number, y: number }>, positions: Array<{ x: number, y: number }> }> }
+    | { __typename: 'PlayerNotRegisteredError' }
+   };
+
 export type NpcAvatarQueryVariables = Exact<{
   id: string;
 }>;
@@ -3005,16 +3018,9 @@ export const MatchDebugDocument = new TypedDocumentString(`
         x
         y
       }
-      pathRoutes {
-        to {
-          x
-          y
-        }
-        positions {
-          x
-          y
-        }
-        choosesAgain
+      pathStops {
+        x
+        y
       }
       spellChoices {
         handIndex
@@ -6216,6 +6222,31 @@ export const DefendMatchTerritoryDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<DefendMatchTerritoryMutation, DefendMatchTerritoryMutationVariables>;
+export const MatchPathCourseDocument = new TypedDocumentString(`
+    query MatchPathCourse($id: UUID!, $stop: BoardPositionInput!, $through: [BoardPositionInput!]!) {
+  matchPathCourse(id: $id, stop: $stop, through: $through) {
+    __typename
+    ... on MatchPathCourse {
+      revision
+      tiles {
+        x
+        y
+      }
+      count
+      routes {
+        path {
+          x
+          y
+        }
+        positions {
+          x
+          y
+        }
+      }
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<MatchPathCourseQuery, MatchPathCourseQueryVariables>;
 export const NpcAvatarDocument = new TypedDocumentString(`
     query NpcAvatar($id: UUID!) {
   npcAvatar(id: $id) {

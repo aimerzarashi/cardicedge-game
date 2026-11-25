@@ -42,7 +42,7 @@ export function matchScreenData(match: LoadedMatch, playerId: string) {
     itemChoices: match.itemChoices,
     creatureAsItemChoices: match.creatureAsItemChoices,
     pathChoices: match.pathChoices,
-    pathRoutes: match.pathRoutes,
+    pathStops: match.pathStops,
     spellChoices: match.spellChoices.map((choice) => ({
       handIndex: choice.handIndex,
       targets: choice.targets.map((target) => ({

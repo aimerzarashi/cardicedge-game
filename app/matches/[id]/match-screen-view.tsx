@@ -6,7 +6,9 @@ import {
   type CSSProperties,
   startTransition,
   useActionState,
+  useCallback,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { BoardGrid } from "../../boards/board-grid";
@@ -27,7 +29,12 @@ import {
   territoryMarks,
   winnerNames,
 } from "../match-view";
-import { chooseMatchRewardPack, drawMatchCard, rollMatchDice } from "./actions";
+import {
+  chooseMatchRewardPack,
+  drawMatchCard,
+  loadMatchPathCourse,
+  rollMatchDice,
+} from "./actions";
 import { itemPickNumbers } from "./battle-stage";
 import {
   type BattleCards,
@@ -75,6 +82,7 @@ import {
   DAMAGE_SPARK_MS,
   DEFAULT_MOTION_SPEEDS,
   DEFENDER_FALL_MS,
+  DICE_SHOWN_MS,
   DRAW_FLIP_MS,
   DRAW_FROM_DECK_MS,
   DRAW_SHOWN_MS,
@@ -107,6 +115,13 @@ import {
   turnBubble,
 } from "./match-screen";
 import styles from "./match-screen.module.css";
+import {
+  type CachedCourse,
+  cachedCourse,
+  courseKey,
+  prefetchRequests,
+  withCourse,
+} from "./path-course-cache";
 import { TargetConfirm } from "./target-confirm";
 import {
   ACTION_CARD_LABELS,
@@ -115,12 +130,18 @@ import {
   pressAction,
   pressHand,
   pressTile,
+  stepBack,
+  switchCourse,
   type Targeting,
   targetingView,
 } from "./targeting";
 import { useMatchPlayback } from "./use-match-playback";
 
 type Position = { x: number; y: number };
+
+// カメラのふだんの倍率（駒を追う・番が替わる・寄った後に引く・選ぶ対象へ寄る）。盤面の始めの倍率の何倍か。1 では寄りすぎに
+// 見えたので少し引く（2026-11-24 オーナー）。寄って見せる場面（1.6 倍）は変えない
+const CAMERA_BASE_ZOOM = 0.85;
 
 const SPEEDS_KEY = "diecardomain.match.motionSpeeds";
 
@@ -437,7 +458,7 @@ export function MatchScreenView({
         conquestStage === "back"
           ? {
               ...mover.position,
-              zoom: 1,
+              zoom: CAMERA_BASE_ZOOM,
               key: `conquest-back-${lastRevision}`,
               durationMs: cameraMs,
             }
@@ -480,7 +501,7 @@ export function MatchScreenView({
       // 見せる間がたったら引く
       camera = {
         ...mover.position,
-        zoom: 1,
+        zoom: CAMERA_BASE_ZOOM,
         key: `back-${last.revision}`,
         durationMs: cameraMs,
       };
@@ -488,21 +509,21 @@ export function MatchScreenView({
       // 番が替わったら、次の人の駒へ移る（最初の 1 歩で急に飛ばないように）
       camera = {
         ...mover.position,
-        zoom: 1,
+        zoom: CAMERA_BASE_ZOOM,
         key: `turn-${last.revision}`,
         durationMs: cameraMs,
       };
     } else if (last?.__typename === "MatchPieceMovedEvent") {
       camera = {
         ...mover.position,
-        zoom: 1,
+        zoom: CAMERA_BASE_ZOOM,
         key: `follow-${last.revision}`,
         durationMs: Math.round(380 * factor),
       };
     } else if (last && cameraZoomed) {
       camera = {
         ...mover.position,
-        zoom: 1,
+        zoom: CAMERA_BASE_ZOOM,
         key: `back-${last.revision}`,
         durationMs: cameraMs,
       };
@@ -668,6 +689,12 @@ export function MatchScreenView({
   // 盤面のマス・手札を押して選んでいる途中のこと（game#127）。targetingDismissedAt は、選ばずに確認から始めた（手放す領地が
   // 1 つ）のを「やめる」で閉じた版（同じ版のうちは出し直さない）
   const [targeting, setTargeting] = useState<Targeting | null>(null);
+  // 分かれ道で、止まるマスと押したマスから core が狭めたコース。組ごとに覚え、押しそうな組を先に読んでおく（core#204）
+  const [pathCourses, setPathCourses] = useState<Record<string, CachedCourse>>(
+    {},
+  );
+  // 読んでいる途中の組（同じ組を重ねて読まないため。描画には使わない）
+  const loadingCourses = useRef(new Set<string>());
   // カーソルを合わせているメニューカード。選ぶ前の予告（対象を光らせるだけ）に使う（2026-11-23 オーナー。game#145）
   const [previewKind, setPreviewKind] = useState<ActionCardKind | null>(null);
   // 確認を挟まずにすぐ送る操作（行動カードの「サイコロを振る」と、中央の「カードを引く」）
@@ -698,7 +725,6 @@ export function MatchScreenView({
   // キーボードでフォーカスを移した押せるマス（カメラをそこへ寄せる）と、カーソルを合わせた・フォーカスを当てた押せるマス
   // （選ぶとどうなるかを予告する）。game#127
   const [focusedTile, setFocusedTile] = useState<Position | null>(null);
-  const [pointedTile, setPointedTile] = useState<Position | null>(null);
   const [preview, setPreview] = useState<Position[] | null>(null);
   // 詳しく見る手札（右の欄に裏を出す）。見るだけの選択で、送る操作はボタンで選ぶ
   const [chosenCard, setChosenCard] = useState<number | null>(null);
@@ -848,6 +874,104 @@ export function MatchScreenView({
       (targetingDismissedAt === latest.revision
         ? null
         : initialTargeting(operations)));
+  // コースを選ぶ段では、止まるマスと押したマスの組のコースを core から読む（覚えていればそれを使う）。読み終えるまでは、1 つ前の組の
+  // コースを見るだけの印で残す。今の組を読んだら、光っているマスを押した後の組を、止まるマスを選ぶ段では止まるマスごとの最初の組を
+  // 先に読んでおく（押すたびに往復を待つと、もたついたため。2026-11-24 オーナー）。読んだ版が今の版と違えば使わない
+  const courseRequest =
+    activeTargeting?.step === "course" && actions.includes("CHOOSE_PATH")
+      ? { stop: activeTargeting.stop, through: activeTargeting.through }
+      : null;
+  const currentCourse = courseRequest
+    ? cachedCourse(pathCourses, latest.revision, courseRequest)
+    : null;
+  const waitingCourse =
+    courseRequest && !currentCourse && courseRequest.through.length > 0
+      ? cachedCourse(pathCourses, latest.revision, {
+          stop: courseRequest.stop,
+          through: courseRequest.through.slice(0, -1),
+        })
+      : null;
+  const wantedCourses = [
+    ...(courseRequest ? [courseRequest] : []),
+    ...(targetable && actions.includes("CHOOSE_PATH")
+      ? prefetchRequests(courseRequest, currentCourse, operations.pathStops)
+      : []),
+  ].filter(
+    (request) =>
+      !(
+        courseKey(latest.revision, request.stop, request.through) in pathCourses
+      ),
+  );
+  const wantedKey = JSON.stringify([latest.revision, wantedCourses]);
+  useEffect(() => {
+    const [revision, requests] = JSON.parse(wantedKey) as [
+      number,
+      { stop: Position; through: Position[] }[],
+    ];
+    const loading = loadingCourses.current;
+    const queue = requests.filter(
+      (request) =>
+        !loading.has(courseKey(revision, request.stop, request.through)),
+    );
+    // 選び方・版が変わったら、残りは読まない（取り消さないと、進んだ後も前の版の組を読み続けて、駒の移動を描くための
+    // イベントの読み込みが待たされた。2026-11-24 オーナー「コマの移動とかも全体的にもっさり」）。開発のサーバーを
+    // ふさがないよう、並べて読むのは 2 つまで（最初が今の組）
+    let cancelled = false;
+    const next = async () => {
+      const request = cancelled ? undefined : queue.shift();
+      if (!request) return;
+      const key = courseKey(revision, request.stop, request.through);
+      loading.add(key);
+      const result = await loadMatchPathCourse(
+        id,
+        request.stop,
+        request.through,
+      );
+      loading.delete(key);
+      if (result.ok && result.revision === revision) {
+        const { ok: _, ...course } = result;
+        setPathCourses((cache) =>
+          withCourse(cache, key, { ...course, ...request }),
+        );
+      }
+      await next();
+    };
+    for (let i = 0; i < 2; i++) void next();
+    return () => {
+      cancelled = true;
+    };
+  }, [wantedKey, id]);
+  // 盤面のマスに渡す関数は、描くたびに作り直さず同じものを渡す（作り直すと、駒が 1 歩進むたびに盤面の全部のマスを描き直し、大きい
+  // 盤面でかくついた。2026-11-24 オーナー）
+  const inspectTerritory = useCallback(
+    (position: Position | null) =>
+      setInspecting(
+        position && { kind: "territory", x: position.x, y: position.y },
+      ),
+    [],
+  );
+  // 自分の番に分かれ道で行き先を選んでいる間（歩き始めるまで）
+  const choosingPath =
+    targetable && actions.includes("CHOOSE_PATH") && frame.dice !== null;
+  // 振った直後に分かれ道に着いたとき（振ったのが最後の出来事で、再生がすぐ追いつく）も、目が止まるまでは中央でサイコロを回し、
+  // その後で吹き出しへ移す（すぐ吹き出しへ移すと、回るところが飛ばされた。2026-11-25 オーナー。core#204）
+  const [diceSettledAt, setDiceSettledAt] = useState<number | null>(null);
+  const diceRolling =
+    choosingPath && justRolled(frame) && diceSettledAt !== frame.revision;
+  useEffect(() => {
+    if (!diceRolling) return;
+    const timer = setTimeout(
+      () => setDiceSettledAt(frame.revision),
+      DICE_SHOWN_MS * factor,
+    );
+    return () => clearTimeout(timer);
+  }, [diceRolling, frame.revision, factor]);
+  const diceInBubble = choosingPath && !diceRolling;
+  const choices = {
+    ...operations,
+    pathCourse: currentCourse,
+    pathCourseWaiting: waitingCourse,
+  };
   // メニューカードに合わせている間は、選んだときと同じ対象を光らせるだけにする（確認・案内・カメラは出さず、束ねもしない）。
   // 振る・払う・何もしないは光らせる対象が無いので予告しない
   const previewTargeting =
@@ -863,11 +987,10 @@ export function MatchScreenView({
   const targetShown = targetable
     ? targetingView(
         activeTargeting ?? previewTargeting,
-        operations,
+        choices,
         hand,
         stopped,
         labelOf,
-        pointedTile,
       )
     : null;
   const target =
@@ -904,10 +1027,19 @@ export function MatchScreenView({
         setTargeting(null);
         setTargetingDismissedAt(latest.revision);
       }
+      // 左右の矢印キーで、止まるマスに止まるコースを切り替える（core#204）
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        setTargeting((current) =>
+          switchCourse(current, event.key === "ArrowLeft" ? -1 : 1, {
+            ...operations,
+            pathCourse: currentCourse,
+          }),
+        );
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selecting, latest.revision]);
+  }, [selecting, latest.revision, operations, currentCourse]);
   // 選んだ対象（確認を出す前）と、キーボードでフォーカスを移した押せるマスへ、カメラを寄せる（案 B。2026-11-22 オーナー）
   const cameraTarget = target
     ? (target.focus ?? (selecting ? null : focusedTile))
@@ -915,8 +1047,9 @@ export function MatchScreenView({
   if (cameraTarget) {
     camera = {
       ...cameraTarget,
-      zoom: 1,
-      key: `target-${cameraTarget.x}-${cameraTarget.y}-${latest.revision}`,
+      zoom: CAMERA_BASE_ZOOM,
+      // 確認が出たら寄せ直す（分かれ道は、コースが決まって確認が出たときに、窓の上へ道を見せるため。core#204）
+      key: `target-${cameraTarget.x}-${cameraTarget.y}-${latest.revision}-${target?.confirm ? "confirm" : "choose"}`,
       durationMs: cameraMs,
     };
   }
@@ -1221,15 +1354,8 @@ export function MatchScreenView({
           };
         })()}
         cameraInset={boardInset}
-        onInspect={(position) =>
-          setInspecting(
-            position && { kind: "territory", x: position.x, y: position.y },
-          )
-        }
-        onSelectableFocus={(position) => {
-          setFocusedTile(position);
-          setPointedTile(position);
-        }}
+        onInspect={inspectTerritory}
+        onSelectableFocus={setFocusedTile}
         tiles={tiles}
         territories={territoryMarks(frame.territories)}
         landLevels={frame.landLevels.map((land) => ({
@@ -1248,13 +1374,14 @@ export function MatchScreenView({
               : undefined,
         }))}
         selectable={target?.tiles ?? []}
-        previewed={previewed}
+        previewed={[...previewed, ...(target?.waitingTiles ?? [])]}
         selected={target?.selectedTiles ?? []}
+        selectedBlinks={target?.selectedBlinks ?? false}
         stopping={target?.stopTiles ?? []}
         passing={target?.passTiles ?? []}
-        onSelectableHover={setPointedTile}
+        route={target?.route.length ? [stopped, ...target.route] : []}
         onTile={(position) =>
-          setTargeting(pressTile(activeTargeting, position, operations))
+          setTargeting(pressTile(activeTargeting, position, choices))
         }
       />
 
@@ -1412,20 +1539,50 @@ export function MatchScreenView({
                   <span className={styles.bubbleWho}>{bubble.who}</span>
                   {/* 盤面で次に何を選ぶかは、盤面の上に帯で出さず番の吹き出しに入れる（帯が盤面を隠していた。2026-11-23 オーナー。
                       game#145） */}
-                  {index === myIndex && target?.prompt
-                    ? target.prompt
-                    : bubble.what}
+                  {index === myIndex && diceInBubble ? (
+                    // 分かれ道で選んでいる間は、中央のサイコロを出さずに吹き出しに目を出す（中央に残すと道と確認に重なった。
+                    // 2026-11-24 オーナー）。続けて何をするかの短い案内を出す（残りのルートの数まで並べると長い。2026-11-25 オーナー。
+                    // core#204）
+                    <>
+                      サイコロの目
+                      <span className={styles.dice}>{frame.dice}</span>
+                      {target?.prompt && (
+                        <span className={styles.bubbleGuide}>
+                          {target.prompt}
+                        </span>
+                      )}
+                    </>
+                  ) : index === myIndex && target?.prompt ? (
+                    target.prompt
+                  ) : (
+                    bubble.what
+                  )}
                   {index === myIndex &&
                     target?.prompt &&
+                    activeTargeting !== null &&
                     target.selectedAction === null && (
                       // メニューを選んでいるときは、束ねたメニューの隣の「やめる」のカードでやめる
-                      <button
-                        type="button"
-                        className={styles.bubbleCancel}
-                        onClick={cancelTargeting}
-                      >
-                        やめる
-                      </button>
+                      <>
+                        {target.canStepBack && (
+                          // コースを狭めるのに押したマスを、最後のものから外す（2026-11-24 オーナー。core#204）
+                          <button
+                            type="button"
+                            className={styles.bubbleCancel}
+                            onClick={() =>
+                              setTargeting(stepBack(activeTargeting))
+                            }
+                          >
+                            1 つ戻る
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className={styles.bubbleCancel}
+                          onClick={cancelTargeting}
+                        >
+                          やめる
+                        </button>
+                      </>
                     )}
                 </div>
               )}
@@ -1730,7 +1887,7 @@ export function MatchScreenView({
         </div>
       </div>
 
-      {frame.dice !== null && showsCenterDice(frame) && (
+      {frame.dice !== null && showsCenterDice(frame) && !diceInBubble && (
         // 振ったサイコロは、目が止まって最初の 1 歩を歩くまで、画面の中央に大きく出す（2026-11-20 オーナー）。
         // 歩き始めたら、出目の合計を 1 個のサイコロに書いて上へ寄せて残し、1 歩ごとに残りの歩数を減らして見せ、歩き終えたら消す
         // （複数振ったときの 1 個ずつの目は、振った直後に見せた。歩く駒を隠さないよう上へ寄せる。2026-11-22 オーナー）。
@@ -2008,6 +2165,10 @@ export function MatchScreenView({
           revision={latest.revision}
           view={target}
           onCancel={cancelTargeting}
+          onBack={() => setTargeting(stepBack(activeTargeting))}
+          onCourse={(delta) =>
+            setTargeting(switchCourse(activeTargeting, delta, choices))
+          }
         />
       )}
       {frame.outcome && (

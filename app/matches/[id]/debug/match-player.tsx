@@ -125,12 +125,8 @@ export type MatchPlayerOperations = {
   // 操作を待っている人が今選べる行動の種類（core の actionChoices）。どのボタンを出すかは段階でなくこれで決める
   actionChoices: MatchAction[];
   pathChoices: { x: number; y: number }[];
-  // 行き先ごとの道のり（pathChoices の順。入るマスの最後が止まるマス。止まるまでの決まりは core が持つ。core#203）
-  pathRoutes: {
-    to: { x: number; y: number };
-    positions: { x: number; y: number }[];
-    choosesAgain: boolean;
-  }[];
+  // 止まれるマス（途中の分かれ道も先までたどる。止まるまでの決まりは core が持つ。core#203・core#204）
+  pathStops: { x: number; y: number }[];
   // 振る前に使えるスペル（core の spellChoices）。対象のプレイヤーを選ぶスペルは選べる対象（名前つき）があり、対象ごとにボタンを出す
   spellChoices: {
     handIndex: number;
@@ -705,7 +701,7 @@ export function Operations({
           <MatchActionButton
             key={`${position.x},${position.y}`}
             action={chooseMatchPath}
-            values={{ x: position.x, y: position.y }}
+            values={{ path: JSON.stringify([position]) }}
             {...actionProps}
           >
             ({position.x}, {position.y}) へ進む
