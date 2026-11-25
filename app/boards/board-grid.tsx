@@ -209,6 +209,20 @@ export function BoardGrid({
   }
   const hasTerritories = territories !== undefined;
   const shown = view ?? fitted;
+  const transform = shown
+    ? `translate(${shown.x}px, ${shown.y}px) scale(${shown.scale}) scaleY(0.5) rotate(45deg)`
+    : undefined;
+  const transitionMs = animated && !dragging ? animated : 0;
+  // 動いている間（拡大・縮小・カメラの動き・ドラッグ）だけ will-change で格子を別の層にし、描いた絵を拡大して動かす。
+  // 付けないと倍率が変わるたびに盤面全体を描き直し、マスごとの紙の目と厚みの影が重くて、マスの多い盤面ほど遅れた。
+  // 付けたままにしないのは、層の絵が付けた時の倍率のままになり、拡大した後にぼやけるため（外すと止まった倍率で 1 回描き直す）
+  const [moving, setMoving] = useState(false);
+  const [lastTransform, setLastTransform] = useState(transform);
+  if (transform !== lastTransform) {
+    setLastTransform(transform);
+    // 動きなしで変わった（ドラッグ）ときは、外す印の transitionend が来ないので、ここで外す（ドラッグの間は dragging が付ける）
+    setMoving(transitionMs > 0);
+  }
 
   // showsStats が変わるたびに数え直すので、間隔ではなく 1 回ずつのタイマーにする
   useEffect(() => {
@@ -470,13 +484,18 @@ export function BoardGrid({
             width: span(width),
             height: span(height),
             transformOrigin: "0 0",
-            transition:
-              animated && !dragging
-                ? `transform ${animated}ms ease-in-out`
-                : "none",
-            transform: shown
-              ? `translate(${shown.x}px, ${shown.y}px) scale(${shown.scale}) scaleY(0.5) rotate(45deg)`
-              : undefined,
+            transition: transitionMs
+              ? `transform ${transitionMs}ms ease-in-out`
+              : "none",
+            transform,
+            willChange: moving || dragging ? "transform" : undefined,
+          }}
+          // マスの中の演出の transition も泡立って届くので、格子そのものの終わりだけを見る。transitioncancel では外さない
+          // （続けて回すと、前の動きの cancel が次の動きの最中に届くため）
+          onTransitionEnd={(event) => {
+            if (event.target === event.currentTarget) {
+              setMoving(false);
+            }
           }}
         >
           <BoardCells

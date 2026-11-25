@@ -9,6 +9,7 @@ export function MatchActionButton({
   id,
   revision,
   values,
+  onSubmit,
   children,
 }: {
   action: (
@@ -18,12 +19,14 @@ export function MatchActionButton({
   id: string;
   revision: number;
   values?: Record<string, number | string>;
+  // 押したとき（送る前）に呼ぶ。core の応答を待たずに画面を進めたいとき用
+  onSubmit?: () => void;
   children: ReactNode;
 }) {
   const [state, formAction, isPending] = useActionState(action, {});
 
   return (
-    <form action={formAction}>
+    <form action={formAction} onSubmit={onSubmit}>
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="revision" value={revision} />
       {Object.entries(values ?? {}).map(([name, value]) => (
