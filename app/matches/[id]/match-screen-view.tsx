@@ -8,6 +8,7 @@ import {
   useActionState,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -529,6 +530,25 @@ export function MatchScreenView({
       };
     }
   }
+  // 上の名札の欄（名札と、その下に重ねて出す吹き出し）の下端（画面の上からの px）。歩いている間の中央のサイコロをその下に置く
+  // （画面の高さの割合で置くと、参加者が多く名札が 2 段に折り返したときや吹き出しが出ているときに名札と重なった。誰の番でも同じ。
+  // 2026-11-25 オーナー。game#148）
+  const screenRef = useRef<HTMLDivElement>(null);
+  const topbarRef = useRef<HTMLElement>(null);
+  const [topbarBottom, setTopbarBottom] = useState(0);
+  useLayoutEffect(() => {
+    const screen = screenRef.current;
+    const topbar = topbarRef.current;
+    if (!screen || !topbar) return;
+    let bottom = topbar.getBoundingClientRect().bottom;
+    for (const bubble of topbar.querySelectorAll(
+      '[data-testid="match-bubble"]',
+    )) {
+      bottom = Math.max(bottom, bubble.getBoundingClientRect().bottom);
+    }
+    const next = Math.round(bottom - screen.getBoundingClientRect().top);
+    if (next !== topbarBottom) setTopbarBottom(next);
+  });
   // 重ねた部品の分を除いた「見えている盤面」（上の名札・右の操作の欄・手前の手札とリンク）。狭い画面は操作の欄が下に出る
   const [wide, setWide] = useState(true);
   // 画面の高さ（中央の確認を出している間、対象のマスを確認の上に見せるのに使う。game#127）
@@ -950,14 +970,17 @@ export function MatchScreenView({
       ),
     [],
   );
-  // 自分の番に分かれ道で行き先を選んでいる間（歩き始めるまで）
-  const choosingPath =
-    targetable && actions.includes("CHOOSE_PATH") && frame.dice !== null;
   // 振った直後に分かれ道に着いたとき（振ったのが最後の出来事で、再生がすぐ追いつく）も、目が止まるまでは中央でサイコロを回し、
   // その後で吹き出しへ移す（すぐ吹き出しへ移すと、回るところが飛ばされた。2026-11-25 オーナー。core#204）
+  // サイコロを吹き出しに置くかは、再生している画面の段階で決める（選べる操作で決めると、ルートを送った瞬間に中央へ戻り、まだ歩き
+  // 始めていない画面で出し直したサイコロがもう一度振る動きをしていた。2026-11-25 オーナー）
+  const pathPending =
+    frame.phase === "CHOOSING_PATH" &&
+    frame.currentParticipant === myIndex &&
+    frame.dice !== null;
   const [diceSettledAt, setDiceSettledAt] = useState<number | null>(null);
   const diceRolling =
-    choosingPath && justRolled(frame) && diceSettledAt !== frame.revision;
+    pathPending && justRolled(frame) && diceSettledAt !== frame.revision;
   useEffect(() => {
     if (!diceRolling) return;
     const timer = setTimeout(
@@ -966,7 +989,14 @@ export function MatchScreenView({
     );
     return () => clearTimeout(timer);
   }, [diceRolling, frame.revision, factor]);
-  const diceInBubble = choosingPath && !diceRolling;
+  // 目を見せ終えて、ルートを選んでいる（か、選んで送り、まだ歩き始めていない）間
+  const diceSeen = pathPending && !diceRolling;
+  // 吹き出しに置くのは選んでいる間だけ。「進む」を押したら、core の応答も歩き始めるのも待たずに中央へ戻す（1 歩目を当てるまで
+  // 待つと、駒が跳び始めてからサイコロが出て、間に合っていないように見えた。2026-11-25 オーナー）
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  const diceInBubble = diceSeen && targetable && sentAt !== latest.revision;
+  // 中央のサイコロを、歩いているときの形（合計の目・あと n マス・上へ寄せる・振らない）で出すか
+  const diceWalking = !justRolled(frame) || diceSeen;
   const choices = {
     ...operations,
     pathCourse: currentCourse,
@@ -1317,10 +1347,12 @@ export function MatchScreenView({
 
   return (
     <div
+      ref={screenRef}
       className={styles.screen}
       data-testid="match-screen"
       data-motion={motion}
       data-battle={inBattle || undefined}
+      style={{ "--topbar-bottom": `${topbarBottom}px` } as CSSProperties}
     >
       <BoardGrid
         {...board}
@@ -1386,6 +1418,7 @@ export function MatchScreenView({
       />
 
       <section
+        ref={topbarRef}
         className={styles.topbar}
         aria-label="ラウンドと参加者"
         data-battle={inBattle && battleCards !== null}
@@ -1895,9 +1928,7 @@ export function MatchScreenView({
         // よいとオーナーと決め直して採らなかった。2026-11-22 オーナー。game#127）
         <div
           className={styles.bigDice}
-          data-walking={
-            !justRolled(frame) || target?.confirm != null || undefined
-          }
+          data-walking={diceWalking || target?.confirm != null || undefined}
           // 中央の札（チェックポイント・周回）を出している間は、上へ寄せたサイコロが札の上端に重なるので隠す（歩きはその間止まって
           // いる。札を下へずらすと、止まった駒を隠すため。game#142）
           data-yielding={
@@ -1910,16 +1941,17 @@ export function MatchScreenView({
             key={`${frame.round}-${frame.currentParticipant}-${frame.dice}-${frame.diceFaces.join("+")}`}
             faces={frame.diceFaces}
             total={frame.dice}
-            spinning={motion !== "none"}
-            merged={!justRolled(frame)}
+            // 振る動きは振った直後だけ（ルートを選んだ後や歩いている途中で出し直したときに、もう一度振ったように見せない）
+            spinning={motion !== "none" && !diceWalking}
+            merged={diceWalking}
           />
-          {!justRolled(frame) && (
+          {diceWalking && (
             <p className={styles.bigDiceSteps}>
               あと {frame.remainingSteps} マス
             </p>
           )}
           {/* 振るときに効いたスペルの効果（振った直後だけ。game#131） */}
-          {justRolled(frame) &&
+          {!diceWalking &&
             last?.__typename === "MatchDiceRolledEvent" &&
             diceSpellNote(last.spellEffect ?? null) && (
               <p className={styles.diceSpellNote} data-testid="dice-spell-note">
@@ -2169,6 +2201,7 @@ export function MatchScreenView({
           onCourse={(delta) =>
             setTargeting(switchCourse(activeTargeting, delta, choices))
           }
+          onSent={() => setSentAt(latest.revision)}
         />
       )}
       {frame.outcome && (

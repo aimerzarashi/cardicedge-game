@@ -130,6 +130,25 @@ docker compose exec -e BOARDS=格子の盤 -e WATCH_SECONDS=60 -e MINDSETS=侵�
 | 近道のある輪 | 13 回 | 1.0 秒 | 116ms | 2% |
 | 格子の盤 | 26 回 | 2.2 秒 | 151ms | 2% |
 
+### 拡大・縮小の重さ（scripts/measure-zoom.mjs。game#148）
+
+ボードの詳細で拡大・縮小を 8 回するあいだの、ブラウザのラスタ（描いた絵を画素にする処理）の時間を CDP のトレースで合計する。重いのは React の描き直しでなくラスタなので、フレームの間隔ではなくトレースで見る。
+
+```sh
+docker compose exec game node scripts/measure-zoom.mjs
+# 盤面と、比べる CSS（名前=CSS を ;; で区切る）
+docker compose exec -e BOARDS=格子の盤 -e VARIANTS='紙の目なし=[aria-label="ボードの格子"] button{background-image:none!important}' game node scripts/measure-zoom.mjs
+```
+
+- ヘッドレスのブラウザは GPU が無いので値は比べるための目安。動いている間だけ `will-change` を付ける形の効き目はヘッドレスでは出ず（付けるときと外すときに 1 回ずつ描き直すため）、実物のブラウザで確かめた
+- 2026-11-25 の値（格子の盤・チュートリアル。game#148）:
+
+| 条件 | 格子の盤 | チュートリアル |
+|---|---|---|
+| game#148 の前 | 703〜771ms | 395ms |
+| 紙の目を普通に重ね、卓のノイズを卓の背景に（game#148） | 508ms | 233ms |
+| さらにマスの厚みを影でなく塗りに（試しの差し込み。game#150） | 約 300ms | — |
+
 ## リリースとイメージ配布（CI）
 
 | パイプライン | ジョブ | 内容 |

@@ -175,8 +175,9 @@ export function paint(tile: Tile): CSSProperties {
   return {
     border: "var(--stroke-ink) solid var(--tile-edge)",
     backgroundColor: gradient ? undefined : color,
+    // 紙の目は掛け合わせ（multiply）でなく普通に重ねる。半透明の茶色の点なので見た目はほぼ同じで、掛け合わせはマスごとに重く、倍率が
+    // 変わるたびの描き直しがマスの多い盤面ほど遅れた（game#148）
     backgroundImage: gradient ? `${PAPER_GRAIN}, ${color}` : PAPER_GRAIN,
-    backgroundBlendMode: "multiply",
   };
 }
 

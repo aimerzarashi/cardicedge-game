@@ -50,6 +50,7 @@ export function TargetConfirm({
   onCancel,
   onBack,
   onCourse,
+  onSent,
 }: {
   id: string;
   revision: number;
@@ -59,6 +60,8 @@ export function TargetConfirm({
   onBack: () => void;
   // コースを前（-1）・次（+1）へ切り替える
   onCourse: (delta: number) => void;
+  // 決めるボタンを押したとき（送る前）
+  onSent?: () => void;
 }) {
   if (view.confirm) {
     const { title, note, options, courses } = view.confirm;
@@ -102,6 +105,7 @@ export function TargetConfirm({
                   id={id}
                   revision={revision}
                   values={formValues(values)}
+                  onSubmit={onSent}
                 >
                   {option.label}
                 </MatchActionButton>

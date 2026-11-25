@@ -14,8 +14,9 @@
 .screen > fieldset {
   transition: filter 240ms ease-out;
 }
+/* 覆いのぼかしをやめた分だけ強める（2 重のときの見た目に近づける。game#148） */
 .screen[data-battle="true"] > fieldset {
-  filter: blur(8px) saturate(0.8);
+  filter: blur(14px) saturate(0.8);
 }
 @media (prefers-reduced-motion: reduce) {
   .screen > fieldset {
@@ -712,9 +713,11 @@
     transform 320ms ease-out;
   pointer-events: none;
 }
-/* 歩いている間は、歩く駒（カメラが中央へ寄せる）を隠さないよう、大きさは変えずに上へ寄せる */
+/* 歩いている間は、歩く駒（カメラが中央へ寄せる）を隠さないよう、大きさは変えずに上へ寄せる。ただし上の名札の欄（--topbar-bottom。
+   画面が測る）と重ならないよう、サイコロの上端をその下に置く（中心で置くので、2 倍にしたサイコロと「あと n マス」の札の見た目の
+   高さの半分 78px と間 12px を足す。game#148） */
 .bigDice[data-walking="true"] {
-  top: 24%;
+  top: max(24%, calc(var(--topbar-bottom, 0px) + 90px));
 }
 .bigDice[data-yielding="true"] {
   opacity: 0;
@@ -1120,6 +1123,9 @@
 /* 名札のスペルの印: 効いている間、名札の右上に小さな札で効き方と残りを出す */
 .spellMark {
   position: absolute;
+  /* 今の番の honey の輪（.tag[data-current]::after。名札の後に描く）より手前に出す（輪が印にかぶって見えた。2026-11-25 オーナー。
+     game#148） */
+  z-index: 1;
   top: -10px;
   right: 10px;
   padding: 0 8px;
@@ -1344,4 +1350,10 @@
   font-size: 12px;
   font-weight: 700;
   animation: slideIn 180ms ease-out both;
+}
+/* 戦闘の間は、ぼかした盤面の中の動き（進む向きの矢じり・光の点滅・駒の跳ね）を止める。ぼかしの下が動くと、画面全体のぼかし（盤面の
+   blur と覆いの backdrop-filter の 2 重）を毎フレームかけ直すことになり、戦闘中が重く感じた。ぼかしの下なので止めても見た目は
+   ほぼ変わらない（2026-11-25 オーナー。game#148） */
+.screen[data-battle="true"] > fieldset * {
+  animation-play-state: paused;
 }

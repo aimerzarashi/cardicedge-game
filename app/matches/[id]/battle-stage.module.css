@@ -4,10 +4,10 @@
   position: absolute;
   inset: 0;
   z-index: 4;
+  /* 暗くするだけにする。ぼかしは盤面そのもの（match-screen.module.css の .screen[data-battle] > fieldset）の 1 か所にまとめる
+     （覆いの backdrop-filter と盤面の filter の 2 重にすると、画面全体のぼかしを 2 回かけ、戦闘中が重く感じた。覆いのぼかしだけでは
+     盤面が透けて見えたので、盤面の方に残す。2026-11-25 オーナー。game#148） */
   background: color-mix(in srgb, var(--ink) 40%, transparent);
-  /* 盤面の駒・札が透けてカードと値の欄の邪魔にならないよう強くぼかす（6px では盤面が読めてしまった。2026-11-20 オーナー） */
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
 }
 
 .stage {

@@ -82,7 +82,8 @@ describe("paint（マスの色）", () => {
     const style = paint(land("FIRE"));
     assert.equal(style.border, "var(--stroke-ink) solid var(--tile-edge)");
     assert.equal(style.backgroundImage, PAPER_GRAIN);
-    assert.equal(style.backgroundBlendMode, "multiply");
+    // 掛け合わせでなく普通に重ねる（掛け合わせはマスごとに重い。game#148）
+    assert.equal(style.backgroundBlendMode, undefined);
   });
 
   it("属性・種類の色はどれも違う（見分けがつく）", () => {
