@@ -19,16 +19,9 @@ export const matchDebugQuery = graphql(`
           x
           y
         }
-        pathRoutes {
-          to {
-            x
-            y
-          }
-          positions {
-            x
-            y
-          }
-          choosesAgain
+        pathStops {
+          x
+          y
         }
         spellChoices {
           handIndex

@@ -62,6 +62,44 @@
   box-shadow: var(--shadow-selected);
   pointer-events: none;
 }
+/* ルートを選ぶ段で選んだマス（止まるマス・押したマス）: 押せるマスと同じ間隔で点滅させ、色を青に変えて見分ける（点滅を止めると、
+   選んだのか押せなくなったのかが見分けにくかった。2026-11-24 オーナー。core#204）。青は水属性の色を借りた試し */
+.chosen {
+  outline: 3px solid var(--land-water);
+  outline-offset: 3px;
+  z-index: 1;
+}
+.chosen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: chosenGlow 1.4s ease-in-out infinite;
+}
+@keyframes chosenGlow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 3px var(--land-water),
+      0 0 16px 4px color-mix(in srgb, var(--land-water) 55%, transparent),
+      inset 0 0 10px 4px color-mix(in srgb, var(--land-water) 70%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 0 transparent,
+      0 0 0 0 transparent,
+      inset 0 0 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chosen::before {
+    animation: none;
+    box-shadow:
+      0 0 0 3px var(--land-water),
+      0 0 16px 4px color-mix(in srgb, var(--land-water) 55%, transparent);
+  }
+}
 /* 見るだけ: 同じ色の破線。光は入れず、押せない */
 .previewed {
   outline: 3px dashed var(--mark-selectable);
@@ -859,11 +897,88 @@
   position: absolute;
   inset: -7px;
   border-radius: inherit;
-  border: 3px dashed var(--honey);
+  /* 決まったルートの通るマス（ルートを選ぶ段だけに出る）。選んだマスと同じ青にそろえる（2026-11-25 オーナー。core#204） */
+  border: 3px dashed var(--land-water);
   pointer-events: none;
+}
+/* 決まったコースの進む向き。マスとマスの間に、駒の進行方向（.heading）と同じ二重の矢じりを床に描く（自前の矢印の形は見栄えが
+   しなかったので、オーナーの案で進行方向の矢印に揃えた。2026-11-24）。向き（--turn）は格子の右・下・左・上。マスより上に出す（core#204）。
+   進む感じを見せるため、出発から止まるマスへ順に光って前へ押し出す波を繰り返す（--step は何本目か） */
+.routeGap {
+  position: relative;
+  z-index: 5;
+  pointer-events: none;
+}
+.routeArrow {
+  --turn: 0deg;
+  --step: 0;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 36px;
+  height: 24px;
+  transform: translate(-50%, -50%) rotate(var(--turn)) scale(1.6);
+  filter: drop-shadow(0 0 2px var(--paper-raised))
+    drop-shadow(0 2px 0 color-mix(in srgb, var(--ink) 45%, transparent));
+  animation: routeGlow 1.6s ease-in-out infinite;
+  animation-delay: calc(var(--step) * 0.14s);
+}
+.routeGap .routeArrow svg {
+  animation: routeNudge 1.6s ease-in-out infinite;
+  animation-delay: inherit;
+}
+.routeArrow path {
+  fill: var(--honey);
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.routeArrow path:first-child {
+  opacity: 0.55;
+}
+.routeArrow[data-direction="down"] {
+  --turn: 90deg;
+}
+.routeArrow[data-direction="left"] {
+  --turn: 180deg;
+}
+.routeArrow[data-direction="up"] {
+  --turn: 270deg;
+}
+@keyframes routeGlow {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  35% {
+    opacity: 1;
+  }
+}
+@keyframes routeNudge {
+  0%,
+  100% {
+    transform: translateX(-3px);
+  }
+  35% {
+    transform: translateX(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .routeArrow,
+  .routeGap .routeArrow svg {
+    animation: none;
+    opacity: 1;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .stopping::after {
     animation: none;
   }
+}
+/* ルートを選ぶ段（止まるマスを選んだ後）は、止まるマスの輪も選んだマスと同じ青にする（黄色が残ると、選べる候補と見分けにくかった。
+   2026-11-25 オーナー。core#204） */
+.chosen.stopping::after {
+  border-color: var(--land-water);
+  box-shadow: 0 0 16px 4px
+    color-mix(in srgb, var(--land-water) 65%, transparent);
 }

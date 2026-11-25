@@ -240,14 +240,28 @@
   font-size: 11px;
   color: var(--ink-muted);
 }
+/* 吹き出しのサイコロの目。中央のサイコロ（dice-view）と同じ紙の地・墨の縁・太字にそろえる（ハチミツ色の地は、サイコロに見えなかった。
+   2026-11-24 オーナー） */
 .dice {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 26px;
+  height: 26px;
   margin-left: 8px;
-  padding: 0 7px;
-  background: var(--honey);
-  border: 1.5px solid var(--ink);
+  padding: 0 5px;
+  vertical-align: middle;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
   border-radius: var(--radius-sm);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--ink) 35%, transparent);
+  font-weight: 900;
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
+}
+.bubbleGuide {
+  margin-left: 12px;
 }
 
 /* 右: 選んだときだけ出す詳しい欄と、右下の操作 */
@@ -1179,6 +1193,29 @@
 /* 中央の知らせ（ボタンの無いもの）。盤面を押す邪魔をしない */
 .centerNotice {
   pointer-events: none;
+}
+/* 分かれ道のコースの切り替え（‹ 前・コース n / m・次 ›）。決める操作の上に置く（core#204） */
+.courseSwitch {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.courseSwitch button {
+  padding: 4px 12px;
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.courseSwitch button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
 }
 .confirmTitle {
   margin: 0 0 var(--space-2);
