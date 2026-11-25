@@ -109,6 +109,27 @@ curl -sG $G/tempo/api/search --data-urlencode 'q={ resource.service.name = "core
 `make tunnel` は `https://xxxx.trycloudflare.com` の URL を表示する。スマホ等の外部端末から確認するときに使う。
 URL は起動のたびに変わり、知っていれば誰でもアクセスできるため、使い終わったら `make down` で止める。
 
+## 盤面ごとの負荷を測る（scripts/measure-render.mjs。core#207）
+
+開発の環境（`make up`）で、見本のプレイヤーが全員 NPC の部屋を盤面ごとに作って対戦を見て、決まった時間のあいだの長い処理（50ms を超える Long Task）とフレームの間隔を数える。core の NPC の思考・query は core の README の「盤面ごとの負荷を測る」。
+
+```sh
+docker compose exec game node scripts/measure-render.mjs
+# 盤面・見る時間・席の思考パターン
+docker compose exec -e BOARDS=格子の盤 -e WATCH_SECONDS=60 -e MINDSETS=侵略型,侵略型,侵略型,侵略型 game node scripts/measure-render.mjs
+```
+
+- 盤面は見本のプレイヤーが解放したもの（部屋で選べるもの）だけ。見本の周回ボードはスターターセットで解放しないので測れない
+- ヘッドレスのブラウザは GPU が無く描画をソフトウェアで行うので、フレームの間隔は目安。長い処理の数と合計で比べる。開発のビルドは React の開発用の処理を含むので、リリースのビルドより重く出る
+- 測るたびに部屋が 1 つずつ増える（見本のプレイヤーの部屋の一覧に残る）
+- 2026-11-25 の値（開発のビルド・全員 NPC の 4 席を 120 秒。core#207）:
+
+| 盤面 | 長い処理 | 合計 | 最大 | 50ms を超えたフレーム |
+|---|---|---|---|---|
+| チュートリアル | 18 回 | 1.3 秒 | 150ms | 3% |
+| 近道のある輪 | 13 回 | 1.0 秒 | 116ms | 2% |
+| 格子の盤 | 26 回 | 2.2 秒 | 151ms | 2% |
+
 ## リリースとイメージ配布（CI）
 
 | パイプライン | ジョブ | 内容 |
