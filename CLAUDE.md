@@ -27,6 +27,7 @@
 | local/migrate | マイグレーション用イメージ（Atlas Community + migrations。core と同じ構成） |
 | scripts/check-migrations.sh | Atlas が検出しない migrations の違反の検査（core と同じものを置く。変えるときは core / studio と揃える） |
 | scripts/check-auth-schema.sh | better-auth の設定と DB（DATABASE_URL）のスキーマに差分が無いことの検査（マイグレーションの作り忘れを防ぐ） |
+| scripts/measure-render.mjs | 盤面ごとの対戦の画面の負荷を測る（開発の環境で、見本のプレイヤーが全員 NPC の部屋を作って対戦を見て、長い処理とフレームの間隔を数える。使い方と測った値は README の「盤面ごとの負荷を測る」。core#207） |
 | scripts/save-test-failure.sh | `make test` が落ちたときに、テスト用の環境を消す前に記録（test-results・ログ・DB の中身・落ちたテストのトレースとログ）を test-failures/ に移す |
 | app/ui.tsx | 対戦以外の画面の共通の部品（ページの枠・リンク・誤りと知らせの文・区切りの見出し。下の「見た目の作り方」） |
 | app/design | デザインシステムの値と Mantine のテーマ（tokens.json・生成した tokens.css・theme.ts・ds.css・provider.tsx。下の「見た目の作り方」） |
