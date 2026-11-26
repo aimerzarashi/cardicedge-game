@@ -3489,6 +3489,10 @@ type MatchParticipant {
 	"""
 	passedCheckpoints: [BoardPosition!]!
 	"""
+	この対戦で周回を終えた回数（チェックポイントの印は周回を終えると空に戻るので、何周したかはこれで見る）
+	"""
+	laps: Int!
+	"""
 	戦利品を受け取ったか（プレイヤーだけ。NPC には配らないので、いつも false）
 	"""
 	rewardReceived: Boolean!

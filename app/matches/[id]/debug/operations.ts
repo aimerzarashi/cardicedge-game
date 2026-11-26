@@ -390,6 +390,7 @@ export const matchDebugQuery = graphql(`
             x
             y
           }
+          laps
           rewardReceived
           rewardCards {
             name

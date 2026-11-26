@@ -146,6 +146,15 @@ type Position = { x: number; y: number };
 // 見えたので少し引く（2026-11-24 オーナー）。寄って見せる場面（1.6 倍）は変えない
 const CAMERA_BASE_ZOOM = 0.85;
 
+// 守るクリーチャーを倒してから、侵略の後の盤面の段でマスの色が変わるまでに起きる出来事（その間は名札を倒す前の値で出す）
+const CONQUEST_HELD_EVENTS = new Set([
+  "MatchDefendingCreatureDestroyedEvent",
+  "MatchDestructionCreatureEffectActivatedEvent",
+  "MatchCardReturnedToHandEvent",
+  "MatchMagicReceivedEvent",
+  "MatchInvasionSucceededEvent",
+]);
+
 const SPEEDS_KEY = "diecardomain.match.motionSpeeds";
 
 function loadSpeeds(): MotionSpeeds {
@@ -562,8 +571,35 @@ export function MatchScreenView({
     last?.__typename === "MatchTollPaidEvent" &&
     stage === "hold" &&
     previous !== null;
+  // 侵略で守るクリーチャーを倒したら、守った側の領地が消える・攻めた側が奪うことで動く総魔力を、戦闘の画面でなく盤面で
+  // マスの色が変わる段（conquestStage の claim）に動かす。それまでは、守るクリーチャーを倒す直前の値で出す（戦闘の結果の札の間に
+  // 名札の数が大きく動いて見えた。2026-11-26 オーナー。game#147）。間に起きる「破壊されたとき」の効果の魔力も、同じ段でまとめて動く
+  const [conquestBase, setConquestBase] = useState<{
+    revision: number;
+    participants: MatchFrame["participants"];
+  } | null>(null);
+  // 倒した出来事を当てた最初の描画から控えの値で出す（控えを次の描画で使うと、当てた後の値で 1 回描いて増減の札が出た）
+  const heldBase =
+    last?.__typename === "MatchDefendingCreatureDestroyedEvent" &&
+    previous !== null &&
+    conquestBase?.revision !== last.revision
+      ? { revision: last.revision, participants: previous.participants }
+      : conquestBase;
+  if (heldBase !== conquestBase) setConquestBase(heldBase);
+  const conquestHeld =
+    motion !== "none" &&
+    heldBase !== null &&
+    last !== null &&
+    CONQUEST_HELD_EVENTS.has(last.__typename) &&
+    conquestStage !== "claim" &&
+    conquestStage !== "settle" &&
+    conquestStage !== "back";
   const plates =
-    tollHeld && previous ? previous.participants : frame.participants;
+    tollHeld && previous
+      ? previous.participants
+      : conquestHeld && heldBase
+        ? heldBase.participants
+        : frame.participants;
   const [magicSeen, setMagicSeen] = useState(() =>
     frame.participants.map((participant) => ({
       magic: participant.magic,
@@ -1449,7 +1485,7 @@ export function MatchScreenView({
                   data-testid="match-name-tag"
                   // スペルの効果の光の粒が飛んでくる所（game#131）
                   data-tag-of={index}
-                  aria-label={`席 ${index + 1} ${participant.avatar.name} 総魔力 ${magicText(plate.totalMagic)} 魔力 ${magicText(plate.magic)} 山札 ${participant.drawPileCount} 枚${spellMark ? ` スペル ${spellMark}` : ""}${isCurrent ? " 今の番" : ""}`}
+                  aria-label={`席 ${index + 1} ${participant.avatar.name} 総魔力 ${magicText(plate.totalMagic)} 魔力 ${magicText(plate.magic)} ${participant.laps + 1}周目 手札 ${participant.hand.length} 枚 山札 ${participant.drawPileCount} 枚${spellMark ? ` スペル ${spellMark}` : ""}${isCurrent ? " 今の番" : ""}`}
                 >
                   {spellMark && (
                     // 効いているスペルの印（効き方と残り。game#131）
@@ -1469,79 +1505,147 @@ export function MatchScreenView({
                     <span className={styles.name}>
                       {participant.avatar.name}
                     </span>
-                    <span className={styles.total}>
-                      <small>総</small>
-                      <CountUp
-                        value={
-                          assetsPending && magicDeltas
-                            ? plate.totalMagic -
-                              (magicDeltas.assets[index] ?? 0)
-                            : plate.totalMagic
-                        }
-                        animate={motion !== "none"}
-                      />
-                      {totalDelta !== 0 && magicDeltas && (
-                        <Delta
-                          key={`total-${magicDeltas.revision}-${assetsShown ? "assets" : "magic"}`}
-                          value={totalDelta}
-                        />
-                      )}
-                    </span>
-                    <span className={styles.magic}>
-                      <small>魔力</small>
-                      <CountUp
-                        value={plate.magic}
-                        animate={motion !== "none"}
-                      />
-                      {magicDelta !== 0 && magicDeltas && (
-                        <Delta
-                          key={`magic-${magicDeltas.revision}`}
-                          value={magicDelta}
-                        />
-                      )}
-                    </span>
-                    {/* 通ったチェックポイント（盤面のチェックポイントの数だけ印を並べ、通ったものを塗る。周回で空に戻る。game#132） */}
-                    <span
-                      className={styles.checkpoints}
-                      data-testid="name-tag-checkpoints"
-                    >
-                      {checkpointMarks(
-                        board.tiles,
-                        participant.passedCheckpoints,
-                        last?.__typename === "MatchCheckpointPassedEvent" &&
-                          last.participant === index
-                          ? (last.checkpoint ?? null)
-                          : null,
-                      ).map((mark) => (
-                        // 旗の形（チェックポイントの印。旗の中のマークは、チェックポイントのマスにマークが付いたら足す。2026-11-22 オーナー）
-                        <svg
-                          key={`${mark.x}-${mark.y}`}
-                          className={styles.checkpoint}
-                          data-passed={mark.passed || undefined}
-                          data-just={
-                            (mark.just && motion !== "none") || undefined
+                    {/* 名前の段は名前だけにし（長い名前も切れない）、総魔力・魔力の段の右に、n周目と旗・手札と山札を並べる（5 段では
+                        戦闘のカードと重なった。名前の段に置くと長い名前が切れた。2026-11-26 オーナー。game#147） */}
+                    <span className={styles.stats}>
+                      <span className={styles.total}>
+                        <small>総</small>
+                        <CountUp
+                          value={
+                            assetsPending && magicDeltas
+                              ? plate.totalMagic -
+                                (magicDeltas.assets[index] ?? 0)
+                              : plate.totalMagic
                           }
-                          viewBox="0 0 12 14"
+                          animate={motion !== "none"}
+                        />
+                        {totalDelta !== 0 && magicDeltas && (
+                          <Delta
+                            key={`total-${magicDeltas.revision}-${assetsShown ? "assets" : "magic"}`}
+                            value={totalDelta}
+                          />
+                        )}
+                      </span>
+                      {/* 通ったチェックポイント（盤面のチェックポイントの数だけ印を並べ、通ったものを塗る。周回で空に戻る。game#132）。
+                          今何周目かは、旗の左の札に出す（旗が今の周の進み、札が今の周。周回を終えた回数（core の laps）＋ 1。
+                          「n周」（終えた回数）より、旗と同じく今の周で読める。周回を終えたら、旗が空に戻るのと一緒に札を上げて
+                          弾ませる。2026-11-26 オーナー。game#147） */}
+                      <span
+                        className={styles.laps}
+                        data-just={
+                          (motion !== "none" &&
+                            last?.__typename === "MatchLapCompletedEvent" &&
+                            last.participant === index) ||
+                          undefined
+                        }
+                        data-testid="name-tag-laps"
+                      >
+                        {participant.laps + 1}周目
+                      </span>
+                      <span
+                        className={styles.checkpoints}
+                        data-testid="name-tag-checkpoints"
+                      >
+                        {checkpointMarks(
+                          board.tiles,
+                          participant.passedCheckpoints,
+                          last?.__typename === "MatchCheckpointPassedEvent" &&
+                            last.participant === index
+                            ? (last.checkpoint ?? null)
+                            : null,
+                        ).map((mark) => (
+                          // 旗の形（チェックポイントの印。旗の中のマークは、チェックポイントのマスにマークが付いたら足す。2026-11-22 オーナー）
+                          <svg
+                            key={`${mark.x}-${mark.y}`}
+                            className={styles.checkpoint}
+                            data-passed={mark.passed || undefined}
+                            data-just={
+                              (mark.just && motion !== "none") || undefined
+                            }
+                            viewBox="0 0 12 14"
+                            aria-hidden
+                          >
+                            <path
+                              className={styles.checkpointPole}
+                              d="M2 1v12"
+                            />
+                            <path
+                              className={styles.checkpointFlag}
+                              d="M2.5 1.5h8l-2 3 2 3h-8z"
+                            />
+                          </svg>
+                        ))}
+                      </span>
+                      <span className={styles.magic}>
+                        <small>魔力</small>
+                        <CountUp
+                          value={plate.magic}
+                          animate={motion !== "none"}
+                        />
+                        {magicDelta !== 0 && magicDeltas && (
+                          <Delta
+                            key={`magic-${magicDeltas.revision}`}
+                            value={magicDelta}
+                          />
+                        )}
+                      </span>
+                      {/* 手札: 扇に開いたカードの線画と今の枚数（山札の隣に並べ、どちらもカードの枚数として読めるようにする。絵だけでは山札と
+                            見分けにくかったので、名前を添える。2026-11-26 オーナー。game#147） */}
+                      <span
+                        className={styles.handCount}
+                        data-testid="name-tag-hand"
+                      >
+                        <svg
+                          className={styles.pileIcon}
+                          viewBox="0 0 16 18"
                           aria-hidden
                         >
-                          <path className={styles.checkpointPole} d="M2 1v12" />
-                          <path
-                            className={styles.checkpointFlag}
-                            d="M2.5 1.5h8l-2 3 2 3h-8z"
+                          <rect
+                            x="2.5"
+                            y="3"
+                            width="8"
+                            height="12"
+                            rx="1.2"
+                            transform="rotate(-15 6.5 15)"
+                          />
+                          <rect x="4" y="2.5" width="8" height="12" rx="1.2" />
+                          <rect
+                            x="5.5"
+                            y="3"
+                            width="8"
+                            height="12"
+                            rx="1.2"
+                            transform="rotate(15 9.5 15)"
                           />
                         </svg>
-                      ))}
+                        <span className={styles.pileLabel}>手札</span>
+                        {participant.hand.length}
+                      </span>
+                      {/* 山札: まっすぐ積んだカードの線画（手前に伏せ札の印のひし形）と残りの枚数。引くとここからカードが飛ぶ（2026-11-22 オーナー。game#133） */}
+                      <span
+                        className={styles.deck}
+                        data-deck-of={index}
+                        data-testid="name-tag-deck"
+                      >
+                        <svg
+                          className={styles.pileIcon}
+                          viewBox="0 0 16 18"
+                          aria-hidden
+                        >
+                          <rect x="5" y="1.5" width="9" height="13" rx="1.2" />
+                          <rect
+                            x="2.5"
+                            y="3.5"
+                            width="9"
+                            height="13"
+                            rx="1.2"
+                          />
+                          <path d="M7 6.5 9.5 10 7 13.5 4.5 10z" />
+                        </svg>
+                        <span className={styles.pileLabel}>山札</span>
+                        {participant.drawPileCount}
+                      </span>
                     </span>
-                  </span>
-                  {/* 山札: 伏せ札の束と残りの枚数。引くとここからカードが飛ぶ（2026-11-22 オーナー。game#133） */}
-                  <span
-                    className={styles.deck}
-                    data-deck-of={index}
-                    data-testid="name-tag-deck"
-                    aria-hidden
-                  >
-                    <span className={styles.deckStack} />
-                    {participant.drawPileCount}
                   </span>
                 </section>
                 {isCurrent && bubble && !inBattle && (

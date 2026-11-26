@@ -897,6 +897,12 @@ function FrameView({
                     </dd>
                   </div>
                   <div style={PAIR_STYLE}>
+                    <dt>周回</dt>
+                    <dd style={{ margin: 0 }} data-testid="participant-laps">
+                      {participant.laps}
+                    </dd>
+                  </div>
+                  <div style={PAIR_STYLE}>
                     <dt>通ったチェックポイント</dt>
                     <dd
                       style={{ margin: 0 }}

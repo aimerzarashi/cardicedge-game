@@ -77,8 +77,9 @@
 .tag {
   position: relative;
   /* 総魔力・魔力の右に増減の数を並べる分、広くとる（上へ浮かせると画面の上端で切れたため。2026-11-20 オーナー）。
-     チェックポイントの旗の段を足した分、さらに広く高くした（2026-11-22 オーナー。game#132） */
-  width: 248px;
+     チェックポイントの旗の段を足した分、さらに広く高くした（2026-11-22 オーナー。game#132）。総魔力・魔力の段の右に n周目・旗・
+     手札・山札を並べた分、4 人とラウンドの札を 1280px に並べられる上限まで広げた（2026-11-26 オーナー。game#147） */
+  width: 280px;
   /* 高さは中身（名前・総魔力・魔力・旗の 4 段）に合わせ、上下に内側の余白をとる（66px に固定していて、名前が枠の上の線に
      重なっていたため。2026-11-23 オーナー。game#145） */
   min-height: 66px;
@@ -160,6 +161,8 @@
   justify-content: center;
 }
 .money {
+  /* 右の列（n周目と旗・手札と山札）を名札の右端に置くため、残りの幅いっぱいに伸ばす（game#147） */
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -813,29 +816,52 @@
   visibility: hidden;
 }
 
-/* 名札の横の山札: 伏せ札の束と残りの枚数（引くとここからカードが飛ぶ。game#133） */
-.deck {
-  position: absolute;
-  right: 8px;
-  bottom: 6px;
+/* 名札の総魔力・魔力の段: 左に総魔力・魔力、右に 2 列 × 2 段で n周目・旗、手札・山札（game#147）。n周目と手札、旗と山札は、
+   それぞれ同じ列の中央に寄せる（周回が 2 桁になっても、旗の数が盤面で変わっても、中心がそろう）。右の列は中身の幅
+   だけ取り、左の列が残りを使う。数が大きいと、増減の札（1.6 秒だけ出る）は右の列の上に重ねて見せる（左の列の中で切ると、
+   札が見えなくなった）。2026-11-26 オーナー */
+.stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: 8px;
+  align-items: center;
+}
+.stats > .total,
+.stats > .magic {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* 名札の横の山札: 伏せ札の束と残りの枚数（引くとここからカードが飛ぶ。game#133）。手札: 表のカードと今の枚数（game#147） */
+.deck,
+.handCount {
+  justify-self: center;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 5px;
   font-size: 11px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--ink-muted);
 }
-.deckStack {
-  position: relative;
-  width: 12px;
+/* 手札・山札の名前（絵だけでは見分けにくかったので添える。game#147） */
+.pileLabel {
+  font-size: 10px;
+  font-weight: 700;
+}
+/* 手札（扇に開いた 3 枚）と山札（まっすぐ積んだ 2 枚と伏せ札の印）の線画。名札のほかの印（旗）と同じく、紙の白とインクの線で
+   描く（伏せ札の柄や属性の色を付けると、ほかの印から浮いて見えた。2026-11-26 オーナー）。2 つとも同じ大きさの枠で描き、上下を
+   そろえる */
+.pileIcon {
+  width: 14px;
   height: 16px;
-  border: 1.5px solid var(--ink);
-  border-radius: 2px;
-  background: var(--paper-sunken);
-  box-shadow:
-    2px -2px 0 -0.5px var(--paper-raised),
-    2px -2px 0 1px var(--ink);
+  overflow: visible;
+  fill: var(--paper-raised);
+  stroke: var(--ink);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
 }
 .drawnLabel {
   margin: 0;
@@ -849,9 +875,9 @@
 
 /* 名札のチェックポイントの印: 旗の形にし、通ったものをチェックポイントの色で塗り、通った直後は弾む（game#132） */
 .checkpoints {
+  justify-self: center;
   display: inline-flex;
   gap: 3px;
-  margin-top: 2px;
 }
 .checkpoint {
   width: 15px;
@@ -874,6 +900,23 @@
   fill: var(--tile-checkpoint);
 }
 .checkpoint[data-just="true"] {
+  animation: checkpointPop 520ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+/* 今何周目かの札（旗の並びの左。周回を終えたら旗と一緒に弾む。game#147） */
+.laps {
+  justify-self: center;
+  align-self: center;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: var(--paper-raised);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-pill);
+}
+.laps[data-just="true"] {
   animation: checkpointPop 520ms cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 /* 名札の光の輪と「チェックポイント通過」の札はやめた（中央の札と重なり、周回より派手に見えたため。周回に合わせて中央の札と旗が
@@ -946,6 +989,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .checkpoint[data-just="true"],
+  .laps[data-just="true"],
   .lap {
     animation: none;
   }
