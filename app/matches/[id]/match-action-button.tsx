@@ -1,7 +1,8 @@
 "use client";
 
-import { type ReactNode, useActionState } from "react";
+import type { ReactNode } from "react";
 import type { MatchActionState } from "./actions";
+import { useMatchAction } from "./match-action";
 
 // 対戦の操作のボタン。対戦の ID と、画面が読んだ revision に、操作ごとの値（手札の番号・行き先の座標）を足して送る
 export function MatchActionButton({
@@ -23,7 +24,7 @@ export function MatchActionButton({
   onSubmit?: () => void;
   children: ReactNode;
 }) {
-  const [state, formAction, isPending] = useActionState(action, {});
+  const [state, formAction, isPending] = useMatchAction(action);
 
   return (
     <form action={formAction} onSubmit={onSubmit}>

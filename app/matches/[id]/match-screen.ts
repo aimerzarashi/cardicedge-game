@@ -72,6 +72,9 @@ export const CAMERA_MOVE_MS = 600;
 //   show: 中央で光の輪が広がり、「〇〇がスペル「〜」を使った」と効果の名前を見せる
 //   burst: 中央のカードが光になって消える
 //   spark: 光の粒が中央から、効果が当たる名札（魔力を得る・サイコロのスペル）やマス（ダメージ）へ飛ぶ
+// サイコロ（最初の 1 歩の前。diceWalkStages）も同じ段取りの形で進める
+//   merge・merged: 複数振ったとき、2 つ目からを 1 つ目に重ねて合計にまとめ、まとめた目を見せる
+//   rise・risen: 「あと n マス」を出しながら上へ寄せ、寄せた形を見せる
 export type CardMotionPhase =
   | "hand"
   | "zoom"
@@ -79,7 +82,8 @@ export type CardMotionPhase =
   | "fly"
   | "show"
   | "burst"
-  | "spark";
+  | "spark"
+  | DiceWalkStage;
 export const CARD_RETURN_MS = 600;
 export const CARD_FLIGHT_MS = 500;
 export const CARD_BURST_MS = 250;
@@ -147,10 +151,6 @@ export const CONQUEST_STAGE_MS = [
   CONQUEROR_SETTLE_MS,
   CAMERA_MOVE_MS,
 ];
-export const CONQUEST_HOLD_MS = CONQUEST_STAGE_MS.reduce(
-  (sum, ms) => sum + ms,
-  0,
-);
 
 // 侵略に成功して結果の札を出したところなら、倒された守る側の場所（結果の札の後に、盤面で倒れるのを見せる）
 export function conquestShown(
@@ -176,12 +176,17 @@ function phasesMs(name: string): number {
 }
 
 // 当てる前の間の段取り（手札を広げる間を含む。再生の待ちの lead と同じ長さ。速さの倍率は呼び出し側が掛ける）。
-// 配置・交換でなければ空
+// 配置・交換・スペル・振った後の最初の 1 歩でなければ空
 export function cardMotionPhases(
   event: PlayEvent | null,
   frame: MatchFrame | undefined,
   viewer: number,
 ): { phase: CardMotionPhase; ms: number }[] {
+  if (event && firstStepAfterRoll(event, frame)) {
+    return diceWalkStages(frame?.diceFaces.length ?? 0).map(
+      ({ stage, ms }) => ({ phase: stage, ms }),
+    );
+  }
   const parts = event ? CARD_MOTION_PHASES[event.__typename] : undefined;
   if (!event || !parts) return [];
   const hand =
@@ -191,25 +196,12 @@ export function cardMotionPhases(
   return [...hand, ...parts];
 }
 
-// 段取りの中で、始まりから elapsed ms たった時点の段。終えたら null
-export function cardMotionPhaseAt(
-  phases: { phase: CardMotionPhase; ms: number }[],
-  elapsed: number,
-): CardMotionPhase | null {
-  let end = 0;
-  for (const part of phases) {
-    end += part.ms;
-    if (elapsed < end) return part.phase;
-  }
-  return null;
-}
-
 // 対戦の画面の 1 歩の待ちは「当てる前の間」と「直前に当てた出来事を見せる間」の和。当てる前の間は、その出来事が来る前に見せておく
 // もの（戦闘のアイテムを選ぶ過程「アイテムを選んでいます」・手放す領地へカメラが寄る）。見せる間は、当てたときに始まる動き（立ち絵が
 // 起き上がる・名札の数が動く）が終わって目で追えるまで。以前は当てる前の間だけで、配置や通行料の動きが次の出来事の短い待ち（300ms）の間に
 // 打ち切られ、寄ったカメラも引かずに次へ進んでいた（2026-11-20 オーナーのレビュー）。ここに無い出来事はデバッグの画面と同じ
 const LEAD_IN_MS: Record<string, number> = {
-  // サイコロ: 出るまでの間（目が止まるまでは、次の最初の 1 歩を待たせる。DICE_SHOWN_MS）
+  // サイコロ: ほかの人が振るときの、出るまでの間（自分が振るときは押した瞬間から回すので置かない。beforeStages）
   MatchDiceRolledEvent: 400,
   // 歩く: 1 マス跳ぶ 260ms ＋ 着地 120ms
   MatchPieceMovedEvent: 380,
@@ -244,8 +236,15 @@ const LEAD_IN_MS: Record<string, number> = {
 // 2026-11-22 オーナー。game#142）
 export const CHECKPOINT_SHOWN_MS = 1100;
 
+// 戦闘が始まったときに、伏せていたアイテムを前へ出して表に返し、光らせて戻す（使わなかったら「アイテムなし」を見せて落とす）
+// 動きの長さ（battle-stage.module.css の usedCard。画面が --item-reveal-ms で渡す）
+export const BATTLE_ITEM_REVEAL_MS = 1600;
+
 // 当てた後に見せる間（当てたときに始まる動きの長さ ＋ 少し見せる）
 const HOLD_AFTER_MS: Record<string, number> = {
+  // 戦闘が始まった: アイテムを表に返し終えてから、次の戦闘の段へ進む（戦闘の段の 1.2 秒より長く、次の段に 0.4 秒〜1.6 秒
+  // 重なっていた。game#149）
+  MatchBattleStartedEvent: BATTLE_ITEM_REVEAL_MS,
   // チェックポイント: 中央の札を見せ、名札の印が塗られて弾むのを見せる（game#132・game#142）
   MatchCheckpointPassedEvent: CHECKPOINT_SHOWN_MS,
   // 周回: 周回のボーナスの札を見せる（game#132）
@@ -353,17 +352,89 @@ export function cameraStaysFor(
   return from !== null && to !== null && from.x === to.x && from.y === to.y;
 }
 
-// 当てた後に見せる間（カメラが引き始めるまで）
-export function holdAfterMs(event: PlayEvent | null): number {
-  return event === null ? 0 : (HOLD_AFTER_MS[event.__typename] ?? 0);
-}
-
 // 戦闘の結果の札を見せる間（次の出来事を待たせて、裏でコマが進まないようにする。2026-11-20 オーナー）
 export const RESULT_HOLD_MS = 1800;
 
-// サイコロの目が止まるまで（600ms めまぐるしく変える ＋ 320ms 弾む ＋ 少し見せる）。最初の 1 歩をこの間待たせ、目が止まる前に駒が
-// 動き出さないようにする（2026-11-20 オーナー）
-export const DICE_SHOWN_MS = 1200;
+// 戦う 2 枚のカードと持ち主を控える鍵（侵略ごとに別の値）。侵略の間だけフレームにあるので、画面は結果を見せる間も描けるよう、
+// 侵略が始まった時点の左右を控える。ラウンドと今の番の人を入れる（1 人が 1 ターンに侵略するのは 1 回だけ）。以前はカードの ID
+// （カードの種類ごと）とマスだけで、NPC があなたの領地を奪ったマスを、同じ種類のカードで侵略し返すと前の戦闘の左右を使い回し、
+// 侵略した側が守る側に出た（2026-11-26 オーナー。game#149）
+export function battleKey(frame: MatchFrame): string | null {
+  const { invasion } = frame;
+  if (!invasion) return null;
+  return [
+    frame.round,
+    frame.currentParticipant,
+    invasion.card.id,
+    invasion.position.x,
+    invasion.position.y,
+  ].join("-");
+}
+
+// サイコロの一連の流れ（2026-11-25・26 オーナー。game#149）。どの段も飛ばさず、終わってから次の段へ進む。自分の番でもほかの人
+// の番でも同じ段で見せる。振った出来事を当てた後に見せる間（hold）が「回す → 止まる → 出目を見せる」、最初の 1 歩を当てる前の間
+// （lead）が「（複数なら）まとめる → 上へ寄せる」。分けるのは、分かれ道でルートを選ぶ間は出目を見せたところで止め、選んで進んで
+// からまとめて寄せるため（分かれ道では、振ったのと最初の 1 歩の間にルートを選ぶ）。以前は目が止まって 1.2 秒で 1 歩目を当て、
+// まとめる・寄せる・「あと n マス」が 1 歩目と同時に動いて、まとめる途中の目と「あと n マス」が合わずに見えた
+export type DiceRollStage = "spin" | "land" | "result";
+export type DiceWalkStage = "merge" | "merged" | "rise" | "risen";
+// 回す（めまぐるしく目を変える。dice-view.tsx）
+export const DICE_SPIN_MS = 600;
+// 止まる（目が弾んで止まる。dice-view.module.css の land）
+export const DICE_LAND_MS = 320;
+// 出目を見せる（1 個でも複数でも）
+export const DICE_RESULT_MS = 600;
+// まとめる（2 つ目からが 1 つ目へすべり込んで薄れ、1 つ目が合計で弾む。dice-view.module.css の data-merged）と、まとめた目を見せる
+export const DICE_MERGE_MS = 600;
+export const DICE_MERGED_MS = 300;
+// 上へ寄せる（match-screen.module.css の bigDice の top）と、寄せた形を見せる
+export const DICE_RISE_MS = 320;
+export const DICE_RISEN_MS = 300;
+
+// 振った出来事を当てた後の段。自分が押して先に回し始めていたら、回した分（preSpunMs）を回す段から引く（押した瞬間から回し、
+// 振った出来事が早く届いても回す段は最後まで回し、遅く届けば届くまで回す。2026-11-26 オーナー）
+export function diceRollStages(
+  preSpunMs = 0,
+): { stage: DiceRollStage; ms: number }[] {
+  return [
+    { stage: "spin", ms: Math.max(0, DICE_SPIN_MS - preSpunMs) },
+    { stage: "land", ms: DICE_LAND_MS },
+    { stage: "result", ms: DICE_RESULT_MS },
+  ];
+}
+
+// 最初の 1 歩を当てる前の段（1 個ならまとめない）
+export function diceWalkStages(
+  count: number,
+): { stage: DiceWalkStage; ms: number }[] {
+  return [
+    ...(count > 1
+      ? [
+          { stage: "merge" as const, ms: DICE_MERGE_MS },
+          { stage: "merged" as const, ms: DICE_MERGED_MS },
+        ]
+      : []),
+    { stage: "rise", ms: DICE_RISE_MS },
+    { stage: "risen", ms: DICE_RISEN_MS },
+  ];
+}
+
+export function isDiceWalkStage(phase: string): phase is DiceWalkStage {
+  return (
+    phase === "merge" ||
+    phase === "merged" ||
+    phase === "rise" ||
+    phase === "risen"
+  );
+}
+
+// 振った後の最初の 1 歩（frame は当てる前のフレーム）
+function firstStepAfterRoll(
+  event: PlayEvent,
+  frame: MatchFrame | undefined,
+): boolean {
+  return event.__typename === "MatchPieceMovedEvent" && justRolled(frame);
+}
 
 // 手札を広げて、選んだカードを光らせて見せる間（ms）
 export const OTHERS_HAND_SHOWN_MS = 1200;
@@ -446,26 +517,78 @@ export function othersHandPick(
   }
 }
 
-// 1 歩の待ちの内訳。lead は当てる前の間、hold は直前の出来事を見せる間とカメラが引く間
-function screenEventParts(
-  event: PlayEvent,
-  frame: MatchFrame | undefined,
+// 演出の段（game#149）。出来事ごとに、当てた後の段（afterStages。直前の出来事を当てた時刻から）と当てる前の段（beforeStages。
+// 当てた後の段を終えてから。次の出来事が届くのが遅ければ届いた時刻から）を 1 つの表で決め、再生の待ち（use-match-playback.ts）は
+// その和、画面（match-screen-view.tsx の useStageClock）は同じ並びを時計で区切って今の段を読む。どの段も、終えてから次の段へ進む。
+// scale はどちらの速さの倍率で縮めるか（lead は当てる前の間の倍率、hold は見せる間とカメラの倍率。SPEED_FACTORS・HOLD_FACTORS）
+// 名前の意味:
+//   show: 当てたときに始まる動きを見せる（HOLD_AFTER_MS）。back: 寄ったカメラが引く
+//   result: 戦闘の結果の札。zoom 〜 back（CONQUEST_STAGES）: 守るクリーチャーを倒したのを盤面で見せる
+//   spin・land・result（サイコロ。diceRollStages）
+//   hand・zoom・return・fly・show・burst・spark・merge・merged・rise・risen（当てる前の段取り。cardMotionPhases）
+//   wait: 当てる前の残りの間（LEAD_IN_MS のうち段取りでない分）
+export type StageScale = "lead" | "hold";
+export type MotionStage = { name: string; ms: number; scale: StageScale };
+
+// 当てた後の段。last は当てた出来事、frame はそれを当てた後のフレーム、next は次の出来事（続けて同じマスへ寄るなら引かない）。
+// preSpunMs は、自分が押して先に回していたサイコロの分（diceRollStages）
+export function afterStages(
   last: PlayEvent | null,
-  viewer: number,
-): { lead: number; hold: number } {
-  // 守る側を倒したら、結果の札の後に盤面で倒れるのを見せる間（寄る・引くを含むので、見せる間の倍率で縮める）
+  frame: MatchFrame | undefined,
+  next: PlayEvent | null,
+  preSpunMs = 0,
+): MotionStage[] {
+  // 戦闘の結果の札を見せる。守るクリーチャーを倒したら、続けて盤面で倒れるのを見せる（寄る・引くを含むので見せる間の倍率）
   if (showsBattleResult(frame)) {
-    return {
-      lead: RESULT_HOLD_MS,
-      hold: conquestShown(last, frame) ? CONQUEST_HOLD_MS : 0,
-    };
+    return [
+      { name: "result", ms: RESULT_HOLD_MS, scale: "lead" },
+      ...(conquestShown(last, frame)
+        ? CONQUEST_STAGES.map((name, index) => ({
+            name,
+            ms: CONQUEST_STAGE_MS[index] ?? 0,
+            scale: "hold" as const,
+          }))
+        : []),
+    ];
   }
-  if (justRolled(frame)) return { lead: DICE_SHOWN_MS, hold: 0 };
+  if (last === null) return [];
+  if (last.__typename === "MatchDiceRolledEvent") {
+    return diceRollStages(preSpunMs).map(({ stage, ms }) => ({
+      name: stage,
+      ms,
+      scale: "hold" as const,
+    }));
+  }
+  const show = HOLD_AFTER_MS[last.__typename] ?? 0;
   // 続けて同じマスで起きるとき（通行料 → 手放す など）も、いったん引いてから次へ
-  const back =
-    cameraReturnsAfter(last) && !cameraStaysFor(last, event)
-      ? CAMERA_MOVE_MS
-      : 0;
+  const back = cameraReturnsAfter(last) && !cameraStaysFor(last, next);
+  return [
+    ...(show > 0 ? [{ name: "show", ms: show, scale: "hold" as const }] : []),
+    ...(back
+      ? [{ name: "back", ms: CAMERA_MOVE_MS, scale: "hold" as const }]
+      : []),
+  ];
+}
+
+// 当てる前の段。frame は当てる前のフレーム、viewer は見ている人（参加していなければ -1）
+export function beforeStages(
+  event: PlayEvent | null,
+  frame: MatchFrame | undefined,
+  viewer: number,
+): MotionStage[] {
+  if (event === null) return [];
+  // 戦闘の結果の札を見せている間（afterStages の result）が、次の出来事の前の間を兼ねる
+  if (showsBattleResult(frame)) return [];
+  // 自分が振ったときは、押した瞬間からサイコロを回しているので、出るまでの間を置かない
+  if (
+    event.__typename === "MatchDiceRolledEvent" &&
+    frame?.currentParticipant === viewer
+  ) {
+    return [];
+  }
+  const phases = cardMotionPhases(event, frame, viewer).map(
+    ({ phase, ms }) => ({ name: phase, ms, scale: "lead" as const }),
+  );
   const others = othersHandPick(event, frame, viewer);
   const othersHand =
     others === null
@@ -473,21 +596,55 @@ function screenEventParts(
       : others.item
         ? OTHERS_ITEM_HAND_SHOWN_MS
         : OTHERS_HAND_SHOWN_MS;
-  return {
-    lead: (LEAD_IN_MS[event.__typename] ?? eventDurationMs(event)) + othersHand,
-    hold: holdAfterMs(last) + back,
-  };
+  // 振った後の最初の 1 歩は、まとめる・寄せる段を見せてから当てる（段取りの分は LEAD_IN_MS の外に足す）
+  const dice = firstStepAfterRoll(event, frame)
+    ? diceWalkStages(frame?.diceFaces.length ?? 0).reduce(
+        (sum, part) => sum + part.ms,
+        0,
+      )
+    : 0;
+  const lead =
+    (LEAD_IN_MS[event.__typename] ?? eventDurationMs(event)) +
+    othersHand +
+    dice;
+  const wait = lead - phases.reduce((sum, part) => sum + part.ms, 0);
+  return [
+    ...phases,
+    ...(wait > 0 ? [{ name: "wait", ms: wait, scale: "lead" as const }] : []),
+  ];
 }
 
-// event は次に当てる出来事、frame は当てる前のフレーム、last は直前に当てた出来事、viewer は見ている人（参加していなければ -1）
-export function screenEventDurationMs(
-  event: PlayEvent,
-  frame?: MatchFrame,
-  last: PlayEvent | null = null,
-  viewer = -1,
-): number {
-  const { lead, hold } = screenEventParts(event, frame, last, viewer);
-  return lead + hold;
+// 速さの倍率を掛けた段（長さ 0 の段は除く）。再生の待ちと画面の時計は、どちらもこれを使う
+export function scaledStages(
+  stages: MotionStage[],
+  speed: MotionSpeed,
+): MotionStage[] {
+  return stages
+    .map((part) => ({
+      ...part,
+      ms: Math.round(
+        part.ms *
+          (part.scale === "lead" ? SPEED_FACTORS[speed] : HOLD_FACTORS[speed]),
+      ),
+    }))
+    .filter((part) => part.ms > 0);
+}
+
+// 段の並びの中で、始まりから elapsed ms たった時点の段。終えたら null
+export function stageAt(
+  stages: { name: string; ms: number }[],
+  elapsed: number,
+): string | null {
+  let end = 0;
+  for (const part of stages) {
+    end += part.ms;
+    if (elapsed < end) return part.name;
+  }
+  return null;
+}
+
+function totalMs(stages: { ms: number }[]): number {
+  return stages.reduce((sum, part) => sum + part.ms, 0);
 }
 
 // 最後の 1 歩の向き（進行方向の矢印）。隣のマスへの 1 歩だけを向きにし、転送円・橋などで離れたマスへ移ったときは向きにしない
@@ -597,15 +754,22 @@ export function motionSpeedFor(
   return frame.currentParticipant === myIndex ? speeds.mine : speeds.others;
 }
 
-export function motionDurationMs(
+// 再生の待ちの 2 つの部分に速さの倍率を掛けたもの。hold は直前の出来事を当てた時刻から、lead はその後（次の出来事が届くのが
+// 遅ければ届いた時刻）から数える（use-match-playback.ts）
+export function motionParts(
   event: PlayEvent,
   frame: MatchFrame,
   speed: MotionSpeed,
   last: PlayEvent | null = null,
   viewer = -1,
-): number {
-  const { lead, hold } = screenEventParts(event, frame, last, viewer);
-  return Math.round(lead * SPEED_FACTORS[speed] + hold * HOLD_FACTORS[speed]);
+  preSpunMs = 0,
+): { lead: number; hold: number } {
+  return {
+    lead: totalMs(scaledStages(beforeStages(event, frame, viewer), speed)),
+    hold: totalMs(
+      scaledStages(afterStages(last, frame, event, preSpunMs), speed),
+    ),
+  };
 }
 
 export function motionFactor(speed: MotionSpeed): number {

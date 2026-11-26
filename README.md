@@ -149,6 +149,22 @@ docker compose exec -e BOARDS=格子の盤 -e VARIANTS='紙の目なし=[aria-la
 | 紙の目を普通に重ね、卓のノイズを卓の背景に（game#148） | 508ms | 233ms |
 | さらにマスの厚みを影でなく塗りに（試しの差し込み。game#150） | 約 300ms | — |
 
+## 演出の重なりを測る（scripts/measure-overlap.mjs。game#149）
+
+開発の環境（`make up`）で、見本のプレイヤーが全員 NPC の部屋を作って対戦を見て、再生が出来事を当てた時刻（画面の枠の `data-played-revision`）と、そのあいだに動いていた CSS の動き（`document.getAnimations()`。繰り返す動きは除く）を記録する。出来事の種類ごとに、次の出来事を当てるまでに動いた動きと、次の出来事を当てた時点でまだ動いていた動き（持ち越した動き）を数える。
+
+```sh
+docker compose exec game node scripts/measure-overlap.mjs
+# 盤面・見る時間・席の思考パターン・速さ（normal・fast）
+docker compose exec -e BOARD=近道のある輪 -e WATCH_SECONDS=300 -e MINDSETS=侵略型,侵略型,侵略型,侵略型 -e SPEED=normal game node scripts/measure-overlap.mjs
+```
+
+- 動きの始まりと終わりは、動き自身の値（`startTime` と CSS の長さ）で取る（フレームの時刻で取ると、同じフレームで当てた出来事より前に始まったように見えた）
+- 次の出来事と同時に始まる動き（以前のサイコロの、1 歩目と同時にまとめる・寄せる動き）は「持ち越した」に出ない。「動いた」の並びで見る
+- 名札の数え上げ（count-up.tsx）は requestAnimationFrame で動かすので出ない
+- 意図して重ねているもの（歩く 1 歩ごとの跳ねとカメラ、0.3 秒以下の短い動き、名札の魔力の増減の札、番が替わるときのカメラ）も出る。直すかは game#149 の分け方で見る
+- 測るたびに部屋が 1 つずつ増える
+
 ## リリースとイメージ配布（CI）
 
 | パイプライン | ジョブ | 内容 |

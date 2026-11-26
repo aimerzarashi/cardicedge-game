@@ -5,9 +5,9 @@ import {
   type ComponentProps,
   type CSSProperties,
   startTransition,
-  useActionState,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -30,12 +30,7 @@ import {
   territoryMarks,
   winnerNames,
 } from "../match-view";
-import {
-  chooseMatchRewardPack,
-  drawMatchCard,
-  loadMatchPathCourse,
-  rollMatchDice,
-} from "./actions";
+import { chooseMatchRewardPack, drawMatchCard, rollMatchDice } from "./actions";
 import { itemPickNumbers } from "./battle-stage";
 import {
   type BattleCards,
@@ -59,22 +54,23 @@ import {
 } from "./debug/match-frame";
 import { type MatchPlayerOperations, Operations } from "./debug/match-player";
 import { DiceView } from "./dice-view";
+import { MatchActionAccepted, useMatchAction } from "./match-action";
 import { MatchActionButton } from "./match-action-button";
 import {
+  afterStages,
+  BATTLE_ITEM_REVEAL_MS,
+  battleKey,
+  beforeStages,
   CAMERA_CLOSE_UP_EVENTS,
   CAMERA_MOVE_MS,
   CARD_BURST_MS,
   CARD_FLIGHT_MS,
   CARD_RETURN_MS,
-  CHECKPOINT_SHOWN_MS,
+  type CardMotionPhase,
   CONQUEROR_SETTLE_MS,
   CONQUEROR_STRIKE_MS,
-  CONQUEST_STAGE_MS,
-  CONQUEST_STAGES,
+  type CONQUEST_STAGES,
   cameraReturnsAfter,
-  cameraStaysFor,
-  cardMotionPhaseAt,
-  cardMotionPhases,
   checkpointMarks,
   checkpointPassedShown,
   closesUpBefore,
@@ -83,31 +79,35 @@ import {
   DAMAGE_SPARK_MS,
   DEFAULT_MOTION_SPEEDS,
   DEFENDER_FALL_MS,
-  DICE_SHOWN_MS,
+  DICE_LAND_MS,
+  DICE_MERGE_MS,
+  DICE_RISE_MS,
+  type DiceRollStage,
+  type DiceWalkStage,
   DRAW_FLIP_MS,
   DRAW_FROM_DECK_MS,
   DRAW_SHOWN_MS,
   DRAW_TO_HAND_MS,
   frameCardInput,
   headingsFromEvents,
-  holdAfterMs,
   holdFactor,
   INSPECT_DELAY_MS,
   type InspectTarget,
   inspectedPanel,
+  isDiceWalkStage,
   justRolled,
   lapBonusShown,
   MOTION_SPEED_LABELS,
   type MotionSpeed,
   type MotionSpeeds,
   magicText,
-  motionDurationMs,
   motionFactor,
+  motionParts,
   motionSpeedFor,
   othersHandPick,
-  RESULT_HOLD_MS,
   SPARK_MS,
   SPELL_FLIGHT_MS,
+  scaledStages,
   showsBattleResult,
   showsCenterDice,
   startFrame,
@@ -123,6 +123,7 @@ import {
   prefetchRequests,
   withCourse,
 } from "./path-course-cache";
+import { readRoute } from "./read-route";
 import { TargetConfirm } from "./target-confirm";
 import {
   ACTION_CARD_LABELS,
@@ -137,6 +138,7 @@ import {
   targetingView,
 } from "./targeting";
 import { useMatchPlayback } from "./use-match-playback";
+import { useStageClock } from "./use-stage-clock";
 
 type Position = { x: number; y: number };
 
@@ -183,8 +185,6 @@ const ASSETS_AFTER_MAGIC_MS = 600;
 // 領地の通行料と AT・HP の表示を自動で切り替える間隔（ms。仮の値。game#125）
 const STATS_CYCLE_MS = 3000;
 
-// 戦闘の結果の札を見せる間（ms）。再生が次の出来事を待たせる間（match-screen.ts の RESULT_HOLD_MS）と同じ
-const RESULT_SHOWN_MS = 1800;
 // 振る・引くの誤りを出しておく時間（ms）
 const ACTION_ERROR_MS = 5000;
 
@@ -280,7 +280,7 @@ export function MatchScreenView({
       localStorage.setItem(SPEEDS_KEY, JSON.stringify(next));
     } catch {}
   }
-  // 「演出を飛ばす」を押したら、その時点の最新の版まで待たずに当てる
+  // 「演出を飛ばす」を押したら、その時点で受け取った一番新しい版まで待たずに当てる
   const [skipTo, setSkipTo] = useState(0);
   // 対戦の始まりの発表（部屋の準備完了から移ってきたときだけ）。出している間は再生を待たせ、閉じたら続ける（2026-11-20 オーナー）。
   // 開いた時点の状態（ラウンド 1・領地なし）で決めると、NPC が先の番のときは core が NPC の番を先に進めていて出なかった
@@ -306,137 +306,85 @@ export function MatchScreenView({
   const [startFrom] = useState(() =>
     starting ? startFrame(latest, base, startingMagic) : null,
   );
-  const { frame, previous, connected, shown, caughtUp, last, next } =
-    useMatchPlayback({
-      startFrom,
-      paused: introOpen,
-      id,
-      latest,
-      base,
-      durationOf: (event, current, previous) =>
-        event.revision <= skipTo
-          ? 0
-          : motionDurationMs(
-              event,
-              current,
-              motionSpeedFor(current, myIndex, speeds, reducedMotion),
-              previous,
-              myIndex,
-            ),
-    });
+  // 自分が「サイコロを振る」を押した版と時刻（押した瞬間から中央のサイコロを回す。game#149）
+  const [rollPressed, setRollPressed] = useState<{
+    revision: number;
+    at: number;
+  } | null>(null);
+  // 押してから振った出来事を当てるまでに回した分（速さの倍率で割った値。段の表と同じ単位）。回す段からこの分を引く
+  // （match-screen.ts の diceRollStages）
+  const [rollSpin, setRollSpin] = useState({ revision: 0, preSpun: 0 });
+  const preSpunOf = (event: PlayEvent | null) =>
+    event?.__typename === "MatchDiceRolledEvent" &&
+    event.revision === rollSpin.revision
+      ? rollSpin.preSpun
+      : 0;
+  const {
+    frame,
+    previous,
+    connected,
+    shown,
+    caughtUp,
+    last,
+    next,
+    accepted,
+    newest,
+  } = useMatchPlayback({
+    startFrom,
+    paused: introOpen,
+    id,
+    latest,
+    base,
+    durationOf: (event, current, previous) =>
+      event.revision <= skipTo
+        ? { lead: 0, hold: 0 }
+        : motionParts(
+            event,
+            current,
+            motionSpeedFor(current, myIndex, speeds, reducedMotion),
+            previous,
+            myIndex,
+            preSpunOf(previous),
+          ),
+  });
   const motion = motionSpeedFor(frame, myIndex, speeds, reducedMotion);
   // カメラ: 駒が歩いたら駒を追い、配置・通行料・侵略・手放すでは止まったマスに寄る（1.6 倍。デザインシステムの Motion）。
-  // 寄ったら、見せる間（holdAfterMs）の後にいったん引き、引き終えてから次のカメラの動き（駒を追う・別のマスに寄る）と次の出来事へ
+  // 寄ったら、見せる間（afterStages の show）の後にいったん引き、引き終えてから次のカメラの動き（駒を追う・別のマスに寄る）と次の出来事へ
   // 進む（再生の待ちにも引く間を入れてある。2026-11-20 オーナーのレビュー）。演出を省くときは動かさない
   const [cameraZoomed, setCameraZoomed] = useState(false);
   const factor = motionFactor(motion);
   const cameraFactor = holdFactor(motion);
   const lastRevision = last?.revision ?? 0;
-  const holdMs = holdAfterMs(last) * cameraFactor;
-  // 次も同じマスへ寄るなら引かない（ダメージ → 倒される。game#131）
-  const backMs =
-    (cameraReturnsAfter(last) && !cameraStaysFor(last, next)
-      ? CAMERA_MOVE_MS
-      : 0) * cameraFactor;
-  const [cameraStage, setCameraStage] = useState<{
-    revision: number;
-    stage: "hold" | "back" | "ready";
-  }>({ revision: 0, stage: "ready" });
+  // 当てた後の段（見せる・引く・戦闘の結果の札・倒れるのを盤面で見せる・サイコロ）と、当てる前の段（手札を広げる・カードが
+  // 飛ぶ・サイコロをまとめて寄せる等）。再生の待ちと同じ並び（match-screen.ts の afterStages・beforeStages）を時計で区切る（game#149）
+  const afterStage = useStageClock(
+    lastRevision,
+    scaledStages(afterStages(last, frame, next, preSpunOf(last)), motion),
+    true,
+  );
+  // カメラ: 寄って見せている間（hold）、引いている間（back）、済んで次へ進める（ready）
   const stage =
-    holdMs + backMs === 0
-      ? "ready"
-      : cameraStage.revision === lastRevision
-        ? cameraStage.stage
-        : "hold";
-  useEffect(() => {
-    if (holdMs + backMs === 0) return;
-    const toBack = setTimeout(
-      () => setCameraStage({ revision: lastRevision, stage: "back" }),
-      holdMs,
-    );
-    const toReady = setTimeout(
-      () => setCameraStage({ revision: lastRevision, stage: "ready" }),
-      holdMs + backMs,
-    );
-    return () => {
-      clearTimeout(toBack);
-      clearTimeout(toReady);
-    };
-  }, [lastRevision, holdMs, backMs]);
-  // 配置・交換の当てる前の段取り（手札を広げる → 戻るカードが手札へ → 選んだカードがマスへ飛ぶ → 光になる。game#133）。
-  // 再生が次の出来事を待つ間（lead）と同じ長さを、同じ倍率で区切る
+    afterStage === null ? "ready" : afterStage === "back" ? "back" : "hold";
   const nextRevision = next?.revision ?? 0;
-  const motionPhases =
-    motion === "none" || introOpen
-      ? []
-      : cardMotionPhases(next, frame, myIndex);
-  let phaseEnd = 0;
-  const phaseEndsKey = motionPhases
-    .map((part) => {
-      phaseEnd += part.ms * factor;
-      return phaseEnd;
-    })
-    .join(",");
-  // 当てる前の間は、直前の出来事を見せる間とカメラが引く間（stage）が済んでから始まる（再生の待ちは lead と hold の和のため）
-  const leadStarted = stage === "ready";
-  const [phaseClock, setPhaseClock] = useState({ revision: 0, elapsed: 0 });
-  useEffect(() => {
-    if (!phaseEndsKey || !leadStarted) return;
-    const timers = phaseEndsKey
-      .split(",")
-      .map((end) =>
-        setTimeout(
-          () => setPhaseClock({ revision: nextRevision, elapsed: Number(end) }),
-          Number(end),
-        ),
-      );
-    return () => {
-      for (const timer of timers) clearTimeout(timer);
-    };
-  }, [nextRevision, phaseEndsKey, leadStarted]);
-  const cardPhase = leadStarted
-    ? cardMotionPhaseAt(
-        motionPhases.map((part) => ({ ...part, ms: part.ms * factor })),
-        phaseClock.revision === nextRevision ? phaseClock.elapsed : 0,
-      )
-    : null;
+  // 当てる前の段は、当てた後の段が済んでから始まる（再生の待ちは lead と hold の和のため）
+  const leadStarted = afterStage === null;
+  const beforeList = introOpen
+    ? []
+    : scaledStages(beforeStages(next, frame, myIndex), motion);
+  const beforeStage = useStageClock(nextRevision, beforeList, leadStarted);
+  const cardPhase =
+    beforeStage === null || beforeStage === "wait"
+      ? null
+      : (beforeStage as CardMotionPhase);
   const cardFlying = cardPhase === "fly" || cardPhase === "burst";
   // 選んだカードが手札を離れている間（手札の元の場所を空ける）。スペルは中央で見せる間も
   const cardAway = cardFlying || cardPhase === "show";
   // 侵略で守るクリーチャーを倒したら、結果の札の後に、盤面で攻めたクリーチャーが飛び込んで守るクリーチャーを倒し、マスの色が
-  // 攻めた側に変わってから、攻めたクリーチャーが真ん中へ移るのを見せる（game#133・game#137）。札を見せる間は再生の lead（速さの倍率）、盤面の段は見せる間（見せる間の倍率）で、
-  // 再生の待ちと同じに区切る。最後の段（引く）は終わりを数えない
+  // 攻めた側に変わってから、攻めたクリーチャーが真ん中へ移るのを見せる（game#133・game#137）。段は当てた後の段（afterStages）
   const conquest = motion === "none" ? null : conquestShown(last, frame);
-  let conquestEnd = RESULT_HOLD_MS * factor;
-  const conquestEndsKey = conquest
-    ? [
-        conquestEnd,
-        ...CONQUEST_STAGE_MS.slice(0, -1).map((ms) => {
-          conquestEnd += ms * cameraFactor;
-          return conquestEnd;
-        }),
-      ].join(",")
-    : "";
-  const [conquestClock, setConquestClock] = useState({ revision: 0, step: 0 });
-  useEffect(() => {
-    if (!conquestEndsKey) return;
-    const timers = conquestEndsKey
-      .split(",")
-      .map((end, index) =>
-        setTimeout(
-          () => setConquestClock({ revision: lastRevision, step: index + 1 }),
-          Number(end),
-        ),
-      );
-    return () => {
-      for (const timer of timers) clearTimeout(timer);
-    };
-  }, [lastRevision, conquestEndsKey]);
   const conquestStage = !conquest
     ? null
-    : ((["result", ...CONQUEST_STAGES] as const)[
-        conquestClock.revision === lastRevision ? conquestClock.step : 0
-      ] ?? "back");
+    : ((afterStage ?? "back") as "result" | (typeof CONQUEST_STAGES)[number]);
   const mover =
     frame.currentParticipant === null
       ? null
@@ -575,30 +523,19 @@ export function MatchScreenView({
   }
   // 誰かがカードを引いたら、引いたカードを 1 枚だけ大きく見せる（次の出来事か、見せ終えたら消す）。自分もほかの人（NPC を含む）も
   // 同じ導線で見せる（2026-11-22 オーナー。game#124）。カードは出来事が持つものを使う（手札の最後を見るより、何を引いたかが確か）
-  const [drawnHidden, setDrawnHidden] = useState<number | null>(null);
   const drawnBy =
     last?.__typename === "MatchCardDrawnEvent" ? last.participant : null;
   const drawnCard =
     motion !== "none" &&
     last?.__typename === "MatchCardDrawnEvent" &&
     drawnBy != null &&
-    drawnHidden !== last.revision
+    afterStage === "show"
       ? (last.card ?? undefined)
       : undefined;
-  // 周回を終えたら、周回のボーナスの札を中央に出す（次の出来事か 1.8 秒で消す。game#132）
-  const [lapHidden, setLapHidden] = useState<number | null>(null);
+  // 周回を終えたら、周回のボーナスの札を中央に出す（次の出来事か見せる間で消す。game#132）
   const lapShown =
-    motion !== "none" && last !== null && lapHidden !== last.revision
-      ? lapBonusShown(last)
-      : null;
-  useEffect(() => {
-    if (!lapShown || !last) return;
-    const revision = last.revision;
-    const timer = setTimeout(() => setLapHidden(revision), 1800);
-    return () => clearTimeout(timer);
-  }, [lapShown, last]);
+    last !== null && afterStage === "show" ? lapBonusShown(last) : null;
   // チェックポイントを通ったら、中央に札を出す（次の出来事か見せる間で消す。game#142）
-  const [checkpointHidden, setCheckpointHidden] = useState<number | null>(null);
   // ボーナスの札の見出しは「周回ボーナス」「チェックポイントボーナス」だけにする（2026-11-23 オーナー。game#142）。誰が受け取ったかは
   // 名札の魔力の増減で見えるので、読み上げにだけ添える
   const receiverName = (participant: number) =>
@@ -606,18 +543,9 @@ export function MatchScreenView({
       ? "あなた"
       : (frame.participants[participant]?.avatar.name ?? "");
   const checkpointShown =
-    motion !== "none" && last !== null && checkpointHidden !== last.revision
+    last !== null && afterStage === "show"
       ? checkpointPassedShown(last, frame, board.tiles)
       : null;
-  useEffect(() => {
-    if (!checkpointShown || !last) return;
-    const revision = last.revision;
-    const timer = setTimeout(
-      () => setCheckpointHidden(revision),
-      CHECKPOINT_SHOWN_MS * cameraFactor,
-    );
-    return () => clearTimeout(timer);
-  }, [checkpointShown, last, cameraFactor]);
   // 山札から飛んで、見せて、手札・名札へ入り終えるまで（再生が次の出来事を待つ間と同じ。game#133）
   const drawnTiming = {
     fromMs: DRAW_FROM_DECK_MS * cameraFactor,
@@ -625,13 +553,6 @@ export function MatchScreenView({
     shownMs: DRAW_SHOWN_MS * cameraFactor,
     toMs: DRAW_TO_HAND_MS * cameraFactor,
   };
-  const drawnMs = holdAfterMs(last) * cameraFactor;
-  useEffect(() => {
-    if (!drawnCard || !last) return;
-    const revision = last.revision;
-    const timer = setTimeout(() => setDrawnHidden(revision), drawnMs);
-    return () => clearTimeout(timer);
-  }, [drawnCard, last, drawnMs]);
   // 名札の魔力が動いたら、弾ませて増減の数を浮かせる（通行料・周回のボーナス など）。
   // 総魔力のうち魔力でない分（領地の値）も同時に動いたとき（配置・土地のレベル）は、先に魔力が減るのを見せ、少し後に
   // 総魔力が増えるのを見せる（減る → 増える。2026-11-20 オーナーのレビュー）
@@ -718,8 +639,11 @@ export function MatchScreenView({
   // カーソルを合わせているメニューカード。選ぶ前の予告（対象を光らせるだけ）に使う（2026-11-23 オーナー。game#145）
   const [previewKind, setPreviewKind] = useState<ActionCardKind | null>(null);
   // 確認を挟まずにすぐ送る操作（行動カードの「サイコロを振る」と、中央の「カードを引く」）
-  const [rollState, rollAction] = useActionState(rollMatchDice, {});
-  const [drawState, drawAction, drawing] = useActionState(drawMatchCard, {});
+  const [rollState, rollAction] = useMatchAction(rollMatchDice, accepted);
+  const [drawState, drawAction, drawing] = useMatchAction(
+    drawMatchCard,
+    accepted,
+  );
   // 振る・引くの誤り（ほかで進んで読み直した等）は、手札の上に残ると盤面と手札を隠すので、小さく出して少しで消す
   // （2026-11-23 オーナー。game#145）。同じ文言の誤りが続いても出し直すよう、結果の値が変わるたびに出す
   const actionError = rollState.error ?? drawState.error;
@@ -765,20 +689,8 @@ export function MatchScreenView({
   // 戦闘の画面は、結果の札を見せている間（次の出来事を待たせている間）だけ結果を出し、次の出来事を当てたら閉じる（その後の
   // コマの動きを隠さないため。戦闘の値は次の侵略まで残るが、対戦の画面では出し続けない。2026-11-20 オーナー）
   // 結果の後に次の出来事がすぐ来ないとき（自分の操作を待つ等）も、結果を見せる間がたったら閉じる
-  const [resultClosedAt, setResultClosedAt] = useState<number | null>(null);
   // 守るクリーチャーを倒したときは、盤面で倒れるのを見せる段に入ったら閉じる（game#133）
-  const showingResult =
-    showsBattleResult(frame) &&
-    resultClosedAt !== frame.revision &&
-    (conquestStage === null || conquestStage === "result");
-  useEffect(() => {
-    if (!showingResult) return;
-    const timer = setTimeout(
-      () => setResultClosedAt(frame.revision),
-      RESULT_SHOWN_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [showingResult, frame.revision]);
+  const showingResult = showsBattleResult(frame) && afterStage === "result";
   const inBattle = scene !== null && (scene !== "result" || showingResult);
   const [selectedAt, setSelectedAt] = useState(latest.revision);
   if (selectedAt !== latest.revision) {
@@ -789,13 +701,13 @@ export function MatchScreenView({
     setPreview(null);
     setChosenCard(null);
   }
-  // 戦う 2 枚のカードと持ち主。侵略の間だけフレームにあるので、結果を見せる間も描けるよう控えておく
+  // 戦う 2 枚のカードと持ち主。侵略の間だけフレームにあるので、結果を見せる間も描けるよう控えておく（鍵は battleKey）
   const [battleCards, setBattleCards] = useState<
     (BattleCards & { key: string }) | null
   >(null);
-  if (frame.invasion) {
+  const key = battleKey(frame);
+  if (frame.invasion && key !== null) {
     const { invasion } = frame;
-    const key = `${invasion.card.id}-${invasion.position.x}-${invasion.position.y}`;
     if (battleCards?.key !== key) {
       const defending = frame.territories.find(
         (territory) =>
@@ -871,8 +783,81 @@ export function MatchScreenView({
   // 盤面のマス・手札を押して対象を選び、中央の確認で決める（戦闘のアイテム選びは番号で選ぶまま。game#127）
   // 終わった後は外す。core は終わった後も最後の番の人を操作を待っている人として返すので、勝った人の画面で右下の操作の欄（戦利品の
   // パック）が隠れ、受け取れなかった（2026-11-22 オーナー）
+  // サイコロの段（game#149）。押してから振った出来事を当てるまでは回し、当てたら回す・止まる・出目を見せる段（diceRollStages）を
+  // 進め、最初の 1 歩の前にまとめる・寄せる段（cardMotionPhases）を進めてから歩く形にする。どの段も飛ばさない
+  const rollPending =
+    motion !== "none" &&
+    rollPressed !== null &&
+    rollPressed.revision === frame.revision &&
+    !justRolled(frame);
+  // 押してから目が届くまでに回すサイコロの数（複数振るスペルが効いていればその数）
+  const lastingDice = frame.participants[myIndex]?.lastingSpellEffect?.effect;
+  const pendingDiceCount =
+    lastingDice?.__typename === "MultipleDiceSpellEffect"
+      ? (lastingDice.count ?? 1)
+      : 1;
+  const rolledRevision =
+    last?.__typename === "MatchDiceRolledEvent" && justRolled(frame)
+      ? last.revision
+      : null;
+  // 押してから当てるまでに回した分は、当てた時点の値を読む（後で変わっても数え直さない）
+  const measurePreSpun = useEffectEvent((revision: number) => {
+    setRollSpin({
+      revision,
+      preSpun:
+        rollPressed !== null && rollPressed.revision < revision
+          ? (performance.now() - rollPressed.at) / Math.max(cameraFactor, 0.01)
+          : 0,
+    });
+  });
+  useEffect(() => {
+    if (rolledRevision !== null) measurePreSpun(rolledRevision);
+  }, [rolledRevision]);
+  useEffect(() => {
+    if (rollState.error) setRollPressed(null);
+  }, [rollState]);
+  // 振った後の最初の 1 歩の前の段（まとめる・寄せる）。段を終えてから当てるまでは寄せた形のまま
+  const walkStage: DiceWalkStage | null =
+    next?.__typename === "MatchPieceMovedEvent" &&
+    justRolled(frame) &&
+    beforeList.length > 0 &&
+    leadStarted
+      ? beforeStage !== null && isDiceWalkStage(beforeStage)
+        ? beforeStage
+        : "risen"
+      : null;
+  // 振った出来事を当てた後の段（回す・止まる・出目を見せる）
+  const rollStage: DiceRollStage | null =
+    rolledRevision !== null &&
+    (afterStage === "spin" || afterStage === "land" || afterStage === "result")
+      ? afterStage
+      : null;
+  const rollShowing = rollPending || rollStage !== null;
+  const diceStage: DiceRollStage | DiceWalkStage | "walking" = rollPending
+    ? "spin"
+    : !justRolled(frame)
+      ? "walking"
+      : (walkStage ?? rollStage ?? "result");
+  const diceRisen =
+    diceStage === "rise" || diceStage === "risen" || diceStage === "walking";
+  // 振った直後に分かれ道に着いたとき（振ったのが最後の出来事で、再生がすぐ追いつく）も、出目を見せ終えるまでは中央でサイコロを
+  // 見せ、その後で吹き出しへ移す（すぐ移すと、回るところが飛ばされた。2026-11-25 オーナー。core#204）。止まれるマスと案内も、
+  // 出目を見せ終えるまで出さない（目が止まる前に移動範囲が光っていた。2026-11-25 オーナー）
+  // サイコロを吹き出しに置くかは、再生している画面の段階で決める（選べる操作で決めると、ルートを送った瞬間に中央へ戻り、まだ歩き
+  // 始めていない画面で出し直したサイコロがもう一度振る動きをしていた。2026-11-25 オーナー）
+  const pathPending =
+    frame.phase === "CHOOSING_PATH" &&
+    frame.currentParticipant === myIndex &&
+    frame.dice !== null;
+  // 目を見せ終えて、ルートを選んでいる（か、選んで送り、まだ歩き始めていない）間
+  const diceSeen = pathPending && !rollShowing;
   const targetable =
-    caughtUp && operations.mine && !picking && !inBattle && !latest.outcome;
+    caughtUp &&
+    operations.mine &&
+    !picking &&
+    !inBattle &&
+    !latest.outcome &&
+    !(pathPending && rollShowing);
   const tiles = board.tiles.map((tile) => {
     const changed = frame.landElements.find(
       (candidate) =>
@@ -942,14 +927,15 @@ export function MatchScreenView({
       if (!request) return;
       const key = courseKey(revision, request.stop, request.through);
       loading.add(key);
-      const result = await loadMatchPathCourse(
-        id,
-        request.stop,
-        request.through,
+      const query = new URLSearchParams([
+        ["stop", `${request.stop.x},${request.stop.y}`],
+        ...request.through.map((point) => ["through", `${point.x},${point.y}`]),
+      ]);
+      const course = await readRoute<Omit<CachedCourse, "stop" | "through">>(
+        `/matches/${id}/path-course?${query}`,
       );
       loading.delete(key);
-      if (result.ok && result.revision === revision) {
-        const { ok: _, ...course } = result;
+      if (course && course.revision === revision) {
         setPathCourses((cache) =>
           withCourse(cache, key, { ...course, ...request }),
         );
@@ -970,33 +956,10 @@ export function MatchScreenView({
       ),
     [],
   );
-  // 振った直後に分かれ道に着いたとき（振ったのが最後の出来事で、再生がすぐ追いつく）も、目が止まるまでは中央でサイコロを回し、
-  // その後で吹き出しへ移す（すぐ吹き出しへ移すと、回るところが飛ばされた。2026-11-25 オーナー。core#204）
-  // サイコロを吹き出しに置くかは、再生している画面の段階で決める（選べる操作で決めると、ルートを送った瞬間に中央へ戻り、まだ歩き
-  // 始めていない画面で出し直したサイコロがもう一度振る動きをしていた。2026-11-25 オーナー）
-  const pathPending =
-    frame.phase === "CHOOSING_PATH" &&
-    frame.currentParticipant === myIndex &&
-    frame.dice !== null;
-  const [diceSettledAt, setDiceSettledAt] = useState<number | null>(null);
-  const diceRolling =
-    pathPending && justRolled(frame) && diceSettledAt !== frame.revision;
-  useEffect(() => {
-    if (!diceRolling) return;
-    const timer = setTimeout(
-      () => setDiceSettledAt(frame.revision),
-      DICE_SHOWN_MS * factor,
-    );
-    return () => clearTimeout(timer);
-  }, [diceRolling, frame.revision, factor]);
-  // 目を見せ終えて、ルートを選んでいる（か、選んで送り、まだ歩き始めていない）間
-  const diceSeen = pathPending && !diceRolling;
   // 吹き出しに置くのは選んでいる間だけ。「進む」を押したら、core の応答も歩き始めるのも待たずに中央へ戻す（1 歩目を当てるまで
   // 待つと、駒が跳び始めてからサイコロが出て、間に合っていないように見えた。2026-11-25 オーナー）
   const [sentAt, setSentAt] = useState<number | null>(null);
   const diceInBubble = diceSeen && targetable && sentAt !== latest.revision;
-  // 中央のサイコロを、歩いているときの形（合計の目・あと n マス・上へ寄せる・振らない）で出すか
-  const diceWalking = !justRolled(frame) || diceSeen;
   const choices = {
     ...operations,
     pathCourse: currentCourse,
@@ -1346,932 +1309,998 @@ export function MatchScreenView({
       : null;
 
   return (
-    <div
-      ref={screenRef}
-      className={styles.screen}
-      data-testid="match-screen"
-      data-motion={motion}
-      data-battle={inBattle || undefined}
-      style={{ "--topbar-bottom": `${topbarBottom}px` } as CSSProperties}
-    >
-      <BoardGrid
-        {...board}
-        fill
-        statsCycleMs={STATS_CYCLE_MS}
-        camera={camera}
-        tileEffect={(() => {
-          if (fallen) return fallen;
-          if (lifted) return lifted;
-          // 寄って見せている間だけ、的のマスの動きを出す
-          const kind = last ? tileEffectKind(last) : null;
-          const at = last ? closeUpAt(last) : undefined;
-          if (motion === "none" || !last || !kind || !at || stage !== "hold") {
-            return null;
-          }
-          // ダメージ: 減った HP の数を浮かべる。倒された: 当てる前のフレームの持ち主の色で倒す（当てた後は領地が消えている。game#131）
-          const owner = previous?.territories.find(
-            (territory) =>
-              territory.position.x === at.x && territory.position.y === at.y,
-          )?.owner;
-          return {
-            ...at,
-            kind,
-            key: `${kind}-${last.revision}`,
-            amount:
-              last.__typename === "MatchSpellCreatureDamagedEvent"
-                ? (last.damage ?? 0)
-                : undefined,
-            color: owner === undefined ? undefined : participantColor(owner),
-            fallMs: DEFENDER_FALL_MS * cameraFactor,
-          };
-        })()}
-        cameraInset={boardInset}
-        onInspect={inspectTerritory}
-        onSelectableFocus={setFocusedTile}
-        tiles={tiles}
-        territories={territoryMarks(frame.territories)}
-        landLevels={frame.landLevels.map((land) => ({
-          ...land.position,
-          level: land.level,
-        }))}
-        pieces={participantPieces(frame.participants).map((piece, index) => ({
-          ...piece,
-          current: index === frame.currentParticipant,
-          beckon:
-            index === myIndex && caughtUp && operations.mine && !latest.outcome,
-          // 進行方向の矢印は、今の番の人の駒にだけ出す（全員に出すと盤面が矢印で埋まるため）
-          heading:
-            index === frame.currentParticipant
-              ? (headings[index] ?? undefined)
-              : undefined,
-        }))}
-        selectable={target?.tiles ?? []}
-        previewed={[...previewed, ...(target?.waitingTiles ?? [])]}
-        selected={target?.selectedTiles ?? []}
-        selectedBlinks={target?.selectedBlinks ?? false}
-        stopping={target?.stopTiles ?? []}
-        passing={target?.passTiles ?? []}
-        route={target?.route.length ? [stopped, ...target.route] : []}
-        onTile={(position) =>
-          setTargeting(pressTile(activeTargeting, position, choices))
-        }
-      />
-
-      <section
-        ref={topbarRef}
-        className={styles.topbar}
-        aria-label="ラウンドと参加者"
-        data-battle={inBattle && battleCards !== null}
+    <MatchActionAccepted value={accepted}>
+      <div
+        ref={screenRef}
+        className={styles.screen}
+        data-testid="match-screen"
+        data-motion={motion}
+        data-battle={inBattle || undefined}
+        // 再生が当てた版と出来事（演出の重なりを測る道具が、当てた時刻を読む。game#149）
+        data-played-revision={frame.revision}
+        data-played-event={last?.__typename}
+        style={{ "--topbar-bottom": `${topbarBottom}px` } as CSSProperties}
       >
-        <div className={styles.round} data-testid="match-round">
-          <span className={styles.roundLabel}>ラウンド</span>
-          <span className={styles.roundValue}>
-            {frame.round} <small>/ {roundLimit}</small>
-          </span>
-        </div>
-        {/* 名札はターンの順に並べる（席の順だと、誰の次に誰の番かが読めなかった。2026-11-22 オーナー） */}
-        {turnOrderOf(frame).map((index) => {
-          const participant = frame.participants[index];
-          if (!participant) return null;
-          const plate = plates[index] ?? participant;
-          // 直前の出来事で、この人がチェックポイントを通った（名札を光らせて札を浮かせる。game#132）
-          const justPassed =
-            last?.__typename === "MatchCheckpointPassedEvent" &&
-            last.participant === index;
-          // 増減の数（総魔力・魔力の右に出す）。総魔力は、先に魔力の増減の分、領地の値の分は少し後に出し直す（減る → 増える）
-          const magicDelta = magicDeltas?.deltas[index] ?? 0;
-          const assetDelta = magicDeltas?.assets[index] ?? 0;
-          const assetsShown = !assetsPending && assetDelta !== 0;
-          const totalDelta = assetsShown ? assetDelta : magicDelta;
-          const isCurrent = index === frame.currentParticipant;
-          const spellMark = lastingSpellEffectMark(
-            participant.lastingSpellEffect,
-          );
-          return (
-            <div
-              key={participant.turnOrder}
-              className={styles.tagWrap}
-              // 戦闘の間は、戦う 2 人の名札だけを出す（攻める側を左、守る側を右へ。下のカードと左右をそろえる）
-              data-battler={
-                !inBattle || !battleCards
-                  ? undefined
-                  : index === battleCards.attackerSeat
-                    ? "attacker"
-                    : index === battleCards.defenderSeat
-                      ? "defender"
-                      : "none"
-              }
-            >
-              <section
-                key={`tag-${magicDeltas && (magicDeltas.deltas[index] ?? 0) !== 0 ? magicDeltas.revision : 0}`}
-                className={styles.tag}
-                data-bump={
-                  magicDeltas !== null && (magicDeltas.deltas[index] ?? 0) !== 0
+        <BoardGrid
+          {...board}
+          fill
+          statsCycleMs={STATS_CYCLE_MS}
+          camera={camera}
+          tileEffect={(() => {
+            if (fallen) return fallen;
+            if (lifted) return lifted;
+            // 寄って見せている間だけ、的のマスの動きを出す
+            const kind = last ? tileEffectKind(last) : null;
+            const at = last ? closeUpAt(last) : undefined;
+            if (
+              motion === "none" ||
+              !last ||
+              !kind ||
+              !at ||
+              stage !== "hold"
+            ) {
+              return null;
+            }
+            // ダメージ: 減った HP の数を浮かべる。倒された: 当てる前のフレームの持ち主の色で倒す（当てた後は領地が消えている。game#131）
+            const owner = previous?.territories.find(
+              (territory) =>
+                territory.position.x === at.x && territory.position.y === at.y,
+            )?.owner;
+            return {
+              ...at,
+              kind,
+              key: `${kind}-${last.revision}`,
+              amount:
+                last.__typename === "MatchSpellCreatureDamagedEvent"
+                  ? (last.damage ?? 0)
+                  : undefined,
+              color: owner === undefined ? undefined : participantColor(owner),
+              fallMs: DEFENDER_FALL_MS * cameraFactor,
+            };
+          })()}
+          cameraInset={boardInset}
+          onInspect={inspectTerritory}
+          onSelectableFocus={setFocusedTile}
+          tiles={tiles}
+          territories={territoryMarks(frame.territories)}
+          landLevels={frame.landLevels.map((land) => ({
+            ...land.position,
+            level: land.level,
+          }))}
+          pieces={participantPieces(frame.participants).map((piece, index) => ({
+            ...piece,
+            current: index === frame.currentParticipant,
+            beckon:
+              index === myIndex &&
+              caughtUp &&
+              operations.mine &&
+              !latest.outcome,
+            // 進行方向の矢印は、今の番の人の駒にだけ出す（全員に出すと盤面が矢印で埋まるため）
+            heading:
+              index === frame.currentParticipant
+                ? (headings[index] ?? undefined)
+                : undefined,
+          }))}
+          selectable={target?.tiles ?? []}
+          previewed={[...previewed, ...(target?.waitingTiles ?? [])]}
+          selected={target?.selectedTiles ?? []}
+          selectedBlinks={target?.selectedBlinks ?? false}
+          stopping={target?.stopTiles ?? []}
+          passing={target?.passTiles ?? []}
+          route={target?.route.length ? [stopped, ...target.route] : []}
+          onTile={(position) =>
+            setTargeting(pressTile(activeTargeting, position, choices))
+          }
+        />
+
+        <section
+          ref={topbarRef}
+          className={styles.topbar}
+          aria-label="ラウンドと参加者"
+          data-battle={inBattle && battleCards !== null}
+        >
+          <div className={styles.round} data-testid="match-round">
+            <span className={styles.roundLabel}>ラウンド</span>
+            <span className={styles.roundValue}>
+              {frame.round} <small>/ {roundLimit}</small>
+            </span>
+          </div>
+          {/* 名札はターンの順に並べる（席の順だと、誰の次に誰の番かが読めなかった。2026-11-22 オーナー） */}
+          {turnOrderOf(frame).map((index) => {
+            const participant = frame.participants[index];
+            if (!participant) return null;
+            const plate = plates[index] ?? participant;
+            // 直前の出来事で、この人がチェックポイントを通った（名札を光らせて札を浮かせる。game#132）
+            const justPassed =
+              last?.__typename === "MatchCheckpointPassedEvent" &&
+              last.participant === index;
+            // 増減の数（総魔力・魔力の右に出す）。総魔力は、先に魔力の増減の分、領地の値の分は少し後に出し直す（減る → 増える）
+            const magicDelta = magicDeltas?.deltas[index] ?? 0;
+            const assetDelta = magicDeltas?.assets[index] ?? 0;
+            const assetsShown = !assetsPending && assetDelta !== 0;
+            const totalDelta = assetsShown ? assetDelta : magicDelta;
+            const isCurrent = index === frame.currentParticipant;
+            const spellMark = lastingSpellEffectMark(
+              participant.lastingSpellEffect,
+            );
+            return (
+              <div
+                key={participant.turnOrder}
+                className={styles.tagWrap}
+                // 戦闘の間は、戦う 2 人の名札だけを出す（攻める側を左、守る側を右へ。下のカードと左右をそろえる）
+                data-battler={
+                  !inBattle || !battleCards
+                    ? undefined
+                    : index === battleCards.attackerSeat
+                      ? "attacker"
+                      : index === battleCards.defenderSeat
+                        ? "defender"
+                        : "none"
                 }
-                data-current={isCurrent}
-                data-testid="match-name-tag"
-                // スペルの効果の光の粒が飛んでくる所（game#131）
-                data-tag-of={index}
-                aria-label={`席 ${index + 1} ${participant.avatar.name} 総魔力 ${magicText(plate.totalMagic)} 魔力 ${magicText(plate.magic)} 山札 ${participant.drawPileCount} 枚${spellMark ? ` スペル ${spellMark}` : ""}${isCurrent ? " 今の番" : ""}`}
               >
-                {spellMark && (
-                  // 効いているスペルの印（効き方と残り。game#131）
+                <section
+                  key={`tag-${magicDeltas && (magicDeltas.deltas[index] ?? 0) !== 0 ? magicDeltas.revision : 0}`}
+                  className={styles.tag}
+                  data-bump={
+                    magicDeltas !== null &&
+                    (magicDeltas.deltas[index] ?? 0) !== 0
+                  }
+                  data-current={isCurrent}
+                  data-testid="match-name-tag"
+                  // スペルの効果の光の粒が飛んでくる所（game#131）
+                  data-tag-of={index}
+                  aria-label={`席 ${index + 1} ${participant.avatar.name} 総魔力 ${magicText(plate.totalMagic)} 魔力 ${magicText(plate.magic)} 山札 ${participant.drawPileCount} 枚${spellMark ? ` スペル ${spellMark}` : ""}${isCurrent ? " 今の番" : ""}`}
+                >
+                  {spellMark && (
+                    // 効いているスペルの印（効き方と残り。game#131）
+                    <span
+                      className={styles.spellMark}
+                      data-testid="name-tag-spell"
+                      aria-hidden
+                    >
+                      {spellMark}
+                    </span>
+                  )}
+                  <AvatarIcon seat={index} />
+                  <span className={styles.seat} aria-hidden>
+                    {index + 1}
+                  </span>
+                  <span className={styles.money} aria-hidden>
+                    <span className={styles.name}>
+                      {participant.avatar.name}
+                    </span>
+                    <span className={styles.total}>
+                      <small>総</small>
+                      <CountUp
+                        value={
+                          assetsPending && magicDeltas
+                            ? plate.totalMagic -
+                              (magicDeltas.assets[index] ?? 0)
+                            : plate.totalMagic
+                        }
+                        animate={motion !== "none"}
+                      />
+                      {totalDelta !== 0 && magicDeltas && (
+                        <Delta
+                          key={`total-${magicDeltas.revision}-${assetsShown ? "assets" : "magic"}`}
+                          value={totalDelta}
+                        />
+                      )}
+                    </span>
+                    <span className={styles.magic}>
+                      <small>魔力</small>
+                      <CountUp
+                        value={plate.magic}
+                        animate={motion !== "none"}
+                      />
+                      {magicDelta !== 0 && magicDeltas && (
+                        <Delta
+                          key={`magic-${magicDeltas.revision}`}
+                          value={magicDelta}
+                        />
+                      )}
+                    </span>
+                    {/* 通ったチェックポイント（盤面のチェックポイントの数だけ印を並べ、通ったものを塗る。周回で空に戻る。game#132） */}
+                    <span
+                      className={styles.checkpoints}
+                      data-testid="name-tag-checkpoints"
+                    >
+                      {checkpointMarks(
+                        board.tiles,
+                        participant.passedCheckpoints,
+                        last?.__typename === "MatchCheckpointPassedEvent" &&
+                          last.participant === index
+                          ? (last.checkpoint ?? null)
+                          : null,
+                      ).map((mark) => (
+                        // 旗の形（チェックポイントの印。旗の中のマークは、チェックポイントのマスにマークが付いたら足す。2026-11-22 オーナー）
+                        <svg
+                          key={`${mark.x}-${mark.y}`}
+                          className={styles.checkpoint}
+                          data-passed={mark.passed || undefined}
+                          data-just={
+                            (mark.just && motion !== "none") || undefined
+                          }
+                          viewBox="0 0 12 14"
+                          aria-hidden
+                        >
+                          <path className={styles.checkpointPole} d="M2 1v12" />
+                          <path
+                            className={styles.checkpointFlag}
+                            d="M2.5 1.5h8l-2 3 2 3h-8z"
+                          />
+                        </svg>
+                      ))}
+                    </span>
+                  </span>
+                  {/* 山札: 伏せ札の束と残りの枚数。引くとここからカードが飛ぶ（2026-11-22 オーナー。game#133） */}
                   <span
-                    className={styles.spellMark}
-                    data-testid="name-tag-spell"
+                    className={styles.deck}
+                    data-deck-of={index}
+                    data-testid="name-tag-deck"
                     aria-hidden
                   >
-                    {spellMark}
+                    <span className={styles.deckStack} />
+                    {participant.drawPileCount}
                   </span>
-                )}
-                <AvatarIcon seat={index} />
-                <span className={styles.seat} aria-hidden>
-                  {index + 1}
-                </span>
-                <span className={styles.money} aria-hidden>
-                  <span className={styles.name}>{participant.avatar.name}</span>
-                  <span className={styles.total}>
-                    <small>総</small>
-                    <CountUp
-                      value={
-                        assetsPending && magicDeltas
-                          ? plate.totalMagic - (magicDeltas.assets[index] ?? 0)
-                          : plate.totalMagic
-                      }
-                      animate={motion !== "none"}
-                    />
-                    {totalDelta !== 0 && magicDeltas && (
-                      <Delta
-                        key={`total-${magicDeltas.revision}-${assetsShown ? "assets" : "magic"}`}
-                        value={totalDelta}
-                      />
-                    )}
-                  </span>
-                  <span className={styles.magic}>
-                    <small>魔力</small>
-                    <CountUp value={plate.magic} animate={motion !== "none"} />
-                    {magicDelta !== 0 && magicDeltas && (
-                      <Delta
-                        key={`magic-${magicDeltas.revision}`}
-                        value={magicDelta}
-                      />
-                    )}
-                  </span>
-                  {/* 通ったチェックポイント（盤面のチェックポイントの数だけ印を並べ、通ったものを塗る。周回で空に戻る。game#132） */}
-                  <span
-                    className={styles.checkpoints}
-                    data-testid="name-tag-checkpoints"
+                </section>
+                {isCurrent && bubble && !inBattle && (
+                  // サイコロの目と残りの歩数は、吹き出しでなく中央のサイコロで見せる（2026-11-22 オーナー）。戦闘の間は、中央の見出しが
+                  // 同じことを言い、名札の下に出す伏せたアイテムと重なるので出さない（2026-11-23 オーナー。game#145）
+                  <div
+                    className={styles.bubble}
+                    data-testid="match-bubble"
+                    aria-live="polite"
                   >
-                    {checkpointMarks(
-                      board.tiles,
-                      participant.passedCheckpoints,
-                      last?.__typename === "MatchCheckpointPassedEvent" &&
-                        last.participant === index
-                        ? (last.checkpoint ?? null)
-                        : null,
-                    ).map((mark) => (
-                      // 旗の形（チェックポイントの印。旗の中のマークは、チェックポイントのマスにマークが付いたら足す。2026-11-22 オーナー）
-                      <svg
-                        key={`${mark.x}-${mark.y}`}
-                        className={styles.checkpoint}
-                        data-passed={mark.passed || undefined}
-                        data-just={
-                          (mark.just && motion !== "none") || undefined
-                        }
-                        viewBox="0 0 12 14"
-                        aria-hidden
-                      >
-                        <path className={styles.checkpointPole} d="M2 1v12" />
-                        <path
-                          className={styles.checkpointFlag}
-                          d="M2.5 1.5h8l-2 3 2 3h-8z"
-                        />
-                      </svg>
-                    ))}
-                  </span>
-                </span>
-                {/* 山札: 伏せ札の束と残りの枚数。引くとここからカードが飛ぶ（2026-11-22 オーナー。game#133） */}
-                <span
-                  className={styles.deck}
-                  data-deck-of={index}
-                  data-testid="name-tag-deck"
-                  aria-hidden
-                >
-                  <span className={styles.deckStack} />
-                  {participant.drawPileCount}
-                </span>
-              </section>
-              {isCurrent && bubble && !inBattle && (
-                // サイコロの目と残りの歩数は、吹き出しでなく中央のサイコロで見せる（2026-11-22 オーナー）。戦闘の間は、中央の見出しが
-                // 同じことを言い、名札の下に出す伏せたアイテムと重なるので出さない（2026-11-23 オーナー。game#145）
-                <div
-                  className={styles.bubble}
-                  data-testid="match-bubble"
-                  aria-live="polite"
-                >
-                  <span className={styles.bubbleWho}>{bubble.who}</span>
-                  {/* 盤面で次に何を選ぶかは、盤面の上に帯で出さず番の吹き出しに入れる（帯が盤面を隠していた。2026-11-23 オーナー。
+                    <span className={styles.bubbleWho}>{bubble.who}</span>
+                    {/* 盤面で次に何を選ぶかは、盤面の上に帯で出さず番の吹き出しに入れる（帯が盤面を隠していた。2026-11-23 オーナー。
                       game#145） */}
-                  {index === myIndex && diceInBubble ? (
-                    // 分かれ道で選んでいる間は、中央のサイコロを出さずに吹き出しに目を出す（中央に残すと道と確認に重なった。
-                    // 2026-11-24 オーナー）。続けて何をするかの短い案内を出す（残りのルートの数まで並べると長い。2026-11-25 オーナー。
-                    // core#204）
-                    <>
-                      サイコロの目
-                      <span className={styles.dice}>{frame.dice}</span>
-                      {target?.prompt && (
-                        <span className={styles.bubbleGuide}>
-                          {target.prompt}
-                        </span>
-                      )}
-                    </>
-                  ) : index === myIndex && target?.prompt ? (
-                    target.prompt
-                  ) : (
-                    bubble.what
-                  )}
-                  {index === myIndex &&
-                    target?.prompt &&
-                    activeTargeting !== null &&
-                    target.selectedAction === null && (
-                      // メニューを選んでいるときは、束ねたメニューの隣の「やめる」のカードでやめる
+                    {index === myIndex && diceInBubble ? (
+                      // 分かれ道で選んでいる間は、中央のサイコロを出さずに吹き出しに目を出す（中央に残すと道と確認に重なった。
+                      // 2026-11-24 オーナー）。続けて何をするかの短い案内を出す（残りのルートの数まで並べると長い。2026-11-25 オーナー。
+                      // core#204）
                       <>
-                        {target.canStepBack && (
-                          // コースを狭めるのに押したマスを、最後のものから外す（2026-11-24 オーナー。core#204）
+                        サイコロの目
+                        <span className={styles.dice}>{frame.dice}</span>
+                        {target?.prompt && (
+                          <span className={styles.bubbleGuide}>
+                            {target.prompt}
+                          </span>
+                        )}
+                      </>
+                    ) : index === myIndex && target?.prompt ? (
+                      target.prompt
+                    ) : (
+                      bubble.what
+                    )}
+                    {index === myIndex &&
+                      target?.prompt &&
+                      activeTargeting !== null &&
+                      target.selectedAction === null && (
+                        // メニューを選んでいるときは、束ねたメニューの隣の「やめる」のカードでやめる
+                        <>
+                          {target.canStepBack && (
+                            // コースを狭めるのに押したマスを、最後のものから外す（2026-11-24 オーナー。core#204）
+                            <button
+                              type="button"
+                              className={styles.bubbleCancel}
+                              onClick={() =>
+                                setTargeting(stepBack(activeTargeting))
+                              }
+                            >
+                              1 つ戻る
+                            </button>
+                          )}
                           <button
                             type="button"
                             className={styles.bubbleCancel}
-                            onClick={() =>
-                              setTargeting(stepBack(activeTargeting))
-                            }
+                            onClick={cancelTargeting}
                           >
-                            1 つ戻る
+                            やめる
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          className={styles.bubbleCancel}
-                          onClick={cancelTargeting}
-                        >
-                          やめる
-                        </button>
-                      </>
-                    )}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </section>
+                        </>
+                      )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </section>
 
-      <aside className={styles.side} aria-label="選んだものと操作">
-        {inspectedCard ? (
-          // カーソルを合わせた手札・領地のカードの裏。押して選んだ手札より前に出し、外すと選んだ手札の表示に戻る（game#129）
-          <section
-            className={`${styles.panel} ${styles.detail}`}
-            aria-label={inspectedCard.title}
-            data-testid="inspected-card"
-          >
-            <h2 className={styles.panelTitle}>
-              {inspectedCard.title}
-              {inspectedCard.kind === "hand" && (
-                <small>{inspectedCard.note}</small>
-              )}
-            </h2>
-            {inspectedCard.kind === "territory" && (
-              <p className={styles.inspectNote}>{inspectedCard.note}</p>
-            )}
-            <Card
-              key={inspectedCard.key}
-              face={cardFace(frameCardInput(inspectedCard.card))}
-              initialSide="back"
-            />
-          </section>
-        ) : (
-          chosen && (
+        <aside className={styles.side} aria-label="選んだものと操作">
+          {inspectedCard ? (
+            // カーソルを合わせた手札・領地のカードの裏。押して選んだ手札より前に出し、外すと選んだ手札の表示に戻る（game#129）
             <section
               className={`${styles.panel} ${styles.detail}`}
-              data-selected="true"
-              aria-label="選んだ手札"
+              aria-label={inspectedCard.title}
+              data-testid="inspected-card"
             >
               <h2 className={styles.panelTitle}>
-                選んだ手札<small>{(chosenCard ?? 0) + 1} 枚目</small>
+                {inspectedCard.title}
+                {inspectedCard.kind === "hand" && (
+                  <small>{inspectedCard.note}</small>
+                )}
               </h2>
+              {inspectedCard.kind === "territory" && (
+                <p className={styles.inspectNote}>{inspectedCard.note}</p>
+              )}
               <Card
-                key={`${chosen.id}-${chosenCard}`}
-                face={cardFace(frameCardInput(chosen))}
+                key={inspectedCard.key}
+                face={cardFace(frameCardInput(inspectedCard.card))}
                 initialSide="back"
               />
             </section>
-          )
-        )}
-        {picking ||
-        targetable ||
-        (caughtUp && latest.outcome) ? null : caughtUp ? (
-          // 自分の番の操作は、盤面・手札・行動カード・中央で選ぶので、ここには出さない（game#127）。出すのは、ほかの人の番の案内だけ
-          // （終わった後の戦利品のパックは、勝ち負けの発表の中で選ぶ）
-          <section className={`${styles.panel} ${styles.operations}`}>
-            <Operations
-              id={id}
-              latest={latest}
-              operations={operations}
-              connected={connected}
-              selection={null}
-              onSelect={() => {}}
-              stopped={stopped}
-              onPreview={setPreview}
-              targetsOnScreen
-            />
-          </section>
-        ) : (
-          <p className={styles.panel} data-testid="match-replaying">
-            再生しています…
-          </p>
-        )}
-      </aside>
-
-      <div className={styles.bottom}>
-        {/* 止まった後は、できることをメニューカードで並べ、手札はその下の別の段に出す（並べると手札が何に使えるのかが読み取れなかった
-            ため。2026-11-23 オーナー。game#145） */}
-        <div className={styles.choiceRow}>
-          {target && actionRow && (
-            <div className={`${styles.hand} ${styles.menuRow}`}>
-              <ActionCards
-                cards={target.actions.map((kind) => ({
-                  key: kind,
-                  name: ACTION_CARD_LABELS[kind],
-                  // 光る＝選べるものを示す。メニューを選んだ後は、選んだもの以外を光らせない（押せば選び直せる。
-                  // 2026-11-23 オーナー。game#145）
-                  state:
-                    target.selectedAction === kind
-                      ? "selected"
-                      : target.selectedAction === null
-                        ? "selectable"
-                        : "none",
-                }))}
-                collapsedTo={collapsedTo}
-                onSelect={(kind) => {
-                  setPreviewKind(null);
-                  const pressed = pressAction(kind, operations);
-                  if ("send" in pressed) {
-                    sendNow(rollAction);
-                    return;
-                  }
-                  setTargeting(pressed.targeting);
-                }}
-                // 合わせると予告、押すと選んで束ねる（通り過ぎただけで束ねないように。2026-11-23 オーナー。game#145）
-                onPoint={setPreviewKind}
-                onPointLeave={() => setPreviewKind(null)}
-              />
-              {collapsedTo !== undefined && (
-                // 選びかけをやめて、メニューを広げ直す。どのメニューでも束ねたメニューの隣に置く（2026-11-23 オーナー）
-                <ActionCards
-                  label="やめる"
-                  cards={[{ key: "cancel" as const, name: "やめる" }]}
-                  onSelect={cancelTargeting}
-                  enter
+          ) : (
+            chosen && (
+              <section
+                className={`${styles.panel} ${styles.detail}`}
+                data-selected="true"
+                aria-label="選んだ手札"
+              >
+                <h2 className={styles.panelTitle}>
+                  選んだ手札<small>{(chosenCard ?? 0) + 1} 枚目</small>
+                </h2>
+                <Card
+                  key={`${chosen.id}-${chosenCard}`}
+                  face={cardFace(frameCardInput(chosen))}
+                  initialSide="back"
                 />
-              )}
-            </div>
+              </section>
+            )
           )}
-          {showsHand && (
-            // アイテムを選ぶ手札は、手前の中央に出す（攻める側・守る側とも、選ぶ人の画面で。2026-11-20 オーナー）
-            <div
-              className={picking ? styles.pickHand : styles.hand}
-              // 自分のカードが手札から飛び立つ・手札へ入る所（game#133）
-              data-hand-anchor={picking ? undefined : true}
-              data-dimmed={(!picking && handWaitsMenu) || undefined}
-            >
-              <HandCards
-                label="手札"
-                cards={hand.map((card, index) => ({
-                  key: `${index}`,
-                  face: cardFace(frameCardInput(card)),
-                  number: picking ? pickNumbers.get(index) : undefined,
-                  // 選ぶ段では「選んだもの」の印を確認中の対象だけに使い、見るために押したカードには付けない（付けると「選べない」の
-                  // 札が外れて光り、候補に見えた。2026-11-22 オーナー）
-                  state: picking
-                    ? pickNumbers.has(index)
-                      ? "none"
-                      : "disabled"
-                    : handWaitsMenu
-                      ? "none"
-                      : targetCard === index
-                        ? "selected"
-                        : targetHand.has(index)
-                          ? // 手札を選んだ後は、ほかの候補を光らせない（押せば選び直せる。game#145）
-                            targetCard === null
-                            ? "selectable"
-                            : "none"
-                          : markUnselectable
-                            ? "disabled"
-                            : chosenCard === index
-                              ? "selected"
-                              : "none",
-                  reason: picking
-                    ? pickNumbers.has(index)
-                      ? undefined
-                      : "使えない"
-                    : !handWaitsMenu &&
-                        markUnselectable &&
-                        !targetHand.has(index) &&
-                        targetCard !== index
-                      ? "選べない"
-                      : undefined,
-                }))}
-                onInspect={(key) =>
-                  setInspecting(
-                    key === null ? null : { kind: "hand", index: Number(key) },
-                  )
-                }
-                onSelect={(key) => {
-                  // 戦闘のアイテム選びでは、カードを押しても選ばれない（番号で選ぶ）。メニューカードを選ぶ前も反応させない
-                  if (picking || handWaitsMenu) return;
-                  const index = Number(key);
-                  // 光っている手札は、押すと対象に選んで確認を出す（game#127）。ほかは詳しく見るだけ
-                  if (targetHand.has(index)) {
-                    setTargeting(pressHand(activeTargeting, index, operations));
-                    return;
-                  }
-                  setChosenCard(chosenCard === index ? null : index);
-                }}
+          {picking ||
+          targetable ||
+          (caughtUp && latest.outcome) ? null : caughtUp ? (
+            // 自分の番の操作は、盤面・手札・行動カード・中央で選ぶので、ここには出さない（game#127）。出すのは、ほかの人の番の案内だけ
+            // （終わった後の戦利品のパックは、勝ち負けの発表の中で選ぶ）
+            <section className={`${styles.panel} ${styles.operations}`}>
+              <Operations
+                id={id}
+                latest={latest}
+                operations={operations}
+                connected={connected}
+                selection={null}
+                onSelect={() => {}}
+                stopped={stopped}
+                onPreview={setPreview}
+                targetsOnScreen
               />
-            </div>
-          )}
-        </div>
-        {actionErrorShown && (
-          <p className={styles.actionError} role="alert">
-            {actionError}
-          </p>
-        )}
-        {othersParticipant !== null && (
-          // 自分の手札と同じ出し方・同じ印（アイテム選びは手前の中央に番号と「使えない」、ほかは選べる・選べない）。
-          // 戦闘のアイテムは、選んだものを伏せ札にするので光らせない
-          <div
-            className={othersPick?.item ? styles.pickHand : styles.hand}
-            data-testid="others-hand"
-            data-flying={cardAway || undefined}
-          >
-            <HandCards
-              label={`${frame.participants[othersParticipant]?.avatar.name ?? ""}の手札`}
-              // 番でない人の手札も、合わせると右の欄で性能を見られる（2026-11-23 オーナー。game#145）
-              onInspect={(key) =>
-                setInspecting(
-                  key === null
-                    ? null
-                    : {
-                        kind: "othersHand",
-                        participant: othersParticipant,
-                        index: Number(key),
-                      },
-                )
-              }
-              cards={othersHand.map((card, index) => ({
-                key: `${index}`,
-                face: cardFace(frameCardInput(card)),
-                number: othersPick?.numbers.get(index),
-                state: !othersPick
-                  ? "none"
-                  : othersPick.item
-                    ? othersPick.numbers.has(index)
-                      ? "none"
-                      : "disabled"
-                    : index === othersPick.handIndex
-                      ? "selected"
-                      : othersPick.selectable.has(index)
-                        ? "selectable"
-                        : "disabled",
-                reason: !othersPick
-                  ? undefined
-                  : othersPick.item
-                    ? othersPick.numbers.has(index)
-                      ? undefined
-                      : "使えない"
-                    : othersPick.selectable.has(index)
-                      ? undefined
-                      : "選べない",
-              }))}
-            />
-          </div>
-        )}
-        <div className={styles.links}>
-          {me && !myTurn && !choosing && !actionRow && !inBattle && (
-            <button
-              type="button"
-              className={styles.smallLink}
-              aria-expanded={handOpen}
-              // 自分のカードが手札から飛び立つ・手札へ入る所（game#133）
-              data-hand-anchor
-              onClick={() => setHandOpen(!handOpen)}
-            >
-              {handOpen ? "手札をしまう" : `手札 ${hand.length} 枚`}
-            </button>
-          )}
-          {roomId && (
-            <Link className={styles.smallLink} href={`/rooms/${roomId}`}>
-              部屋に戻る
-            </Link>
-          )}
-          <Link className={styles.smallLink} href="/rooms">
-            部屋の一覧へ
-          </Link>
-          {!caughtUp && (
-            <button
-              type="button"
-              className={styles.smallLink}
-              onClick={() => setSkipTo(latest.revision)}
-            >
-              演出を飛ばす
-            </button>
-          )}
-          <span className={styles.speed}>
-            <label>
-              自分の番{" "}
-              <select
-                value={speeds.mine}
-                onChange={(event) =>
-                  changeSpeeds({
-                    ...speeds,
-                    mine: event.target.value as MotionSpeed,
-                  })
-                }
-              >
-                {SPEED_OPTIONS}
-              </select>
-            </label>
-            <label>
-              ほかの人の番{" "}
-              <select
-                value={speeds.others}
-                onChange={(event) =>
-                  changeSpeeds({
-                    ...speeds,
-                    others: event.target.value as MotionSpeed,
-                  })
-                }
-              >
-                {SPEED_OPTIONS}
-              </select>
-            </label>
-          </span>
-          <Link className={styles.smallLink} href={`/matches/${id}/debug`}>
-            デバッグの画面へ
-          </Link>
-        </div>
-      </div>
-
-      {frame.dice !== null && showsCenterDice(frame) && !diceInBubble && (
-        // 振ったサイコロは、目が止まって最初の 1 歩を歩くまで、画面の中央に大きく出す（2026-11-20 オーナー）。
-        // 歩き始めたら、出目の合計を 1 個のサイコロに書いて上へ寄せて残し、1 歩ごとに残りの歩数を減らして見せ、歩き終えたら消す
-        // （複数振ったときの 1 個ずつの目は、振った直後に見せた。歩く駒を隠さないよう上へ寄せる。2026-11-22 オーナー）。
-        // 中央の確認を出している間は、確認の窓と重ならないよう、中央のまま歩くときと同じ上へ寄せる（脇へ寄せる形は、サイコロは中央で
-        // よいとオーナーと決め直して採らなかった。2026-11-22 オーナー。game#127）
-        <div
-          className={styles.bigDice}
-          data-walking={diceWalking || target?.confirm != null || undefined}
-          // 中央の札（チェックポイント・周回）を出している間は、上へ寄せたサイコロが札の上端に重なるので隠す（歩きはその間止まって
-          // いる。札を下へずらすと、止まった駒を隠すため。game#142）
-          data-yielding={
-            checkpointShown !== null || lapShown !== null || undefined
-          }
-          data-testid="match-center-dice"
-        >
-          <DiceView
-            // 振ったときに 1 回だけ作り、歩き始めても作り直さずに同じサイコロを 1 個にまとめる（振った前後をつなげるため）
-            key={`${frame.round}-${frame.currentParticipant}-${frame.dice}-${frame.diceFaces.join("+")}`}
-            faces={frame.diceFaces}
-            total={frame.dice}
-            // 振る動きは振った直後だけ（ルートを選んだ後や歩いている途中で出し直したときに、もう一度振ったように見せない）
-            spinning={motion !== "none" && !diceWalking}
-            merged={diceWalking}
-          />
-          {diceWalking && (
-            <p className={styles.bigDiceSteps}>
-              あと {frame.remainingSteps} マス
+            </section>
+          ) : (
+            <p className={styles.panel} data-testid="match-replaying">
+              再生しています…
             </p>
           )}
-          {/* 振るときに効いたスペルの効果（振った直後だけ。game#131） */}
-          {!diceWalking &&
-            last?.__typename === "MatchDiceRolledEvent" &&
-            diceSpellNote(last.spellEffect ?? null) && (
-              <p className={styles.diceSpellNote} data-testid="dice-spell-note">
-                {diceSpellNote(last.spellEffect ?? null)}
+        </aside>
+
+        <div className={styles.bottom}>
+          {/* 止まった後は、できることをメニューカードで並べ、手札はその下の別の段に出す（並べると手札が何に使えるのかが読み取れなかった
+            ため。2026-11-23 オーナー。game#145） */}
+          <div className={styles.choiceRow}>
+            {target && actionRow && (
+              <div className={`${styles.hand} ${styles.menuRow}`}>
+                <ActionCards
+                  cards={target.actions.map((kind) => ({
+                    key: kind,
+                    name: ACTION_CARD_LABELS[kind],
+                    // 光る＝選べるものを示す。メニューを選んだ後は、選んだもの以外を光らせない（押せば選び直せる。
+                    // 2026-11-23 オーナー。game#145）
+                    state:
+                      target.selectedAction === kind
+                        ? "selected"
+                        : target.selectedAction === null
+                          ? "selectable"
+                          : "none",
+                  }))}
+                  collapsedTo={collapsedTo}
+                  onSelect={(kind) => {
+                    setPreviewKind(null);
+                    const pressed = pressAction(kind, operations);
+                    if ("send" in pressed) {
+                      setRollPressed({
+                        revision: latest.revision,
+                        at: performance.now(),
+                      });
+                      sendNow(rollAction);
+                      return;
+                    }
+                    setTargeting(pressed.targeting);
+                  }}
+                  // 合わせると予告、押すと選んで束ねる（通り過ぎただけで束ねないように。2026-11-23 オーナー。game#145）
+                  onPoint={setPreviewKind}
+                  onPointLeave={() => setPreviewKind(null)}
+                />
+                {collapsedTo !== undefined && (
+                  // 選びかけをやめて、メニューを広げ直す。どのメニューでも束ねたメニューの隣に置く（2026-11-23 オーナー）
+                  <ActionCards
+                    label="やめる"
+                    cards={[{ key: "cancel" as const, name: "やめる" }]}
+                    onSelect={cancelTargeting}
+                    enter
+                  />
+                )}
+              </div>
+            )}
+            {showsHand && (
+              // アイテムを選ぶ手札は、手前の中央に出す（攻める側・守る側とも、選ぶ人の画面で。2026-11-20 オーナー）
+              <div
+                className={picking ? styles.pickHand : styles.hand}
+                // 自分のカードが手札から飛び立つ・手札へ入る所（game#133）
+                data-hand-anchor={picking ? undefined : true}
+                data-dimmed={(!picking && handWaitsMenu) || undefined}
+              >
+                <HandCards
+                  label="手札"
+                  cards={hand.map((card, index) => ({
+                    key: `${index}`,
+                    face: cardFace(frameCardInput(card)),
+                    number: picking ? pickNumbers.get(index) : undefined,
+                    // 選ぶ段では「選んだもの」の印を確認中の対象だけに使い、見るために押したカードには付けない（付けると「選べない」の
+                    // 札が外れて光り、候補に見えた。2026-11-22 オーナー）
+                    state: picking
+                      ? pickNumbers.has(index)
+                        ? "none"
+                        : "disabled"
+                      : handWaitsMenu
+                        ? "none"
+                        : targetCard === index
+                          ? "selected"
+                          : targetHand.has(index)
+                            ? // 手札を選んだ後は、ほかの候補を光らせない（押せば選び直せる。game#145）
+                              targetCard === null
+                              ? "selectable"
+                              : "none"
+                            : markUnselectable
+                              ? "disabled"
+                              : chosenCard === index
+                                ? "selected"
+                                : "none",
+                    reason: picking
+                      ? pickNumbers.has(index)
+                        ? undefined
+                        : "使えない"
+                      : !handWaitsMenu &&
+                          markUnselectable &&
+                          !targetHand.has(index) &&
+                          targetCard !== index
+                        ? "選べない"
+                        : undefined,
+                  }))}
+                  onInspect={(key) =>
+                    setInspecting(
+                      key === null
+                        ? null
+                        : { kind: "hand", index: Number(key) },
+                    )
+                  }
+                  onSelect={(key) => {
+                    // 戦闘のアイテム選びでは、カードを押しても選ばれない（番号で選ぶ）。メニューカードを選ぶ前も反応させない
+                    if (picking || handWaitsMenu) return;
+                    const index = Number(key);
+                    // 光っている手札は、押すと対象に選んで確認を出す（game#127）。ほかは詳しく見るだけ
+                    if (targetHand.has(index)) {
+                      setTargeting(
+                        pressHand(activeTargeting, index, operations),
+                      );
+                      return;
+                    }
+                    setChosenCard(chosenCard === index ? null : index);
+                  }}
+                />
+              </div>
+            )}
+          </div>
+          {actionErrorShown && (
+            <p className={styles.actionError} role="alert">
+              {actionError}
+            </p>
+          )}
+          {othersParticipant !== null && (
+            // 自分の手札と同じ出し方・同じ印（アイテム選びは手前の中央に番号と「使えない」、ほかは選べる・選べない）。
+            // 戦闘のアイテムは、選んだものを伏せ札にするので光らせない
+            <div
+              className={othersPick?.item ? styles.pickHand : styles.hand}
+              data-testid="others-hand"
+              data-flying={cardAway || undefined}
+            >
+              <HandCards
+                label={`${frame.participants[othersParticipant]?.avatar.name ?? ""}の手札`}
+                // 番でない人の手札も、合わせると右の欄で性能を見られる（2026-11-23 オーナー。game#145）
+                onInspect={(key) =>
+                  setInspecting(
+                    key === null
+                      ? null
+                      : {
+                          kind: "othersHand",
+                          participant: othersParticipant,
+                          index: Number(key),
+                        },
+                  )
+                }
+                cards={othersHand.map((card, index) => ({
+                  key: `${index}`,
+                  face: cardFace(frameCardInput(card)),
+                  number: othersPick?.numbers.get(index),
+                  state: !othersPick
+                    ? "none"
+                    : othersPick.item
+                      ? othersPick.numbers.has(index)
+                        ? "none"
+                        : "disabled"
+                      : index === othersPick.handIndex
+                        ? "selected"
+                        : othersPick.selectable.has(index)
+                          ? "selectable"
+                          : "disabled",
+                  reason: !othersPick
+                    ? undefined
+                    : othersPick.item
+                      ? othersPick.numbers.has(index)
+                        ? undefined
+                        : "使えない"
+                      : othersPick.selectable.has(index)
+                        ? undefined
+                        : "選べない",
+                }))}
+              />
+            </div>
+          )}
+          <div className={styles.links}>
+            {me && !myTurn && !choosing && !actionRow && !inBattle && (
+              <button
+                type="button"
+                className={styles.smallLink}
+                aria-expanded={handOpen}
+                // 自分のカードが手札から飛び立つ・手札へ入る所（game#133）
+                data-hand-anchor
+                onClick={() => setHandOpen(!handOpen)}
+              >
+                {handOpen ? "手札をしまう" : `手札 ${hand.length} 枚`}
+              </button>
+            )}
+            {roomId && (
+              <Link className={styles.smallLink} href={`/rooms/${roomId}`}>
+                部屋に戻る
+              </Link>
+            )}
+            <Link className={styles.smallLink} href="/rooms">
+              部屋の一覧へ
+            </Link>
+            {!caughtUp && (
+              <button
+                type="button"
+                className={styles.smallLink}
+                onClick={() => setSkipTo(newest)}
+              >
+                演出を飛ばす
+              </button>
+            )}
+            <span className={styles.speed}>
+              <label>
+                自分の番{" "}
+                <select
+                  value={speeds.mine}
+                  onChange={(event) =>
+                    changeSpeeds({
+                      ...speeds,
+                      mine: event.target.value as MotionSpeed,
+                    })
+                  }
+                >
+                  {SPEED_OPTIONS}
+                </select>
+              </label>
+              <label>
+                ほかの人の番{" "}
+                <select
+                  value={speeds.others}
+                  onChange={(event) =>
+                    changeSpeeds({
+                      ...speeds,
+                      others: event.target.value as MotionSpeed,
+                    })
+                  }
+                >
+                  {SPEED_OPTIONS}
+                </select>
+              </label>
+            </span>
+            <Link className={styles.smallLink} href={`/matches/${id}/debug`}>
+              デバッグの画面へ
+            </Link>
+          </div>
+        </div>
+
+        {((frame.dice !== null && showsCenterDice(frame) && !diceInBubble) ||
+          rollPending) && (
+          // 振ったサイコロは、目が止まって最初の 1 歩を歩くまで、画面の中央に大きく出す（2026-11-20 オーナー）。
+          // 歩き始めたら、出目の合計を 1 個のサイコロに書いて上へ寄せて残し、1 歩ごとに残りの歩数を減らして見せ、歩き終えたら消す
+          // （複数振ったときの 1 個ずつの目は、振った直後に見せた。歩く駒を隠さないよう上へ寄せる。2026-11-22 オーナー）。
+          // 中央の確認を出している間は、確認の窓と重ならないよう、中央のまま歩くときと同じ上へ寄せる（脇へ寄せる形は、サイコロは中央で
+          // よいとオーナーと決め直して採らなかった。2026-11-22 オーナー。game#127）
+          <div
+            className={styles.bigDice}
+            // 確認の窓を出している間も上へ寄せる。ただし「進む」を押した後は、窓が閉じきるまでの間に寄せると、中央へ戻した出目が
+            // 寄せた形で出て下がってから、寄せる段でまた上がって見えたので、段のとおりに寄せる（game#149）
+            data-walking={
+              diceRisen ||
+              (target?.confirm != null && sentAt !== latest.revision) ||
+              undefined
+            }
+            // 動きの長さは段の表の値に速さの倍率を掛けて渡す（CSS に別の値を書かない。game#149）
+            style={
+              {
+                "--dice-land-ms": `${DICE_LAND_MS * cameraFactor}ms`,
+                "--dice-merge-ms": `${DICE_MERGE_MS * factor}ms`,
+                "--dice-rise-ms": `${DICE_RISE_MS * factor}ms`,
+              } as CSSProperties
+            }
+            // 中央の札（チェックポイント・周回）を出している間は、上へ寄せたサイコロが札の上端に重なるので隠す（歩きはその間止まって
+            // いる。札を下へずらすと、止まった駒を隠すため。game#142）
+            data-yielding={
+              checkpointShown !== null || lapShown !== null || undefined
+            }
+            data-testid="match-center-dice"
+          >
+            <DiceView
+              // 押したときに 1 回だけ作り、目が届いても歩き始めても作り直さずに同じサイコロを回し、止め、1 個にまとめる
+              // （押した前後・振った前後をつなげるため）
+              key={`${frame.round}-${frame.currentParticipant}`}
+              faces={
+                rollPending
+                  ? Array.from({ length: pendingDiceCount }, () => 0)
+                  : frame.diceFaces
+              }
+              total={frame.dice ?? 0}
+              spinning={diceStage === "spin"}
+              merged={
+                diceStage !== "spin" &&
+                diceStage !== "land" &&
+                diceStage !== "result"
+              }
+            />
+            {diceRisen && (
+              <p className={styles.bigDiceSteps}>
+                あと {frame.remainingSteps} マス
               </p>
             )}
-        </div>
-      )}
-      {checkpointShown && (
-        // チェックポイントを通った: 周回の札と同じ形・同じ大きさで、ボーナスと名札と同じ旗の並びを出す（game#142）
-        <div
-          key={`checkpoint-${last?.revision}`}
-          className={styles.lap}
-          aria-live="polite"
-          data-testid="match-checkpoint"
-        >
-          <p className={styles.lapTitle}>
-            <span className={styles.visuallyHidden}>
-              {receiverName(checkpointShown.participant)}に
-            </span>
-            チェックポイントボーナス
-          </p>
-          <p className={styles.lapMagic}>
-            ＋{magicText(checkpointShown.magic)}
-          </p>
-          <p className={styles.checkpointCount}>
-            <span className={styles.checkpoints} aria-hidden>
-              {checkpointShown.marks.map((mark) => (
-                <svg
-                  key={`${mark.x}-${mark.y}`}
-                  className={`${styles.checkpoint} ${styles.checkpointLarge}`}
-                  data-passed={mark.passed || undefined}
-                  data-just={mark.just || undefined}
-                  viewBox="0 0 12 14"
-                  aria-hidden
+            {/* 振るときに効いたスペルの効果（振った直後だけ。game#131） */}
+            {(diceStage === "land" || diceStage === "result") &&
+              last?.__typename === "MatchDiceRolledEvent" &&
+              diceSpellNote(last.spellEffect ?? null) && (
+                <p
+                  className={styles.diceSpellNote}
+                  data-testid="dice-spell-note"
                 >
-                  <path className={styles.checkpointPole} d="M2 1v12" />
-                  <path
-                    className={styles.checkpointFlag}
-                    d="M2.5 1.5h8l-2 3 2 3h-8z"
+                  {diceSpellNote(last.spellEffect ?? null)}
+                </p>
+              )}
+          </div>
+        )}
+        {checkpointShown && (
+          // チェックポイントを通った: 周回の札と同じ形・同じ大きさで、ボーナスと名札と同じ旗の並びを出す（game#142）
+          <div
+            key={`checkpoint-${last?.revision}`}
+            className={styles.lap}
+            aria-live="polite"
+            data-testid="match-checkpoint"
+          >
+            <p className={styles.lapTitle}>
+              <span className={styles.visuallyHidden}>
+                {receiverName(checkpointShown.participant)}に
+              </span>
+              チェックポイントボーナス
+            </p>
+            <p className={styles.lapMagic}>
+              ＋{magicText(checkpointShown.magic)}
+            </p>
+            <p className={styles.checkpointCount}>
+              <span className={styles.checkpoints} aria-hidden>
+                {checkpointShown.marks.map((mark) => (
+                  <svg
+                    key={`${mark.x}-${mark.y}`}
+                    className={`${styles.checkpoint} ${styles.checkpointLarge}`}
+                    data-passed={mark.passed || undefined}
+                    data-just={mark.just || undefined}
+                    viewBox="0 0 12 14"
+                    aria-hidden
+                  >
+                    <path className={styles.checkpointPole} d="M2 1v12" />
+                    <path
+                      className={styles.checkpointFlag}
+                      d="M2.5 1.5h8l-2 3 2 3h-8z"
+                    />
+                  </svg>
+                ))}
+              </span>{" "}
+              {checkpointShown.marks.filter((mark) => mark.passed).length} /{" "}
+              {checkpointShown.marks.length}
+            </p>
+          </div>
+        )}
+        {lapShown && (
+          // 周回のボーナス: 合計と内訳を出す（core が返した値をそのまま並べる。game#132）
+          <div
+            className={styles.lap}
+            aria-live="polite"
+            data-testid="match-lap"
+          >
+            <p className={styles.lapTitle}>
+              <span className={styles.visuallyHidden}>
+                {receiverName(lapShown.participant)}に
+              </span>
+              周回ボーナス
+            </p>
+            <p className={styles.lapMagic}>＋{magicText(lapShown.magic)}</p>
+            {/* 内訳は基本と領地で行を分け、チェックポイントの旗の行と同じ文字にする（2026-11-23 オーナー。game#142） */}
+            <p className={styles.lapDetail}>
+              基本 {magicText(lapShown.lapBonus)}
+            </p>
+            <p className={styles.lapDetail}>
+              領地 {magicText(lapShown.territoryBonus)}（
+              {lapShown.territoryCount} つ × {magicText(lapShown.perTerritory)}
+              ）
+            </p>
+          </div>
+        )}
+        {drawnCard && drawnBy != null && (
+          // 引いた人の名札の横の山札から飛んで表に返り、見せた後に、自分なら手札へ、ほかの人なら名札へ入る（game#133）
+          <DrawnCard
+            key={`drawn-${lastRevision}`}
+            face={cardFace(frameCardInput(drawnCard))}
+            label={
+              drawnBy === myIndex
+                ? "カードを引いた"
+                : `${frame.participants[drawnBy]?.avatar.name ?? ""}がカードを引いた`
+            }
+            from={() => document.querySelector(`[data-deck-of="${drawnBy}"]`)}
+            to={() =>
+              drawnBy === myIndex
+                ? document.querySelector("[data-hand-anchor]")
+                : document.querySelector(`[data-deck-of="${drawnBy}"]`)
+            }
+            timing={drawnTiming}
+          />
+        )}
+        {returning && (
+          // 交換で戻るクリーチャー: 立ち絵がカードになって手札へ飛ぶ（game#133）
+          <FlyingCard
+            key={returning.key}
+            face={returning.face}
+            from={returning.from}
+            to={returning.to}
+            durationMs={returning.durationMs}
+          />
+        )}
+        {castFlight && (
+          // スペル: 光ったカードが手札から中央へ飛ぶ（game#131）
+          <FlyingCard
+            key={castFlight.key}
+            face={castFlight.face}
+            from={castFlight.from}
+            to={castFlight.to}
+            durationMs={castFlight.durationMs}
+          />
+        )}
+        {castShown && (
+          // スペル: 中央で光の輪を広げ、使った人とスペルの名前・効果の名前を見せてから、光になって消える（game#131）
+          <div
+            key={castShown.key}
+            className={styles.spellCast}
+            data-burst={castShown.burst || undefined}
+            data-testid="spell-cast"
+            style={
+              {
+                "--burst-ms": `${Math.round(CARD_BURST_MS * factor)}ms`,
+              } as CSSProperties
+            }
+            aria-live="polite"
+          >
+            <p className={styles.drawnLabel}>{castShown.label}</p>
+            <div className={styles.spellCastCard}>
+              <Card
+                face={cardFace(frameCardInput(castShown.card))}
+                flippable={false}
+              />
+            </div>
+            <p className={styles.spellEffectName}>{castShown.effect}</p>
+          </div>
+        )}
+        {spark && (
+          // スペルの効果: 光の粒が中央から名札・マスへ飛ぶ（game#131）
+          <FlyingCard
+            key={spark.key}
+            from={spark.from}
+            to={spark.to}
+            durationMs={spark.durationMs}
+            bolt={spark.bolt}
+          />
+        )}
+        {flight && (
+          // 配置・交換: 選んだカードが手札からマスへ飛び、光になって消える（game#133）
+          <FlyingCard
+            key={flight.key}
+            face={flight.face}
+            from={flight.from}
+            to={flight.to}
+            durationMs={flight.durationMs}
+            burstMs={flight.burstMs}
+          />
+        )}
+        {introOpen && (
+          <div className={styles.intro} data-testid="match-intro">
+            <p className={styles.introTitle}>対戦開始</p>
+            <ol className={styles.introOrder} aria-label="順番">
+              {turnOrderOf(latest).map((seat, order) => (
+                <li
+                  key={seat}
+                  style={{ animationDelay: `${400 + order * 160}ms` }}
+                >
+                  <span
+                    className={styles.introDot}
+                    style={{ background: participantColor(seat) }}
                   />
-                </svg>
+                  {order + 1} 番手　{latest.participants[seat]?.avatar.name}
+                </li>
               ))}
-            </span>{" "}
-            {checkpointShown.marks.filter((mark) => mark.passed).length} /{" "}
-            {checkpointShown.marks.length}
-          </p>
-        </div>
-      )}
-      {lapShown && (
-        // 周回のボーナス: 合計と内訳を出す（core が返した値をそのまま並べる。game#132）
-        <div className={styles.lap} aria-live="polite" data-testid="match-lap">
-          <p className={styles.lapTitle}>
-            <span className={styles.visuallyHidden}>
-              {receiverName(lapShown.participant)}に
-            </span>
-            周回ボーナス
-          </p>
-          <p className={styles.lapMagic}>＋{magicText(lapShown.magic)}</p>
-          {/* 内訳は基本と領地で行を分け、チェックポイントの旗の行と同じ文字にする（2026-11-23 オーナー。game#142） */}
-          <p className={styles.lapDetail}>
-            基本 {magicText(lapShown.lapBonus)}
-          </p>
-          <p className={styles.lapDetail}>
-            領地 {magicText(lapShown.territoryBonus)}（{lapShown.territoryCount}{" "}
-            つ × {magicText(lapShown.perTerritory)}）
-          </p>
-        </div>
-      )}
-      {drawnCard && drawnBy != null && (
-        // 引いた人の名札の横の山札から飛んで表に返り、見せた後に、自分なら手札へ、ほかの人なら名札へ入る（game#133）
-        <DrawnCard
-          key={`drawn-${lastRevision}`}
-          face={cardFace(frameCardInput(drawnCard))}
-          label={
-            drawnBy === myIndex
-              ? "カードを引いた"
-              : `${frame.participants[drawnBy]?.avatar.name ?? ""}がカードを引いた`
-          }
-          from={() => document.querySelector(`[data-deck-of="${drawnBy}"]`)}
-          to={() =>
-            drawnBy === myIndex
-              ? document.querySelector("[data-hand-anchor]")
-              : document.querySelector(`[data-deck-of="${drawnBy}"]`)
-          }
-          timing={drawnTiming}
-        />
-      )}
-      {returning && (
-        // 交換で戻るクリーチャー: 立ち絵がカードになって手札へ飛ぶ（game#133）
-        <FlyingCard
-          key={returning.key}
-          face={returning.face}
-          from={returning.from}
-          to={returning.to}
-          durationMs={returning.durationMs}
-        />
-      )}
-      {castFlight && (
-        // スペル: 光ったカードが手札から中央へ飛ぶ（game#131）
-        <FlyingCard
-          key={castFlight.key}
-          face={castFlight.face}
-          from={castFlight.from}
-          to={castFlight.to}
-          durationMs={castFlight.durationMs}
-        />
-      )}
-      {castShown && (
-        // スペル: 中央で光の輪を広げ、使った人とスペルの名前・効果の名前を見せてから、光になって消える（game#131）
-        <div
-          key={castShown.key}
-          className={styles.spellCast}
-          data-burst={castShown.burst || undefined}
-          data-testid="spell-cast"
-          style={
-            {
-              "--burst-ms": `${Math.round(CARD_BURST_MS * factor)}ms`,
-            } as CSSProperties
-          }
-          aria-live="polite"
-        >
-          <p className={styles.drawnLabel}>{castShown.label}</p>
-          <div className={styles.spellCastCard}>
-            <Card
-              face={cardFace(frameCardInput(castShown.card))}
-              flippable={false}
-            />
+            </ol>
+            <p className={styles.introRounds}>{roundLimit} ラウンド</p>
           </div>
-          <p className={styles.spellEffectName}>{castShown.effect}</p>
-        </div>
-      )}
-      {spark && (
-        // スペルの効果: 光の粒が中央から名札・マスへ飛ぶ（game#131）
-        <FlyingCard
-          key={spark.key}
-          from={spark.from}
-          to={spark.to}
-          durationMs={spark.durationMs}
-          bolt={spark.bolt}
-        />
-      )}
-      {flight && (
-        // 配置・交換: 選んだカードが手札からマスへ飛び、光になって消える（game#133）
-        <FlyingCard
-          key={flight.key}
-          face={flight.face}
-          from={flight.from}
-          to={flight.to}
-          durationMs={flight.durationMs}
-          burstMs={flight.burstMs}
-        />
-      )}
-      {introOpen && (
-        <div className={styles.intro} data-testid="match-intro">
-          <p className={styles.introTitle}>対戦開始</p>
-          <ol className={styles.introOrder} aria-label="順番">
-            {turnOrderOf(latest).map((seat, order) => (
-              <li
-                key={seat}
-                style={{ animationDelay: `${400 + order * 160}ms` }}
-              >
-                <span
-                  className={styles.introDot}
-                  style={{ background: participantColor(seat) }}
-                />
-                {order + 1} 番手　{latest.participants[seat]?.avatar.name}
-              </li>
+        )}
+        {frame.outcome && <div className={styles.scrim} aria-hidden />}
+        {confettiOn && (
+          <div className={styles.confetti} aria-hidden>
+            {CONFETTI.map((piece) => (
+              <span
+                key={piece.key}
+                style={{
+                  left: piece.left,
+                  background:
+                    piece.color < frame.participants.length
+                      ? participantColor(piece.color)
+                      : "var(--honey)",
+                  animationDuration: piece.duration,
+                  animationDelay: piece.delay,
+                }}
+              />
             ))}
-          </ol>
-          <p className={styles.introRounds}>{roundLimit} ラウンド</p>
-        </div>
-      )}
-      {frame.outcome && <div className={styles.scrim} aria-hidden />}
-      {confettiOn && (
-        <div className={styles.confetti} aria-hidden>
-          {CONFETTI.map((piece) => (
-            <span
-              key={piece.key}
-              style={{
-                left: piece.left,
-                background:
-                  piece.color < frame.participants.length
-                    ? participantColor(piece.color)
-                    : "var(--honey)",
-                animationDuration: piece.duration,
-                animationDelay: piece.delay,
-              }}
-            />
-          ))}
-        </div>
-      )}
-      {battle && scene && inBattle && battleCards && !frame.outcome && (
-        <BattleStageView
-          battle={battle}
-          scene={scene}
-          cards={{
-            ...battleCards,
-            attackerItem: itemCards?.attackerItem ?? null,
-            defenderItem: itemCards?.defenderItem ?? null,
-          }}
-          compact={picking}
-        />
-      )}
-      {picking && (
-        <BattleItemPicker
-          id={id}
-          revision={latest.revision}
-          attacking={attacking}
-          itemChoices={operations.itemChoices}
-          creatureAsItemChoices={creatureAsItem}
-          withItem={withItem}
-          withoutItem={
-            actions.includes("ATTACK_WITHOUT_ITEM") ||
-            actions.includes("DEFEND_WITHOUT_ITEM")
-          }
-        />
-      )}
-      {/* 中央の指示: その場面でやることが 1 つしか無いとき（ターンの最初に引く）に出す（game#127）。手札を捨てる知らせは中央に
+          </div>
+        )}
+        {battle && scene && inBattle && battleCards && !frame.outcome && (
+          <BattleStageView
+            battle={battle}
+            scene={scene}
+            cards={{
+              ...battleCards,
+              attackerItem: itemCards?.attackerItem ?? null,
+              defenderItem: itemCards?.defenderItem ?? null,
+            }}
+            compact={picking}
+            revealMs={BATTLE_ITEM_REVEAL_MS * cameraFactor}
+          />
+        )}
+        {picking && (
+          <BattleItemPicker
+            id={id}
+            revision={latest.revision}
+            attacking={attacking}
+            itemChoices={operations.itemChoices}
+            creatureAsItemChoices={creatureAsItem}
+            withItem={withItem}
+            withoutItem={
+              actions.includes("ATTACK_WITHOUT_ITEM") ||
+              actions.includes("DEFEND_WITHOUT_ITEM")
+            }
+          />
+        )}
+        {/* 中央の指示: その場面でやることが 1 つしか無いとき（ターンの最初に引く）に出す（game#127）。手札を捨てる知らせは中央に
           出していたが、盤面を隠すので番の吹き出し（「手札を上限まで捨てる」）と光る手札だけにした（2026-11-23 オーナー。game#145） */}
-      {drawCall && (
-        // ターンの最初に引く（確認を挟まずに押したら引く）
-        <section
-          className={`${styles.dialog} ${styles.confirm}`}
-          aria-label="カードを引く"
-          data-testid="draw-call"
-        >
-          <h2 className={styles.confirmTitle}>あなたの番</h2>
-          <div className={styles.confirmActions}>
-            <button
-              type="button"
-              disabled={drawing}
-              onClick={() => sendNow(drawAction)}
-            >
-              カードを引く
-            </button>
-          </div>
-        </section>
-      )}
-      {target && (
-        <TargetConfirm
-          id={id}
-          revision={latest.revision}
-          view={target}
-          onCancel={cancelTargeting}
-          onBack={() => setTargeting(stepBack(activeTargeting))}
-          onCourse={(delta) =>
-            setTargeting(switchCourse(activeTargeting, delta, choices))
-          }
-          onSent={() => setSentAt(latest.revision)}
-        />
-      )}
-      {frame.outcome && (
-        <section
-          className={styles.dialog}
-          aria-label="勝ち負けの発表"
-          data-testid="match-outcome"
-        >
-          <h2 className={styles.dialogTitle} data-drop="true">
-            {frame.outcome.winners.includes(myIndex) ? "勝利！" : "対戦終了"}
-          </h2>
-          <p data-testid="match-winners">
-            勝った人: {winnerNames(frame.participants, frame.outcome.winners)}（
-            {MATCH_END_REASON_LABELS[frame.outcome.reason]}）
-          </p>
-          {/* 同じ順位が並ぶことがあるので、一覧の番号は出さず core の順位を書く */}
-          {/* 戦利品は順位の行ごとに出し、自分の行でパックを選ぶ（この場面で選べるものを中央にまとめ、誰が何を受け取ったかを
-              同じ所で見せる。2026-11-22 オーナー。game#127） */}
-          <ol className={styles.ranks}>
-            {reviewRows(frame.participants, frame.outcome.ranks).map((row) => (
-              <li
-                key={row.seat}
-                className={styles.rankRow}
-                data-testid="match-outcome-row"
+        {drawCall && (
+          // ターンの最初に引く（確認を挟まずに押したら引く）
+          <section
+            className={`${styles.dialog} ${styles.confirm}`}
+            aria-label="カードを引く"
+            data-testid="draw-call"
+          >
+            <h2 className={styles.confirmTitle}>あなたの番</h2>
+            <div className={styles.confirmActions}>
+              <button
+                type="button"
+                disabled={drawing}
+                onClick={() => sendNow(drawAction)}
               >
-                <span>
-                  {row.rank} 位 {row.name} 総魔力 {magicText(row.totalMagic)}
-                </span>
-                <span className={styles.rankReward}>
-                  {!row.isPlayer
-                    ? MATCH_REVIEW_MESSAGES.rewardNone
-                    : row.rewardReceived
-                      ? MATCH_REVIEW_MESSAGES.rewardCards(
-                          row.rewardCards.join("、"),
-                        )
-                      : row.seat === myIndex &&
-                          caughtUp &&
-                          operations.rewardPacks.length > 0
-                        ? "戦利品のパックを選んでください"
-                        : MATCH_REVIEW_MESSAGES.rewardPending}
-                </span>
-                {row.seat === myIndex &&
-                  !row.rewardReceived &&
-                  caughtUp &&
-                  operations.rewardPacks.length > 0 && (
-                    // 中央の確認の窓と同じ honey のボタンにそろえる（2026-11-22 オーナー）
-                    <div
-                      className={styles.confirmActions}
-                      data-testid="match-reward-packs"
-                    >
-                      <div className={styles.confirmOptions}>
-                        {operations.rewardPacks.map((pack) => (
-                          <MatchActionButton
-                            key={pack.key}
-                            action={chooseMatchRewardPack}
-                            values={{ pack: pack.key }}
-                            id={id}
-                            revision={latest.revision}
-                          >
-                            {MATCH_REVIEW_MESSAGES.chooseRewardPack(pack.name)}
-                          </MatchActionButton>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-    </div>
+                カードを引く
+              </button>
+            </div>
+          </section>
+        )}
+        {target && (
+          <TargetConfirm
+            id={id}
+            revision={latest.revision}
+            view={target}
+            onCancel={cancelTargeting}
+            onBack={() => setTargeting(stepBack(activeTargeting))}
+            onCourse={(delta) =>
+              setTargeting(switchCourse(activeTargeting, delta, choices))
+            }
+            onSent={() => setSentAt(latest.revision)}
+          />
+        )}
+        {frame.outcome && (
+          <section
+            className={styles.dialog}
+            aria-label="勝ち負けの発表"
+            data-testid="match-outcome"
+          >
+            <h2 className={styles.dialogTitle} data-drop="true">
+              {frame.outcome.winners.includes(myIndex) ? "勝利！" : "対戦終了"}
+            </h2>
+            <p data-testid="match-winners">
+              勝った人: {winnerNames(frame.participants, frame.outcome.winners)}
+              （{MATCH_END_REASON_LABELS[frame.outcome.reason]}）
+            </p>
+            {/* 同じ順位が並ぶことがあるので、一覧の番号は出さず core の順位を書く */}
+            {/* 戦利品は順位の行ごとに出し、自分の行でパックを選ぶ（この場面で選べるものを中央にまとめ、誰が何を受け取ったかを
+              同じ所で見せる。2026-11-22 オーナー。game#127） */}
+            <ol className={styles.ranks}>
+              {reviewRows(frame.participants, frame.outcome.ranks).map(
+                (row) => (
+                  <li
+                    key={row.seat}
+                    className={styles.rankRow}
+                    data-testid="match-outcome-row"
+                  >
+                    <span>
+                      {row.rank} 位 {row.name} 総魔力{" "}
+                      {magicText(row.totalMagic)}
+                    </span>
+                    <span className={styles.rankReward}>
+                      {!row.isPlayer
+                        ? MATCH_REVIEW_MESSAGES.rewardNone
+                        : row.rewardReceived
+                          ? MATCH_REVIEW_MESSAGES.rewardCards(
+                              row.rewardCards.join("、"),
+                            )
+                          : row.seat === myIndex &&
+                              caughtUp &&
+                              operations.rewardPacks.length > 0
+                            ? "戦利品のパックを選んでください"
+                            : MATCH_REVIEW_MESSAGES.rewardPending}
+                    </span>
+                    {row.seat === myIndex &&
+                      !row.rewardReceived &&
+                      caughtUp &&
+                      operations.rewardPacks.length > 0 && (
+                        // 中央の確認の窓と同じ honey のボタンにそろえる（2026-11-22 オーナー）
+                        <div
+                          className={styles.confirmActions}
+                          data-testid="match-reward-packs"
+                        >
+                          <div className={styles.confirmOptions}>
+                            {operations.rewardPacks.map((pack) => (
+                              <MatchActionButton
+                                key={pack.key}
+                                action={chooseMatchRewardPack}
+                                values={{ pack: pack.key }}
+                                id={id}
+                                revision={latest.revision}
+                              >
+                                {MATCH_REVIEW_MESSAGES.chooseRewardPack(
+                                  pack.name,
+                                )}
+                              </MatchActionButton>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                  </li>
+                ),
+              )}
+            </ol>
+          </section>
+        )}
+      </div>
+    </MatchActionAccepted>
   );
 }

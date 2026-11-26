@@ -708,9 +708,10 @@
   flex-direction: column;
   align-items: center;
   transform: translate(-50%, -50%) scale(2);
+  /* 上へ寄せる段の長さ（--dice-rise-ms。match-screen.ts の DICE_RISE_MS に速さの倍率を掛けた値を画面が渡す。game#149） */
   transition:
-    top 320ms ease-out,
-    transform 320ms ease-out;
+    top var(--dice-rise-ms, 320ms) ease-out,
+    transform var(--dice-rise-ms, 320ms) ease-out;
   pointer-events: none;
 }
 /* 歩いている間は、歩く駒（カメラが中央へ寄せる）を隠さないよう、大きさは変えずに上へ寄せる。ただし上の名札の欄（--topbar-bottom。
