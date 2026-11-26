@@ -67,9 +67,13 @@ import {
   CARD_FLIGHT_MS,
   CARD_RETURN_MS,
   type CardMotionPhase,
-  CONQUEROR_SETTLE_MS,
-  CONQUEROR_STRIKE_MS,
+  CONQUEROR_CHEER_MS,
+  CONQUEROR_DASH_MS,
+  CONQUEROR_RECOIL_MS,
+  CONQUEROR_WINDUP_MS,
   type CONQUEST_STAGES,
+  CREATURE_LEAP_MS,
+  CREATURE_SINK_MS,
   cameraReturnsAfter,
   checkpointMarks,
   checkpointPassedShown,
@@ -78,7 +82,9 @@ import {
   conquestShown,
   DAMAGE_SPARK_MS,
   DEFAULT_MOTION_SPEEDS,
+  DEFENDER_COUNTER_MS,
   DEFENDER_FALL_MS,
+  DEFENDER_KNOCK_MS,
   DICE_LAND_MS,
   DICE_MERGE_MS,
   DICE_RISE_MS,
@@ -97,6 +103,7 @@ import {
   isDiceWalkStage,
   justRolled,
   lapBonusShown,
+  MAGIC_RISE_MS,
   MOTION_SPEED_LABELS,
   type MotionSpeed,
   type MotionSpeeds,
@@ -105,6 +112,10 @@ import {
   motionParts,
   motionSpeedFor,
   othersHandPick,
+  type RELINQUISH_STAGES,
+  repelShown,
+  SIDE_DRAIN_MS,
+  SLABS_REMOVE_MS,
   SPARK_MS,
   SPELL_FLIGHT_MS,
   scaledStages,
@@ -388,9 +399,27 @@ export function MatchScreenView({
   const cardFlying = cardPhase === "fly" || cardPhase === "burst";
   // 選んだカードが手札を離れている間（手札の元の場所を空ける）。スペルは中央で見せる間も
   const cardAway = cardFlying || cardPhase === "show";
-  // 侵略で守るクリーチャーを倒したら、結果の札の後に、盤面で攻めたクリーチャーが飛び込んで守るクリーチャーを倒し、マスの色が
-  // 攻めた側に変わってから、攻めたクリーチャーが真ん中へ移るのを見せる（game#133・game#137）。段は当てた後の段（afterStages）
+  // 侵略で守るクリーチャーを倒したら、結果の札の後に、盤面で横に立った攻めたクリーチャーが突進して守るクリーチャーを吹き飛ばし、
+  // マスの色が攻めた側に変わるのを見せる（game#140）。段は当てた後の段（afterStages）
   const conquest = motion === "none" ? null : conquestShown(last, frame);
+  // 移動で侵略する: 当てる前に 2 マスを収めて寄り、クリーチャーが元の領地から跳んで守る立ち絵の横に着地してから、戦闘の画面を
+  // 開く。戦闘の間も横に立たせ、失敗して元の領地に戻るときは、結果の札の後に盤面で跳んで戻る（2026-11-22 オーナー。game#140）
+  const leaping =
+    motion !== "none" &&
+    next?.__typename === "MatchTerritoryInvadedByMoveEvent" &&
+    next.from &&
+    next.position &&
+    (cardPhase === "zoom" || cardPhase === "leap" || cardPhase === "perch")
+      ? { from: next.from, position: next.position, phase: cardPhase }
+      : null;
+  // 侵略に失敗したら、結果の札の後に、盤面で守る立ち絵が踏み込んでぶつかり、攻めた立ち絵が吹き飛ぶか、よろめいて元の領地・手札へ
+  // 戻るのを見せる（game#140）
+  const repel = motion === "none" ? null : repelShown(last, frame);
+  const repelStage = repel ? afterStage : null;
+  const midpoint = (a: Position, b: Position) => ({
+    x: (a.x + b.x) / 2,
+    y: (a.y + b.y) / 2,
+  });
   const conquestStage = !conquest
     ? null
     : ((afterStage ?? "back") as "result" | (typeof CONQUEST_STAGES)[number]);
@@ -410,7 +439,31 @@ export function MatchScreenView({
     closeUpPosition(event) ?? mover?.position;
   if (motion !== "none" && mover) {
     const lastTarget = last ? closeUpAt(last) : undefined;
-    if (conquest && conquestStage && conquestStage !== "result") {
+    if (repel && repelStage && repelStage !== "result") {
+      camera =
+        repelStage === "back"
+          ? {
+              ...mover.position,
+              zoom: CAMERA_BASE_ZOOM,
+              key: `repel-back-${lastRevision}`,
+              durationMs: cameraMs,
+            }
+          : {
+              ...(repel.to
+                ? midpoint(repel.position, repel.to)
+                : repel.position),
+              zoom: 1.6,
+              key: `repel-${lastRevision}`,
+              durationMs: cameraMs,
+            };
+    } else if (leaping && next) {
+      camera = {
+        ...midpoint(leaping.from, leaping.position),
+        zoom: 1.6,
+        key: `leap-${next.revision}`,
+        durationMs: cameraMs,
+      };
+    } else if (conquest && conquestStage && conquestStage !== "result") {
       // 守るクリーチャーが倒れるのを、奪ったマスに寄って見せてから引く
       camera =
         conquestStage === "back"
@@ -443,9 +496,11 @@ export function MatchScreenView({
       stage === "ready" &&
       next &&
       (closesUpBefore(next) ||
-        (next.__typename === "MatchCreaturePlacedEvent" && cardFlying))
+        (next.__typename === "MatchCreaturePlacedEvent" && cardFlying) ||
+        (next.__typename === "MatchTerritoryInvadedEvent" &&
+          (cardFlying || cardPhase === "perch")))
     ) {
-      // 配置は、選んだカードがマスへ飛ぶ間に寄る（当てた後も同じ key で寄ったまま。game#133）
+      // 配置・手札からの侵略は、選んだカードがマスへ飛ぶ間に寄る（当てた後も同じ key で寄ったまま。game#133・game#140）
       // 手放すときは、手放す領地に当てる前から寄る（当てた後はクリーチャーが消えているため。2026-11-20 オーナー）。
       // 領地コマンドも、変わるところを寄って見せるため当てる前から寄る。前に寄っていたら、引き終えてから寄る
       const target = closeUpPosition(next) ?? mover.position;
@@ -592,10 +647,18 @@ export function MatchScreenView({
     last !== null &&
     CONQUEST_HELD_EVENTS.has(last.__typename) &&
     conquestStage !== "claim" &&
-    conquestStage !== "settle" &&
+    conquestStage !== "cheer" &&
     conquestStage !== "back";
+  // 手放したら、受け取った魔力がマスから浮かぶ段（afterStages の gain）まで、名札を手放す前の値で出す（game#140）
+  const relinquishHeld =
+    motion !== "none" &&
+    last?.__typename === "MatchTerritoryRelinquishedEvent" &&
+    (afterStage === "sink" ||
+      afterStage === "unstack" ||
+      afterStage === "drain") &&
+    previous !== null;
   const plates =
-    tollHeld && previous
+    (tollHeld || relinquishHeld) && previous
       ? previous.participants
       : conquestHeld && heldBase
         ? heldBase.participants
@@ -1180,7 +1243,8 @@ export function MatchScreenView({
   };
   const placing =
     next?.__typename === "MatchCreaturePlacedEvent" ||
-    next?.__typename === "MatchCreatureExchangedEvent"
+    next?.__typename === "MatchCreatureExchangedEvent" ||
+    next?.__typename === "MatchTerritoryInvadedEvent"
       ? next
       : null;
   const placingAt =
@@ -1202,9 +1266,9 @@ export function MatchScreenView({
                 ),
           to: () => anchorOf(tileElement(placingAt), 0.45),
           durationMs:
-            (placing.__typename === "MatchCreaturePlacedEvent"
-              ? CAMERA_MOVE_MS
-              : CARD_FLIGHT_MS) * factor,
+            (placing.__typename === "MatchCreatureExchangedEvent"
+              ? CARD_FLIGHT_MS
+              : CAMERA_MOVE_MS) * factor,
           burstMs: CARD_BURST_MS * factor,
         }
       : null;
@@ -1224,6 +1288,27 @@ export function MatchScreenView({
             ),
           to: () => handAnchorOf(placing.participant ?? 0),
           durationMs: CARD_RETURN_MS * factor,
+        }
+      : null;
+  // 侵略に失敗して手札に戻る: 守る立ち絵の横に立った立ち絵がカードになって手札へ飛ぶ（game#140）
+  const repelReturning =
+    repel?.ending === "return" &&
+    repelStage === "return" &&
+    last?.__typename === "MatchInvasionFailedEvent" &&
+    last.card
+      ? {
+          key: `repel-return-${last.revision}`,
+          face: cardFace(frameCardInput(last.card)),
+          from: () =>
+            anchorOf(
+              tileElement(repel.position)?.querySelector(
+                '[data-testid="approach"]',
+              ) ??
+                tileElement(repel.position) ??
+                null,
+            ),
+          to: () => handAnchorOf(last.participant ?? 0),
+          durationMs: CARD_RETURN_MS * cameraFactor,
         }
       : null;
   // スペル（game#131）: 使ったカードは、当てるまで手札にあるのでフレームから引く
@@ -1324,6 +1409,84 @@ export function MatchScreenView({
     (cardPhase === "return" || cardFlying)
       ? { ...placingAt, kind: "lift" as const, key: `lift-${placing.revision}` }
       : null;
+  // 移動で侵略したクリーチャー（元の領地の持ち主の色）を、攻める領地の守る立ち絵の横に描く。跳ぶ間・戦闘の間・戻る間
+  const creatureColorAt = (position: Position) => {
+    const owner = frame.territories.find(
+      (territory) =>
+        territory.position.x === position.x &&
+        territory.position.y === position.y,
+    )?.owner;
+    return owner === undefined ? undefined : participantColor(owner);
+  };
+  // 攻めたクリーチャーの色（移動で侵略したなら元の領地の持ち主、手札から侵略したなら侵略した人）
+  const invaderColor = (from: Position | undefined, participant: number) =>
+    (from && creatureColorAt(from)) ?? participantColor(participant);
+  const invading =
+    next?.__typename === "MatchTerritoryInvadedEvent" ? next : null;
+  const approached =
+    leaping && next && leaping.phase !== "zoom"
+      ? {
+          ...leaping.position,
+          kind: "approach" as const,
+          stage:
+            leaping.phase === "leap" ? ("leap" as const) : ("perch" as const),
+          from: leaping.from,
+          key: `approach-${next.revision}`,
+          color: creatureColorAt(leaping.from),
+          leapMs: CREATURE_LEAP_MS * factor,
+        }
+      : invading && cardPhase === "perch" && mover
+        ? {
+            // 手札から侵略する: カードが光になった後、立ち絵が守る立ち絵の横に降り立つ（game#140）
+            ...mover.position,
+            kind: "approach" as const,
+            stage: "land" as const,
+            key: `approach-${invading.revision}`,
+            color: participantColor(invading.participant ?? 0),
+          }
+        : motion !== "none" && frame.invasion && !conquest
+          ? {
+              // 戦闘の間も、攻めた立ち絵は守る立ち絵の横に立つ（元の領地の立ち絵は隠す）
+              ...frame.invasion.position,
+              kind: "approach" as const,
+              stage: "perch" as const,
+              from: frame.invasion.from,
+              key: `approach-${frame.invasion.position.x}-${frame.invasion.position.y}`,
+              color: invaderColor(
+                frame.invasion.from,
+                frame.currentParticipant ?? 0,
+              ),
+            }
+          : repel &&
+              repelStage &&
+              repelStage !== "back" &&
+              repelStage !== "return" &&
+              last?.__typename === "MatchInvasionFailedEvent"
+            ? {
+                ...repel.position,
+                kind: "approach" as const,
+                stage:
+                  repelStage === "counter" ||
+                  repelStage === "impact" ||
+                  repelStage === "knock" ||
+                  repelStage === "recoil" ||
+                  repelStage === "retreat"
+                    ? (repelStage as
+                        | "counter"
+                        | "impact"
+                        | "knock"
+                        | "recoil"
+                        | "retreat")
+                    : ("perch" as const),
+                from: repel.to,
+                key: `approach-${lastRevision}`,
+                color: invaderColor(repel.to, last.participant ?? 0),
+                leapMs: CREATURE_LEAP_MS * cameraFactor,
+                fallMs: DEFENDER_KNOCK_MS * cameraFactor,
+                counterMs: DEFENDER_COUNTER_MS * cameraFactor,
+                recoilMs: CONQUEROR_RECOIL_MS * cameraFactor,
+              }
+            : null;
   // 奪ったマス: 倒れ終えるまでは守った側の色で描き、色を移してから攻めた立ち絵を真ん中へ移す（game#137）
   const fallen =
     conquest &&
@@ -1337,10 +1500,11 @@ export function MatchScreenView({
           stage: conquestStage,
           key: `conquest-${lastRevision}`,
           color: participantColor(battleCards.defenderSeat),
-          fallMs: DEFENDER_FALL_MS * cameraFactor,
+          fallMs: DEFENDER_KNOCK_MS * cameraFactor,
           claimMs: TERRITORY_CLAIM_MS * cameraFactor,
-          strikeMs: CONQUEROR_STRIKE_MS * cameraFactor,
-          settleMs: CONQUEROR_SETTLE_MS * cameraFactor,
+          windupMs: CONQUEROR_WINDUP_MS * cameraFactor,
+          dashMs: CONQUEROR_DASH_MS * cameraFactor,
+          cheerMs: CONQUEROR_CHEER_MS * cameraFactor,
         }
       : null;
 
@@ -1365,6 +1529,7 @@ export function MatchScreenView({
           tileEffect={(() => {
             if (fallen) return fallen;
             if (lifted) return lifted;
+            if (approached) return approached;
             // 寄って見せている間だけ、的のマスの動きを出す
             const kind = last ? tileEffectKind(last) : null;
             const at = last ? closeUpAt(last) : undefined;
@@ -1382,6 +1547,9 @@ export function MatchScreenView({
               (territory) =>
                 territory.position.x === at.x && territory.position.y === at.y,
             )?.owner;
+            // 手放した: 当てた後は領地もレベルも無いので、当てる前のフレームのレベルで板を描き、段ごとに外す（game#140）
+            const relinquished =
+              last.__typename === "MatchTerritoryRelinquishedEvent";
             return {
               ...at,
               kind,
@@ -1389,9 +1557,23 @@ export function MatchScreenView({
               amount:
                 last.__typename === "MatchSpellCreatureDamagedEvent"
                   ? (last.damage ?? 0)
-                  : undefined,
+                  : relinquished
+                    ? (last.magic ?? 0)
+                    : undefined,
               color: owner === undefined ? undefined : participantColor(owner),
               fallMs: DEFENDER_FALL_MS * cameraFactor,
+              ...(relinquished && {
+                stage: afterStage as (typeof RELINQUISH_STAGES)[number],
+                level:
+                  previous?.landLevels.find(
+                    (land) =>
+                      land.position.x === at.x && land.position.y === at.y,
+                  )?.level ?? 1,
+                sinkMs: CREATURE_SINK_MS * cameraFactor,
+                unstackMs: SLABS_REMOVE_MS * cameraFactor,
+                drainMs: SIDE_DRAIN_MS * cameraFactor,
+                gainMs: MAGIC_RISE_MS * cameraFactor,
+              }),
             };
           })()}
           cameraInset={boardInset}
@@ -2174,6 +2356,16 @@ export function MatchScreenView({
             from={returning.from}
             to={returning.to}
             durationMs={returning.durationMs}
+          />
+        )}
+        {repelReturning && (
+          // 侵略に失敗して手札に戻る: 横に立った立ち絵がカードになって手札へ飛ぶ（game#140）
+          <FlyingCard
+            key={repelReturning.key}
+            face={repelReturning.face}
+            from={repelReturning.from}
+            to={repelReturning.to}
+            durationMs={repelReturning.durationMs}
           />
         )}
         {castFlight && (

@@ -9,6 +9,7 @@ import {
   openNewRoom,
   reloadUntilVisible,
   seatItem,
+  startMatch,
 } from "./room-flow";
 
 test("部屋を作り、席・対戦ルール・席の選択を決めて公開すると準備中になり、準備完了にすると対戦中になる", async ({
@@ -46,6 +47,39 @@ test("部屋を作り、席・対戦ルール・席の選択を決めて公開�
   await expect(page.getByTestId("match-name-tag")).toHaveCount(2);
   await expect(page.getByTestId("match-events")).toHaveCount(0);
   const matchUrl = page.url();
+
+  // 部屋に戻ると対戦中で、対戦の画面へのリンクがある。対戦中は閉じられない
+  await page.goBack();
+  await expect(page.getByTestId("room-status")).toHaveText("対戦中");
+  await expect(page.getByTestId("participants")).toContainText("準備完了");
+  await expect(
+    page.getByRole("button", { name: "準備完了にする" }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "部屋を閉じる" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("link", { name: "対戦の画面へ" }).click();
+  await expect(page).toHaveURL(matchUrl);
+  await expect(page.getByTestId("match-screen")).toBeVisible();
+
+  await page.getByRole("link", { name: "部屋の一覧へ" }).first().click();
+  const roomRows = page.getByTestId("rooms").locator("tbody tr");
+  await expect(roomRows).toHaveCount(1);
+  await expect(roomRows.first().getByRole("cell")).toHaveText([
+    "確認用の部屋",
+    "対戦中",
+    "2",
+    "公開中A",
+  ]);
+});
+
+// 始まった対戦の始めの状態は、参加者の詳しい欄があるデバッグの画面で確かめる（部屋の流れと分けたのは、1 本では手順が多く、
+// 負荷が高いときにテストの上限を超えたため。game#140）
+test("準備完了で始まった対戦は、始めの状態がデバッグの画面に出て、参加していないプレイヤーには見つからない", async ({
+  page,
+  request,
+}) => {
+  const matchUrl = await startMatch(page, request, "room-match");
   await openDebugScreen(page);
   await expect(page.getByTestId("match-round")).toHaveText("ラウンド 1 / 30");
   // 順番は core が決めるため、今の番は 2 人のどちらか、参加者の一覧（順番に並ぶ）は 2 人そろい今の番の印が 1 つあることだけを確かめる
@@ -85,33 +119,6 @@ test("部屋を作り、席・対戦ルール・席の選択を決めて公開�
   await expect(
     page.getByRole("button", { name: "(0, 0) のマス 拠点 駒 1" }),
   ).toBeVisible();
-
-  // 部屋に戻ると対戦中で、対戦の画面へのリンクがある。対戦中は閉じられない
-  // デバッグの画面 → 対戦の画面 → 部屋の順に戻る（準備完了の後は対戦の画面に移り、そこからデバッグの画面を開いているため）
-  await page.goBack();
-  await page.goBack();
-  await expect(page.getByTestId("room-status")).toHaveText("対戦中");
-  await expect(page.getByTestId("participants")).toContainText("準備完了");
-  await expect(
-    page.getByRole("button", { name: "準備完了にする" }),
-  ).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "部屋を閉じる" })).toHaveCount(
-    0,
-  );
-  await page.getByRole("link", { name: "対戦の画面へ" }).click();
-  await expect(page).toHaveURL(matchUrl);
-  await expect(page.getByTestId("match-screen")).toBeVisible();
-  await expect(page.getByTestId("match-screen")).toBeVisible();
-
-  await page.getByRole("link", { name: "部屋の一覧へ" }).first().click();
-  const roomRows = page.getByTestId("rooms").locator("tbody tr");
-  await expect(roomRows).toHaveCount(1);
-  await expect(roomRows.first().getByRole("cell")).toHaveText([
-    "確認用の部屋",
-    "対戦中",
-    "2",
-    "公開中A",
-  ]);
 
   // 参加していないプレイヤーには、対戦の存在を明かさず「見つからない」になる。形の違う ID も同じ
   await page.goto("/");

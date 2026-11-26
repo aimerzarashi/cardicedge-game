@@ -46,6 +46,26 @@ export async function openDebugScreen(page: Page) {
   await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
 }
 
+// 新しいプレイヤーの部屋で、席・対戦ルール・席の選択を決めて公開し、準備完了で対戦を始めて、対戦の画面の URL を返す
+// （部屋の操作そのものは tests/rooms.spec.ts の主な流れで確かめる。ここは始まった対戦を確かめるテストの下準備）
+export async function startMatch(
+  page: Page,
+  request: APIRequestContext,
+  prefix: string,
+): Promise<string> {
+  await openNewRoom(page, request, prefix);
+  await decideSeats(page);
+  await decideRules(page);
+  await decidePlayerSeat(page);
+  await decideNpcSeat(page);
+  await page.getByRole("button", { name: "公開する" }).click();
+  await expect(page.getByTestId("room-status")).toHaveText("準備中");
+  await page.getByRole("button", { name: "準備完了にする" }).click();
+  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}$/);
+  await expect(page.getByTestId("match-screen")).toBeVisible();
+  return page.url();
+}
+
 export function seatItem(page: Page, index: number) {
   return page.getByTestId("seats").getByRole("listitem").nth(index);
 }

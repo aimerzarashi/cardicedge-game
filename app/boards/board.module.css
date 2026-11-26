@@ -569,9 +569,9 @@
   }
 }
 
-/* 侵略で奪ったマス（game#137）。攻めた立ち絵が真上から飛び込んで着地し（着地の所で閃光。2026-11-22 オーナー「真上から」）、守る立ち絵を
-   左へ弾き飛ばして倒す。その間は守る立ち絵の右に並び、今の持ち主の色の光の輪が足元から広がってマスの色が移った後に、
-   真ん中へ移る（2026-11-22 オーナー「戦闘があったので、破壊した様子をボード上でも」） */
+/* 侵略で奪ったマス（game#140。game#137 の真上から飛び込む形から変えた）。守る立ち絵の横に立った攻めた立ち絵が後ろへ溜め、突進して
+   ぶつかり（閃光とマスの揺れ）、守る立ち絵を回しながら吹き飛ばす。今の持ち主の色の光の輪が足元から広がってマスの色が移った後に、
+   攻めた立ち絵が弾む。立ち絵の場所（横・ぶつかる所）は board-grid.tsx が --beside-x・--beside-y（マスを回す前の座標）で渡す */
 .claim {
   position: absolute;
   inset: 0;
@@ -598,115 +598,230 @@
     opacity: 0;
   }
 }
-.strike {
+/* 後ろへ溜める（立ち絵の向きの座標で、守る立ち絵と反対へ傾いて沈む） */
+.windup {
   transform-origin: 50% 100%;
-  animation: strike var(--strike-ms, 400ms) cubic-bezier(0.55, 0, 0.9, 0.5) both;
+  animation: windup var(--windup-ms, 250ms) ease-out both;
 }
-@keyframes strike {
+@keyframes windup {
+  to {
+    transform: rotate(12deg) scale(1.06, 0.88);
+  }
+}
+/* 突進: 横からぶつかる所まで一気に進み、前へ傾く */
+.dashIn {
+  animation: dashIn var(--dash-ms, 150ms) cubic-bezier(0.6, 0, 1, 0.6) both;
+}
+@keyframes dashIn {
+  from {
+    translate: var(--beside-x) var(--beside-y);
+  }
+  to {
+    translate: calc(var(--beside-x) * 0.45) calc(var(--beside-y) * 0.45);
+  }
+}
+.dashLean {
+  transform-origin: 50% 100%;
+  transform: rotate(-14deg) scale(1.08, 0.94);
+}
+/* 吹き飛ばした後、守る立ち絵がいた所へ押し進む */
+.pushIn {
+  animation: pushIn var(--knock-ms, 450ms) cubic-bezier(0.2, 0.8, 0.4, 1) both;
+}
+@keyframes pushIn {
+  from {
+    translate: calc(var(--beside-x) * 0.45) calc(var(--beside-y) * 0.45);
+  }
+  to {
+    translate: 0 0;
+  }
+}
+/* ぶつかった守る立ち絵: 一瞬止まった間、白く光って傾く */
+.struck {
+  transform-origin: 50% 100%;
+  transform: translateX(-5px) rotate(-14deg);
+  filter: brightness(1.8);
+}
+/* ぶつかった瞬間の閃光（ダメージのスペルの閃光より大きく） */
+.chargeImpact {
+  inset: -45%;
+  animation: impact 420ms ease-out both;
+}
+/* ぶつかった瞬間のマスの揺れ */
+.shake {
+  animation: shake 120ms linear both;
+}
+@keyframes shake {
   0% {
-    translate: 12px -40px;
-    scale: 1;
-    opacity: 0;
+    translate: 3px -2px;
   }
   25% {
-    opacity: 1;
+    translate: -3px 2px;
   }
-  70% {
-    translate: 12px 0;
-    scale: 1.15 0.8;
+  50% {
+    translate: 2px 3px;
   }
-  85% {
-    translate: 12px -4px;
-    scale: 0.95 1.08;
-  }
-  100% {
-    translate: 12px 0;
-    scale: 1;
-  }
-}
-.beside {
-  translate: 12px 0;
-}
-.settle {
-  animation: settle var(--settle-ms, 400ms) cubic-bezier(0.3, 1.4, 0.5, 1) both;
-}
-@keyframes settle {
-  0% {
-    translate: 12px 0;
+  75% {
+    translate: -2px -3px;
   }
   100% {
     translate: 0 0;
   }
 }
-/* 体当たりされた守る立ち絵: 当たった所（飛び込む動きの 7 割）で大きく揺れる */
-.struck {
-  transform-origin: 50% 100%;
-  animation: struck var(--strike-ms, 400ms) linear both;
+/* 吹き飛ばされた守る立ち絵: 画面の左上（マスを回す前の座標では -x 方向）へ回りながら飛んで消える */
+.knockAway {
+  animation: knockAway var(--knock-ms, 450ms) cubic-bezier(0.25, 0.55, 0.45, 1)
+    both;
 }
-@keyframes struck {
-  0%,
-  68% {
-    transform: none;
-    filter: none;
-  }
-  76% {
-    transform: translateX(-5px) rotate(-14deg);
-    filter: brightness(1.8);
-  }
-  88% {
-    transform: translateX(-2px) rotate(-6deg);
-  }
-  100% {
-    transform: translateX(-3px) rotate(-8deg);
-  }
-}
-/* 弾き飛ばされた守る立ち絵: 左へ飛ばされながら倒れ、薄れて消える */
-.knocked {
-  transform-origin: 50% 100%;
-  animation: knocked var(--fall-ms, 600ms) cubic-bezier(0.2, 0.7, 0.4, 1) both;
-}
-@keyframes knocked {
-  0% {
-    transform: translateX(-3px) rotate(-8deg);
+@keyframes knockAway {
+  from {
+    translate: 0 0;
     opacity: 1;
   }
   60% {
-    transform: translate(-16px, -6px) rotate(-70deg);
-    opacity: 0.9;
+    opacity: 1;
+  }
+  to {
+    translate: -64px -14px;
+    opacity: 0;
+  }
+}
+.knockSpin {
+  transform-origin: 50% 60%;
+  animation: knockSpin var(--knock-ms, 450ms) linear both;
+}
+@keyframes knockSpin {
+  to {
+    transform: translateY(-14px) rotate(-420deg) scale(0.75);
+  }
+}
+/* 奪った立ち絵が弾む */
+.cheer {
+  transform-origin: 50% 100%;
+  animation: cheer var(--cheer-ms, 400ms) cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes cheer {
+  0% {
+    transform: none;
+  }
+  40% {
+    transform: translateY(-9px) scale(0.95, 1.08);
+  }
+  70% {
+    transform: translateY(0) scale(1.1, 0.9);
   }
   100% {
-    transform: translate(-22px, 2px) rotate(-95deg);
-    opacity: 0;
+    transform: none;
   }
 }
-/* 体当たりの閃光: 当たった所までは隠しておき、そこから広がって消える */
-.strikeImpact {
-  animation: strikeImpact calc(var(--strike-ms, 400ms) + 400ms) ease-out both;
+/* 手札から侵略したクリーチャーが、守る立ち絵の横に降り立つ */
+.landBeside {
+  transform-origin: 50% 100%;
+  animation: landBeside 400ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
 }
-@keyframes strikeImpact {
-  0%,
-  34% {
-    transform: scale(0.2);
+@keyframes landBeside {
+  0% {
+    transform: translateY(-16px) scale(0.6);
     opacity: 0;
   }
-  36% {
-    transform: scale(0.2);
+  50% {
+    transform: translateY(0) scale(1.1, 0.88);
     opacity: 1;
   }
   100% {
-    transform: scale(1.8);
+    transform: none;
+  }
+}
+/* 侵略に失敗した: 押し返されて後ろへよろめき、立ち直る */
+.recoil {
+  transform-origin: 50% 100%;
+  animation: recoil var(--recoil-ms, 400ms) ease-out both;
+}
+@keyframes recoil {
+  0% {
+    transform: none;
+    filter: brightness(1.6);
+  }
+  25% {
+    transform: translateX(6px) rotate(16deg);
+    filter: none;
+  }
+  55% {
+    transform: translateX(4px) rotate(-6deg);
+  }
+  80% {
+    transform: translateX(5px) rotate(4deg);
+  }
+  100% {
+    transform: translateX(4px);
+  }
+}
+/* 守った側が勝ったとき（game#140）: 守る立ち絵が攻めた側へ踏み込み、ぶつかった攻めた立ち絵が白く光って傾き、倒されたなら守る
+   立ち絵から離れる向き（マスを回す前の座標で +x・-y）へ回りながら吹き飛ぶ */
+.counterIn {
+  animation: counterIn var(--counter-ms, 150ms) cubic-bezier(0.6, 0, 1, 0.6)
+    both;
+}
+@keyframes counterIn {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: calc(var(--beside-x) * 0.3) calc(var(--beside-y) * 0.3);
+  }
+}
+.counterLean {
+  transform-origin: 50% 100%;
+  transform: rotate(12deg) scale(1.06, 0.94);
+}
+.struckBack {
+  transform-origin: 50% 100%;
+  transform: translateX(5px) rotate(14deg);
+  filter: brightness(1.8);
+}
+.knockAwayBack {
+  animation: knockAwayBack var(--knock-ms, 450ms)
+    cubic-bezier(0.25, 0.55, 0.45, 1) both;
+}
+@keyframes knockAwayBack {
+  from {
+    translate: 0 0;
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    translate: 50px -46px;
     opacity: 0;
+  }
+}
+.knockSpinBack {
+  transform-origin: 50% 60%;
+  animation: knockSpinBack var(--knock-ms, 450ms) linear both;
+}
+@keyframes knockSpinBack {
+  to {
+    transform: translateY(-14px) rotate(420deg) scale(0.75);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .claim,
-  .strikeImpact {
+  .chargeImpact {
     display: none;
   }
-  .strike,
-  .settle,
-  .struck,
-  .knocked {
+  .windup,
+  .dashIn,
+  .pushIn,
+  .shake,
+  .knockAway,
+  .knockSpin,
+  .cheer,
+  .landBeside,
+  .recoil,
+  .counterIn,
+  .knockAwayBack,
+  .knockSpinBack {
     animation: none;
   }
 }
@@ -977,4 +1092,102 @@
   border-color: var(--land-water);
   box-shadow: 0 0 16px 4px
     color-mix(in srgb, var(--land-water) 65%, transparent);
+}
+
+/* 手放したマス（game#140。board-grid.tsx の relinquish）。板の数と側面の色を登録した値にして、transition で板を 1 枚ずつ外し
+   （整数は途中の値が丸められるので、1 枚ずつ減る）、色を抜く（board-paint.ts の tileSideBySlabs） */
+@property --slabs {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --side-color {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+/* 立ち絵が台座の中へ沈んで消える（配置で台座から起き上がる動きの逆） */
+.sink {
+  transform-origin: 50% 100%;
+  animation: sink var(--sink-ms, 600ms) ease-in both;
+}
+@keyframes sink {
+  0% {
+    transform: none;
+    clip-path: inset(-20% -20% 0 -20%);
+    opacity: 1;
+  }
+  20% {
+    transform: translateY(-3px);
+  }
+  100% {
+    transform: translateY(26px) scaleY(0.6);
+    clip-path: inset(-20% -20% 100% -20%);
+    opacity: 0.3;
+  }
+}
+/* 受け取った魔力の数（ダメージの数と同じ浮かび方で、名札の増える札と同じ honey にする。honey の文字は紙の地で読めないので、
+   インクの文字を honey で縁取る） */
+.gain {
+  color: var(--ink);
+  text-shadow:
+    0 0 2px var(--honey),
+    0 0 3px var(--honey),
+    0 0 8px var(--honey);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sink {
+    animation: none;
+  }
+}
+
+/* 移動で侵略するクリーチャー（game#140。board-grid.tsx の approach）。元の領地の立ち絵の場所から跳んで、守る立ち絵の横に着地する。
+   失敗して元の領地へ戻るときは逆に跳ぶ。translate はマスを回す前の座標で足すので、盤面の傾きのまま隣のマスへ動く。弧と着地のつぶれは
+   内側（立ち絵の向きの座標）で描く */
+.leapIn {
+  animation: leapIn var(--leap-ms, 500ms) cubic-bezier(0.45, 0, 0.35, 1) both;
+}
+@keyframes leapIn {
+  from {
+    translate: var(--leap-x) var(--leap-y);
+  }
+  to {
+    translate: 0 0;
+  }
+}
+.leapOut {
+  animation: leapOut var(--leap-ms, 500ms) cubic-bezier(0.45, 0, 0.35, 1) both;
+}
+@keyframes leapOut {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: var(--leap-x) var(--leap-y);
+  }
+}
+.leapArc {
+  transform-origin: 50% 100%;
+  animation: leapArc var(--leap-ms, 500ms) ease-in-out both;
+}
+@keyframes leapArc {
+  0% {
+    transform: none;
+  }
+  45% {
+    transform: translateY(-12px);
+  }
+  80% {
+    transform: translateY(0) scale(1.08, 0.88);
+  }
+  100% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .leapIn,
+  .leapOut,
+  .leapArc {
+    animation: none;
+  }
 }

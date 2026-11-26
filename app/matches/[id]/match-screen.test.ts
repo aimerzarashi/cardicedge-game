@@ -7,9 +7,12 @@ import {
   battleKey,
   beforeStages,
   CAMERA_MOVE_MS,
+  CARD_BURST_MS,
   CHECKPOINT_SHOWN_MS,
   CONQUEST_STAGE_MS,
   CONQUEST_STAGES,
+  CREATURE_LEAP_MS,
+  CREATURE_PERCH_MS,
   cameraReturnsAfter,
   cameraStaysFor,
   cardMotionPhases,
@@ -38,6 +41,8 @@ import {
   motionParts,
   motionSpeedFor,
   othersHandPick,
+  RELINQUISH_STAGE_MS,
+  RELINQUISH_STAGES,
   scaledStages,
   showsBattleResult,
   showsCenterDice,
@@ -187,10 +192,16 @@ describe("screenEventDurationMs", () => {
     }
   });
 
-  it("invasion_starts_the_battle_scene_slowly", () => {
+  it("invasion_from_hand_flies_the_card_and_lands_beside_before_the_battle", () => {
+    assert.deepEqual(
+      cardMotionPhases(event("MatchTerritoryInvadedEvent"), undefined, -1).map(
+        (part) => part.phase,
+      ),
+      ["fly", "burst", "perch"],
+    );
     assert.equal(
       screenEventDurationMs(event("MatchTerritoryInvadedEvent")),
-      1200,
+      CAMERA_MOVE_MS + CARD_BURST_MS + CREATURE_PERCH_MS,
     );
   });
 
@@ -302,12 +313,13 @@ describe("conquestShown", () => {
     typeof screenEventDurationMs
   >[0];
 
-  it("conquered_result_is_followed_by_the_defender_falling_on_the_board", () => {
+  it("conquered_result_is_followed_by_the_charge_on_the_board", () => {
     assert.deepEqual(conquestShown(succeeded, conquered), { x: 2, y: 0 });
-    // 結果の札 1800 ＋ 寄る 600 ＋ 飛び込む 400 ＋ 倒れる 600 ＋ 色が移る 500 ＋ 真ん中へ移る 400 ＋ 引く 600（game#137）
+    // 結果の札 1800 ＋ 寄る 600 ＋ 溜める 250 ＋ 突進 150 ＋ ぶつかる 120 ＋ 吹き飛ぶ 450 ＋ 色が移る 500 ＋ 弾む 400 ＋ 引く 600
+    // （game#140）
     assert.equal(
       screenEventDurationMs(next, conquered, succeeded),
-      1800 + 600 + 400 + 600 + 500 + 400 + 600,
+      1800 + 600 + 250 + 150 + 120 + 450 + 500 + 400 + 600,
     );
   });
 
@@ -431,6 +443,85 @@ describe("afterStages and beforeStages", () => {
         { name: "back", ms: CAMERA_MOVE_MS, scale: "hold" },
       ],
     );
+  });
+
+  it("relinquished_shows_sink_unstack_drain_and_gain_then_the_camera_returns", () => {
+    assert.deepEqual(
+      afterStages(
+        event({
+          __typename: "MatchTerritoryRelinquishedEvent",
+          position: { x: 1, y: 0 },
+        }),
+        frame,
+        null,
+      ),
+      [
+        ...RELINQUISH_STAGES.map((name, index) => ({
+          name,
+          ms: RELINQUISH_STAGE_MS[index],
+          scale: "hold",
+        })),
+        { name: "back", ms: CAMERA_MOVE_MS, scale: "hold" },
+      ],
+    );
+  });
+
+  it("failed_invasion_shows_the_defender_counter_then_knocks_away_or_sends_back_after_the_result", () => {
+    const repelled = {
+      battle: { highlight: { part: "result" }, result: "repelled" },
+    } as unknown as MatchFrame;
+    const failed = (fields: Record<string, unknown>) =>
+      event({
+        __typename: "MatchInvasionFailedEvent",
+        position: { x: 1, y: 0 },
+        returnedTo: null,
+        returnedToHand: false,
+        ...fields,
+      });
+    const after = (fields: Record<string, unknown>) =>
+      names(afterStages(failed(fields), repelled, null));
+    // 倒された: 守る立ち絵が踏み込んでぶつかり、攻めた立ち絵が吹き飛ぶ
+    assert.deepEqual(after({}), [
+      "result",
+      "zoom",
+      "counter",
+      "impact",
+      "knock",
+      "back",
+    ]);
+    // 移動で侵略して生き残った: ぶつかった後、よろめいて元の領地へ跳んで戻る
+    assert.deepEqual(after({ returnedTo: { x: 0, y: 0 } }), [
+      "result",
+      "zoom",
+      "counter",
+      "impact",
+      "recoil",
+      "retreat",
+      "back",
+    ]);
+    // 手札から侵略して生き残った: ぶつかった後、よろめいてカードに戻って手札へ飛ぶ
+    assert.deepEqual(after({ returnedToHand: true }), [
+      "result",
+      "zoom",
+      "counter",
+      "impact",
+      "recoil",
+      "return",
+      "back",
+    ]);
+  });
+
+  it("move_invasion_zooms_leaps_and_perches_before_the_battle", () => {
+    const moved = event({
+      __typename: "MatchTerritoryInvadedByMoveEvent",
+      from: { x: 0, y: 0 },
+      position: { x: 1, y: 0 },
+    });
+    assert.deepEqual(beforeStages(moved, frame, 0), [
+      { name: "zoom", ms: CAMERA_MOVE_MS, scale: "lead" },
+      { name: "leap", ms: CREATURE_LEAP_MS, scale: "lead" },
+      { name: "perch", ms: CREATURE_PERCH_MS, scale: "lead" },
+    ]);
   });
 
   it("battle_result_and_conquest_follow_in_order_and_replace_the_next_lead", () => {
@@ -737,6 +828,13 @@ describe("tileEffectKind", () => {
     );
     assert.equal(tileEffectKind(event("MatchCreatureMovedEvent")), "creature");
     assert.equal(tileEffectKind(event("MatchPieceMovedEvent")), null);
+  });
+
+  it("relinquished_territory_has_its_own_effect", () => {
+    assert.equal(
+      tileEffectKind(event("MatchTerritoryRelinquishedEvent")),
+      "relinquish",
+    );
   });
 });
 
@@ -1255,10 +1353,10 @@ describe("spell_motion", () => {
 });
 
 describe("conquest_stages", () => {
-  it("conqueror_strikes_then_defender_falls_then_color_is_claimed", () => {
+  it("conqueror_charges_from_beside_then_knocks_the_defender_away_then_color_is_claimed", () => {
     assert.deepEqual(
       [...CONQUEST_STAGES],
-      ["zoom", "strike", "fall", "claim", "settle", "back"],
+      ["zoom", "windup", "dash", "impact", "knock", "claim", "cheer", "back"],
     );
     assert.equal(CONQUEST_STAGE_MS.length, CONQUEST_STAGES.length);
   });
