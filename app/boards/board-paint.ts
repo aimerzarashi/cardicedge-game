@@ -117,7 +117,7 @@ const TILE_SIDE_SHADE = 2;
 // レベルの分だけ板を積む。下へ伸ばすとマスの間を超えて隣のマスにかかるので、上面を左上（画面の真上）へ持ち上げる（2026-11-08 オーナー）。
 // 上面の手前の縁（shadow-tile-inset）も、回した後の手前（回す前の右下）へ向けるため、トークンの値をそのまま使わず右下へずらす
 export function tileSide(owner?: string, level = 1): CSSProperties {
-  const color = owner ? darken(owner) : "var(--tile-side-vacant)";
+  const color = tileSideColor(owner);
   const slabs = Math.max(level, 1);
   const depth = TILE_THICKNESS * slabs;
   const sides = Array.from({ length: depth }, (_, i) => {
@@ -139,6 +139,39 @@ export function tileSide(owner?: string, level = 1): CSSProperties {
     ].join(", "),
     ...(lift > 0 && { transform: `translate(${-lift}px, ${-lift}px)` }),
   };
+}
+
+// 手放したマスの側面（game#140）。板の数（--slabs）と側面の色（--side-color）を、登録した CSS の値（board.module.css の
+// @property）で持ち、transition で板を 1 枚ずつ外して色を抜く。tileSide の影は板の数で並びの長さが変わり、影の並びの transition は
+// 足りない分を透明な影から伸ばして補うため、板が 1 枚ずつ外れずに全部が縮んで見える。そこで、はじめの板の数（level）の分だけ影を並べ、
+// 今の板の数より下の影を一番下の板の位置に重ねて隠す。板の数を 1 にしたときに tileSide(undefined, 1) と同じ見た目になる
+export function tileSideBySlabs(level: number): CSSProperties {
+  const depth = TILE_THICKNESS * Math.max(level, 1);
+  const bottom = `var(--slabs) * ${TILE_THICKNESS}`;
+  const sides = Array.from({ length: depth }, (_, i) => {
+    const shaded =
+      (i % TILE_THICKNESS) + 1 > TILE_THICKNESS - TILE_SIDE_SHADE
+        ? "color-mix(in srgb, var(--side-color) 75%, var(--ink))"
+        : "var(--side-color)";
+    const offset = `calc(min(${i + 1}, ${bottom}) * 1px)`;
+    return `${offset} ${offset} 0 ${shaded}`;
+  });
+  const edge = `calc((${bottom} + 1) * 1px)`;
+  const lift = `calc((var(--slabs) - 1) * ${-TILE_THICKNESS}px)`;
+  return {
+    borderRadius: "var(--radius-tile)",
+    boxShadow: [
+      "inset -2px -2px 0 rgb(59 42 32 / 0.18)",
+      ...sides,
+      `${edge} ${edge} 0 var(--tile-edge)`,
+    ].join(", "),
+    transform: `translate(${lift}, ${lift})`,
+  };
+}
+
+// 側面の色（tileSide と同じ。領地は持ち主の色を暗くした色、空きは tile-side-vacant）
+export function tileSideColor(owner?: string): string {
+  return owner ? darken(owner) : "var(--tile-side-vacant)";
 }
 
 // 凡例は、studio の道具と同じ並びのマスの見本（PLACEMENTS から作る）

@@ -72,6 +72,10 @@ export const CAMERA_MOVE_MS = 600;
 //   show: 中央で光の輪が広がり、「〇〇がスペル「〜」を使った」と効果の名前を見せる
 //   burst: 中央のカードが光になって消える
 //   spark: 光の粒が中央から、効果が当たる名札（魔力を得る・サイコロのスペル）やマス（ダメージ）へ飛ぶ
+// 移動で侵略する（2026-11-22 オーナー。game#140）
+//   zoom: カメラが元の領地と攻める領地の 2 マスを収めて寄る
+//   leap: クリーチャーの立ち絵が元の領地から跳び、攻める領地の守る立ち絵の横に着地する
+//   perch: 着地したのを少し見せてから、戦闘の画面を開く
 // サイコロ（最初の 1 歩の前。diceWalkStages）も同じ段取りの形で進める
 //   merge・merged: 複数振ったとき、2 つ目からを 1 つ目に重ねて合計にまとめ、まとめた目を見せる
 //   rise・risen: 「あと n マス」を出しながら上へ寄せ、寄せた形を見せる
@@ -83,6 +87,8 @@ export type CardMotionPhase =
   | "show"
   | "burst"
   | "spark"
+  | "leap"
+  | "perch"
   | DiceWalkStage;
 export const CARD_RETURN_MS = 600;
 export const CARD_FLIGHT_MS = 500;
@@ -93,6 +99,9 @@ export const SPARK_MS = 700;
 // ダメージの光の矢（使った人の駒から、カメラが対象のマスへ寄るのと同時に飛ばす。寄る CAMERA_MOVE_MS より少し長く、寄り終えて
 // から当たる）
 export const DAMAGE_SPARK_MS = 800;
+// 移動で侵略するクリーチャーが隣のマスへ跳ぶ間と、着地したのを見せる間（game#140）。侵略に失敗して元の領地へ跳んで戻るのも同じ跳び方
+export const CREATURE_LEAP_MS = 500;
+export const CREATURE_PERCH_MS = 600;
 
 const CARD_MOTION_PHASES: Record<
   string,
@@ -118,6 +127,18 @@ const CARD_MOTION_PHASES: Record<
   MatchSpellEffectStartedEvent: [{ phase: "spark", ms: SPARK_MS }],
   // ダメージ: 光の矢が使った人の駒から飛び、カメラも同時に対象のマスへ寄る（2026-11-22 オーナー）
   MatchSpellCreatureDamagedEvent: [{ phase: "spark", ms: DAMAGE_SPARK_MS }],
+  // 手札から侵略する: 配置と同じく、カメラが寄る間に選んだカードがマスへ飛び、光になってから、立ち絵が守る立ち絵の横に
+  // 着地する（2026-11-26 オーナー。game#140）
+  MatchTerritoryInvadedEvent: [
+    { phase: "fly", ms: CAMERA_MOVE_MS },
+    { phase: "burst", ms: CARD_BURST_MS },
+    { phase: "perch", ms: CREATURE_PERCH_MS },
+  ],
+  MatchTerritoryInvadedByMoveEvent: [
+    { phase: "zoom", ms: CAMERA_MOVE_MS },
+    { phase: "leap", ms: CREATURE_LEAP_MS },
+    { phase: "perch", ms: CREATURE_PERCH_MS },
+  ],
 };
 
 // 引いたカード: 名札の横の山札から中央へ飛ぶ・表に返る・大きく見せる・手札（ほかの人は名札）へ入る（game#133）
@@ -126,31 +147,118 @@ export const DRAW_FLIP_MS = 250;
 export const DRAW_SHOWN_MS = 800;
 export const DRAW_TO_HAND_MS = 400;
 
-// 侵略で守るクリーチャーが倒されたとき、戦闘の結果の札の後に、盤面で見せる段取り（game#133・game#137）。
-// 的のマスへ寄る（守る立ち絵・守った側の色のまま）→ 攻めた立ち絵が上から飛び込んで体当たりする → 守る立ち絵が弾き飛ばされて
-// 倒れる → 攻めた側の色が足元から広がってマスの色が移り変わる → 攻めた立ち絵が真ん中へ移って立つ → 引く（2026-11-22 オーナー。
-// 戦闘があったので、攻めたクリーチャーが守るクリーチャーを破壊した様子を盤面でも見せる）
-export const CONQUEROR_STRIKE_MS = 400;
+// 侵略で守るクリーチャーが倒されたとき、戦闘の結果の札の後に、盤面で見せる段取り（2026-11-26 オーナー。game#140。game#137 の
+// 真上から飛び込む形から変えた。戦闘の前に横に着地しているのに、勝つともう一度真上から降ってきて、入り方がつながらなかったため）。
+// 的のマスへ寄る（守った側の色のまま、攻めた立ち絵は守る立ち絵の横）→ 攻めた立ち絵が後ろへ溜める → 突進する → ぶつかった瞬間に
+// 一瞬止めて閃光とマスの揺れ → 守る立ち絵が回りながら吹き飛んで消える → 攻めた側の色が足元から広がってマスの色が移り変わる →
+// 攻めた立ち絵が弾む → 引く
+export const CONQUEROR_WINDUP_MS = 250;
+export const CONQUEROR_DASH_MS = 150;
+export const CHARGE_IMPACT_MS = 120;
+export const DEFENDER_KNOCK_MS = 450;
 export const DEFENDER_FALL_MS = 600;
 export const TERRITORY_CLAIM_MS = 500;
-export const CONQUEROR_SETTLE_MS = 400;
+export const CONQUEROR_CHEER_MS = 400;
 // 盤面で見せる段（結果の札の後）。段の長さは CONQUEST_STAGE_MS の順
 export const CONQUEST_STAGES = [
   "zoom",
-  "strike",
-  "fall",
+  "windup",
+  "dash",
+  "impact",
+  "knock",
   "claim",
-  "settle",
+  "cheer",
   "back",
 ] as const;
 export const CONQUEST_STAGE_MS = [
   CAMERA_MOVE_MS,
-  CONQUEROR_STRIKE_MS,
-  DEFENDER_FALL_MS,
+  CONQUEROR_WINDUP_MS,
+  CONQUEROR_DASH_MS,
+  CHARGE_IMPACT_MS,
+  DEFENDER_KNOCK_MS,
   TERRITORY_CLAIM_MS,
-  CONQUEROR_SETTLE_MS,
+  CONQUEROR_CHEER_MS,
   CAMERA_MOVE_MS,
 ];
+
+// 領地を手放したとき、寄ったマスで見せる段取り（2026-11-26 オーナー。game#140）。
+// クリーチャーの立ち絵が沈んで消える → 土地のレベルの板が 1 枚ずつ外れる → マスの色が持ち主の色から抜ける → 受け取った魔力が
+// マスから浮かび、名札の数が動く → 引く。手放した後のフレームには領地もレベルも無いので、マスは当てる前のフレームの値で描く
+export const CREATURE_SINK_MS = 600;
+export const SLABS_REMOVE_MS = 500;
+export const SIDE_DRAIN_MS = 400;
+export const MAGIC_RISE_MS = 900;
+export const RELINQUISH_STAGES = ["sink", "unstack", "drain", "gain"] as const;
+export const RELINQUISH_STAGE_MS = [
+  CREATURE_SINK_MS,
+  SLABS_REMOVE_MS,
+  SIDE_DRAIN_MS,
+  MAGIC_RISE_MS,
+];
+
+// 侵略に失敗したとき（守った側が勝ったとき）、結果の札の後に、盤面で見せる段（2026-11-26 オーナー。game#140）。的のマスへ寄る（攻めた
+// 立ち絵は守る立ち絵の横）→ 守る立ち絵が攻めた側へ踏み込む → ぶつかった瞬間に一瞬止めて閃光とマスの揺れ → 倒されたなら回りながら
+// 吹き飛んで消える（knock）。生き残ったなら押し返されてよろめき（recoil）、移動で侵略したなら元の領地へ跳んで戻り（retreat）、手札から
+// 侵略したならカードに戻って手札へ飛ぶ（return）→ 引く。はじめは押し返す・その場で倒れるだけだったが、奪ったときに比べて決め手の
+// 瞬間が無かったので、守った側にも閃光と吹き飛ばしを足した（2026-11-26 オーナー）
+export const DEFENDER_COUNTER_MS = 150;
+export const CONQUEROR_RECOIL_MS = 400;
+export type RepelEnding = "retreat" | "return" | "knock";
+const REPEL_ENDING_MS: Record<RepelEnding, number> = {
+  retreat: CREATURE_LEAP_MS,
+  return: CARD_RETURN_MS,
+  knock: DEFENDER_KNOCK_MS,
+};
+
+export type RepelShown = {
+  position: { x: number; y: number };
+  ending: RepelEnding;
+  // 移動で侵略して生き残ったときの、戻る元の領地
+  to?: { x: number; y: number };
+};
+
+// 侵略に失敗して結果の札を出したところなら、攻めた領地と、攻めたクリーチャーの行き先
+export function repelShown(
+  last: PlayEvent | null,
+  frame: MatchFrame | undefined,
+): RepelShown | null {
+  if (
+    last?.__typename !== "MatchInvasionFailedEvent" ||
+    !last.position ||
+    !showsBattleResult(frame)
+  ) {
+    return null;
+  }
+  if (last.returnedTo) {
+    return { position: last.position, ending: "retreat", to: last.returnedTo };
+  }
+  return {
+    position: last.position,
+    ending: last.returnedToHand ? "return" : "knock",
+  };
+}
+
+export function repelStages(repel: RepelShown): string[] {
+  return [
+    "zoom",
+    "counter",
+    "impact",
+    ...(repel.ending === "knock" ? [] : ["recoil"]),
+    repel.ending,
+    "back",
+  ];
+}
+
+function repelStageMs(repel: RepelShown): number[] {
+  return [
+    CAMERA_MOVE_MS,
+    DEFENDER_COUNTER_MS,
+    CHARGE_IMPACT_MS,
+    ...(repel.ending === "knock" ? [] : [CONQUEROR_RECOIL_MS]),
+    REPEL_ENDING_MS[repel.ending],
+    CAMERA_MOVE_MS,
+  ];
+}
 
 // 侵略に成功して結果の札を出したところなら、倒された守る側の場所（結果の札の後に、盤面で倒れるのを見せる）
 export function conquestShown(
@@ -220,8 +328,10 @@ const LEAD_IN_MS: Record<string, number> = {
   MatchLandLeveledUpEvent: 1000,
   MatchLandElementChangedEvent: 1000,
   MatchCreatureMovedEvent: 1000,
-  MatchTerritoryInvadedEvent: 1200,
-  MatchTerritoryInvadedByMoveEvent: 1200,
+  MatchTerritoryInvadedEvent: phasesMs("MatchTerritoryInvadedEvent"),
+  MatchTerritoryInvadedByMoveEvent: phasesMs(
+    "MatchTerritoryInvadedByMoveEvent",
+  ),
   MatchItemUsedEvent: 1500,
   MatchCreatureUsedAsItemEvent: 1500,
   MatchItemSkippedEvent: 1500,
@@ -257,8 +367,6 @@ const HOLD_AFTER_MS: Record<string, number> = {
   MatchCreaturePlacedEvent: 1200,
   // 通行料: 名札が弾んで数が動く ＋ 見せる
   MatchTollPaidEvent: 1200,
-  // 手放す: クリーチャーが消えたのを見せる
-  MatchTerritoryRelinquishedEvent: 700,
   // 領地コマンド: 板が落ちる・光の輪が広がる・クリーチャーが起き上がり直すのを見せる
   MatchLandLeveledUpEvent: 1100,
   MatchLandElementChangedEvent: 1100,
@@ -311,8 +419,10 @@ export function closeUpPosition(
 // 寄ったマスの動き（BoardGrid の tileEffect の種類）
 export function tileEffectKind(
   event: PlayEvent,
-): "toll" | "land" | "creature" | "hit" | "fall" | null {
+): "toll" | "land" | "creature" | "hit" | "fall" | "relinquish" | null {
   switch (event.__typename) {
+    case "MatchTerritoryRelinquishedEvent":
+      return "relinquish";
     case "MatchTollPaidEvent":
       return "toll";
     case "MatchSpellCreatureDamagedEvent":
@@ -548,7 +658,7 @@ export function afterStages(
             ms: CONQUEST_STAGE_MS[index] ?? 0,
             scale: "hold" as const,
           }))
-        : []),
+        : repelShownStages(last, frame)),
     ];
   }
   if (last === null) return [];
@@ -562,12 +672,37 @@ export function afterStages(
   const show = HOLD_AFTER_MS[last.__typename] ?? 0;
   // 続けて同じマスで起きるとき（通行料 → 手放す など）も、いったん引いてから次へ
   const back = cameraReturnsAfter(last) && !cameraStaysFor(last, next);
+  // 手放した: 見せる間を、沈む・板が外れる・色が抜ける・魔力が浮かぶの段に分ける（game#140）
+  const shown =
+    last.__typename === "MatchTerritoryRelinquishedEvent"
+      ? RELINQUISH_STAGES.map((name, index) => ({
+          name,
+          ms: RELINQUISH_STAGE_MS[index] ?? 0,
+          scale: "hold" as const,
+        }))
+      : show > 0
+        ? [{ name: "show", ms: show, scale: "hold" as const }]
+        : [];
   return [
-    ...(show > 0 ? [{ name: "show", ms: show, scale: "hold" as const }] : []),
+    ...shown,
     ...(back
       ? [{ name: "back", ms: CAMERA_MOVE_MS, scale: "hold" as const }]
       : []),
   ];
+}
+
+function repelShownStages(
+  last: PlayEvent | null,
+  frame: MatchFrame | undefined,
+): MotionStage[] {
+  const repel = repelShown(last, frame);
+  if (!repel) return [];
+  const ms = repelStageMs(repel);
+  return repelStages(repel).map((name, index) => ({
+    name,
+    ms: ms[index] ?? 0,
+    scale: "hold" as const,
+  }));
 }
 
 // 当てる前の段。frame は当てる前のフレーム、viewer は見ている人（参加していなければ -1）

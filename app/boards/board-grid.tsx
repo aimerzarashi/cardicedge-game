@@ -29,6 +29,8 @@ import {
   paint,
   tileName,
   tileSide,
+  tileSideBySlabs,
+  tileSideColor,
   tileSymbol,
   tileText,
 } from "./board-paint";
@@ -37,6 +39,7 @@ import {
   centerOn,
   clamp,
   initialView,
+  LINK,
   type Size,
   span,
   TILE,
@@ -646,19 +649,70 @@ export type TileEffect = {
   key: string;
   // lift: 交換で戻るクリーチャーがカードになって手札へ飛ぶ間、立ち絵を隠す（game#133）。
   // fall: 倒されたクリーチャー（color の立ち絵）が揺れて倒れて消える（ダメージのスペル。game#131）。
-  // conquest: 侵略で奪ったマス（game#137）。stage ごとに、zoom は守った側（color）の色と立ち絵のまま描き、strike で今の
-  //   立ち絵（攻めたクリーチャー）が上から飛び込んで体当たりし、fall で守る立ち絵を弾き飛ばして倒し、claim で今の持ち主の色の
-  //   光の輪を足元から広げて色を移し、settle で今の立ち絵を真ん中へ移す。
+  // conquest: 侵略で奪ったマス（game#140。game#137 の真上から飛び込む形から変えた）。stage ごとに、zoom・windup・dash・impact・
+  //   knock は守った側（color）の色で描き、今の立ち絵（攻めたクリーチャー）を守る立ち絵の横に立たせ、windup で後ろへ溜め、dash で
+  //   突進し、impact でぶつかって閃光とマスの揺れ、knock で守る立ち絵を回しながら吹き飛ばし、claim で今の持ち主の色の光の輪を
+  //   足元から広げて色を移し、cheer で今の立ち絵が弾む
   // hit: ダメージのスペルが当たり、立ち絵が揺れて減った HP（amount）の数が浮かぶ（game#131）
-  kind: "toll" | "land" | "creature" | "lift" | "fall" | "hit" | "conquest";
-  stage?: "zoom" | "strike" | "fall" | "claim" | "settle";
+  // relinquish: 手放したマス（game#140）。当てた後のフレームには領地もレベルも無いので、手放す前の持ち主の色（color）と
+  //   レベル（level）で描く。sink で立ち絵が沈んで消え、unstack で板が 1 枚ずつ外れ、drain で側面の色が抜け、gain で受け取った
+  //   魔力（amount）が浮かぶ
+  // approach: 侵略するクリーチャー（color の立ち絵）を、攻める領地の守る立ち絵の横に描く（game#140）。stage が leap なら
+  //   元の領地（from）から跳んで着地し、land なら手札から出たところに降り立ち、perch なら横に立つ。守った側が勝ったら、counter で
+  //   守る立ち絵（そのマスの領地）が踏み込み、impact でぶつかって閃光とマスの揺れ、knock で攻めた立ち絵が回りながら吹き飛び、
+  //   recoil なら押し返されてよろめき、retreat なら元の領地へ跳んで戻る。移動で侵略したとき（from がある）は、元の領地の
+  //   マスに away を渡し、そこの立ち絵を隠す（同じクリーチャーを 2 か所に描かない）
+  kind:
+    | "toll"
+    | "land"
+    | "creature"
+    | "lift"
+    | "fall"
+    | "hit"
+    | "conquest"
+    | "relinquish"
+    | "approach"
+    | "away";
+  stage?:
+    | "zoom"
+    | "fall"
+    | "claim"
+    | "sink"
+    | "unstack"
+    | "drain"
+    | "gain"
+    | "leap"
+    | "perch"
+    | "retreat"
+    | "land"
+    | "recoil"
+    | "counter"
+    | "windup"
+    | "dash"
+    | "impact"
+    | "knock"
+    | "cheer";
+  from?: Position;
+  leapMs?: number;
+  level?: number;
+  sinkMs?: number;
+  unstackMs?: number;
+  drainMs?: number;
+  gainMs?: number;
   amount?: number;
   color?: string;
   fallMs?: number;
-  strikeMs?: number;
   claimMs?: number;
-  settleMs?: number;
+  windupMs?: number;
+  counterMs?: number;
+  recoilMs?: number;
+  dashMs?: number;
+  cheerMs?: number;
 };
+
+// 領地のクリーチャーの立ち絵を立てる場所（マスを回す前の割合）と、移動で侵略したクリーチャーが守る立ち絵の横に立つ場所（game#140）
+const TERRITORY_SPOT = { top: 50, left: 30 };
+const APPROACH_SPOT = { top: 25, left: 60 };
 
 // 渡す値が変わらないマスは描き直さない（盤面のマスはループで作るので、React Compiler だけでは描き直しを飛ばせず、大きい盤面で駒が
 // 1 歩進むたびに全部のマスを描き直してかくついた。2026-11-24 オーナー）
@@ -706,36 +760,54 @@ const TileButton = memo(function TileButton({
   const heading = pieces.find((piece) => piece.heading)?.heading;
   const risen = effect?.kind === "creature" ? effect.key : undefined;
   const hit = effect?.kind === "hit" ? effect : undefined;
-  // 奪ったマスの段（game#137）。倒れ終えるまではマスを守った側の色で描き、寄る間は今の立ち絵（攻めたクリーチャー）を隠す
+  // 奪ったマスの段（game#140）。吹き飛ばし終えるまではマスを守った側の色で描き、攻めた立ち絵は守る立ち絵の横から突進する
   const conquest = effect?.kind === "conquest" ? effect : undefined;
   const stage = conquest?.stage;
   const defenderSide =
-    stage === "zoom" || stage === "strike" || stage === "fall";
-  const conquerorHidden = stage === "zoom";
-  // 攻めた立ち絵の動き: 飛び込んで体当たりし、守る立ち絵のそばに止まり、色を移した後に真ん中へ移る
+    stage === "zoom" ||
+    stage === "windup" ||
+    stage === "dash" ||
+    stage === "impact" ||
+    stage === "knock";
+  // 攻めた立ち絵の動き（立ち絵の向きの座標）: 後ろへ溜める・前へ傾いて突進する・弾む
   const conquerorMotion =
-    stage === "strike"
-      ? styles.strike
-      : stage === "fall" || stage === "claim"
-        ? styles.beside
-        : stage === "settle"
-          ? styles.settle
+    stage === "windup"
+      ? styles.windup
+      : stage === "dash"
+        ? styles.dashLean
+        : stage === "cheer"
+          ? styles.cheer
           : undefined;
-  // 倒れる立ち絵（ダメージのスペルで倒された・侵略で倒された）。侵略の寄る間と体当たりの間は、倒れる前の守る立ち絵として描く
-  const fall =
-    effect?.kind === "fall"
-      ? effect
-      : stage === "zoom" || stage === "strike" || stage === "fall"
-        ? conquest
+  // 攻めた立ち絵の場所（マスを回す前の座標）: 守る立ち絵の横 → 突進してぶつかる所 → 守る立ち絵がいた所
+  const conquerorPlace =
+    stage === "zoom" || stage === "windup"
+      ? "var(--beside-x) var(--beside-y)"
+      : stage === "impact"
+        ? "calc(var(--beside-x) * 0.45) calc(var(--beside-y) * 0.45)"
         : undefined;
-  const falling = effect?.kind === "fall" || stage === "fall";
+  const conquerorShift =
+    stage === "dash"
+      ? styles.dashIn
+      : stage === "knock"
+        ? styles.pushIn
+        : undefined;
+  // 倒れる立ち絵（ダメージのスペルで倒された・侵略で倒された）。侵略の吹き飛ばすまでは、倒れる前の守る立ち絵として描く
+  const fall =
+    effect?.kind === "fall" ? effect : defenderSide ? conquest : undefined;
+  const falling = effect?.kind === "fall" || stage === "knock";
+  const relinquish = effect?.kind === "relinquish" ? effect : undefined;
+  const approach = effect?.kind === "approach" ? effect : undefined;
+  // 守った側が勝ったとき、守る立ち絵（このマスの領地）が攻めた側へ踏み込む（game#140）
+  const countering =
+    approach?.stage === "counter" || approach?.stage === "impact";
+  const impacted = stage === "impact" || approach?.stage === "impact";
   const fallMotion =
     effect?.kind === "fall"
       ? styles.fall
-      : stage === "strike"
+      : stage === "impact"
         ? styles.struck
-        : stage === "fall"
-          ? styles.knocked
+        : stage === "knock"
+          ? styles.knockSpin
           : undefined;
   const symbol = tileSymbol(tile);
   const pieceNames = pieces.map((piece) => `駒 ${piece.label}`).join(" ");
@@ -757,7 +829,7 @@ const TileButton = memo(function TileButton({
   return (
     <button
       type="button"
-      className={`${styles.tile} ${mark}${stopping ? ` ${styles.stopping}` : passing ? ` ${styles.passing}` : ""}`}
+      className={`${styles.tile} ${mark}${stopping ? ` ${styles.stopping}` : passing ? ` ${styles.passing}` : ""}${impacted ? ` ${styles.shake}` : ""}`}
       data-stopping={stopping || undefined}
       data-passing={(!stopping && passing) || undefined}
       aria-label={`${tileName(position, tile, pair)}${territoryName}${pieceNames && ` ${pieceNames}`}`}
@@ -788,18 +860,33 @@ const TileButton = memo(function TileButton({
       onBlur={inspectable ? () => onInspect(null) : undefined}
       style={{
         ...paint(tile),
-        ...tileSide(
-          defenderSide ? conquest?.color : territory?.color,
-          territory?.level ?? landLevel,
-        ),
+        ...(relinquish
+          ? ({
+              ...tileSideBySlabs(relinquish.level ?? 1),
+              // 板を外し始めるまでは手放す前の板の数、色を抜き始めるまでは持ち主の色
+              "--slabs":
+                relinquish.stage === "sink" ? (relinquish.level ?? 1) : 1,
+              "--side-color": tileSideColor(
+                relinquish.stage === "sink" || relinquish.stage === "unstack"
+                  ? relinquish.color
+                  : undefined,
+              ),
+              transition: `--slabs ${relinquish.unstackMs ?? 500}ms linear, --side-color ${relinquish.drainMs ?? 400}ms ease-out`,
+            } as CSSProperties)
+          : tileSide(
+              defenderSide ? conquest?.color : territory?.color,
+              territory?.level ?? landLevel,
+            )),
         // 奪ったマスの色を、守った側から今の持ち主へ移す（影の色だけを移り変わらせる。game#137）
         ...(stage === "claim" && {
           transition: `box-shadow ${conquest?.claimMs ?? 500}ms ease-out`,
         }),
         ...(conquest &&
           ({
-            "--strike-ms": `${conquest.strikeMs ?? 400}ms`,
-            "--settle-ms": `${conquest.settleMs ?? 400}ms`,
+            "--windup-ms": `${conquest.windupMs ?? 250}ms`,
+            "--dash-ms": `${conquest.dashMs ?? 150}ms`,
+            "--knock-ms": `${conquest.fallMs ?? 450}ms`,
+            "--cheer-ms": `${conquest.cheerMs ?? 400}ms`,
           } as CSSProperties)),
       }}
     >
@@ -809,7 +896,8 @@ const TileButton = memo(function TileButton({
         </span>
       )}
       {/* 記号はマスの中央に 1 つ。領地は立ち絵が立つので記号を出さない */}
-      {symbol !== undefined && !territory && (
+      {/* 手放したクリーチャーが沈む間は、まだ領地として描く（記号が立ち絵に重なるため） */}
+      {symbol !== undefined && !territory && relinquish?.stage !== "sink" && (
         <span aria-hidden className={styles.upright}>
           <TileSymbolMark symbol={symbol} />
         </span>
@@ -819,13 +907,25 @@ const TileButton = memo(function TileButton({
         <span
           aria-hidden
           data-testid="territory"
-          className={styles.cornerUpright}
+          className={`${styles.cornerUpright}${conquerorShift ? ` ${conquerorShift}` : ""}${approach?.stage === "counter" ? ` ${styles.counterIn}` : ""}`}
           style={{
             top: "50%",
             left: "30%",
             marginTop: -14,
+            ...((conquest || countering) &&
+              ({
+                "--beside-x": `${((APPROACH_SPOT.left - TERRITORY_SPOT.left) / 100) * TILE}px`,
+                "--beside-y": `${((APPROACH_SPOT.top - TERRITORY_SPOT.top) / 100) * TILE}px`,
+                "--counter-ms": `${approach?.counterMs ?? 150}ms`,
+                translate:
+                  approach?.stage === "impact"
+                    ? "calc(var(--beside-x) * 0.3) calc(var(--beside-y) * 0.3)"
+                    : conquerorPlace,
+              } as CSSProperties)),
             visibility:
-              effect?.kind === "lift" || conquerorHidden ? "hidden" : undefined,
+              effect?.kind === "lift" || effect?.kind === "away"
+                ? "hidden"
+                : undefined,
           }}
         >
           <span className={styles.rise} style={{ display: "block" }}>
@@ -845,7 +945,9 @@ const TileButton = memo(function TileButton({
                     ? styles.rise
                     : hit
                       ? styles.hit
-                      : conquerorMotion
+                      : countering
+                        ? styles.counterLean
+                        : conquerorMotion
               }
               style={{ display: "block" }}
             >
@@ -858,12 +960,12 @@ const TileButton = memo(function TileButton({
         // ダメージのスペルが当たった: マスが閃光で光り、光の輪が広がる（2026-11-22 オーナー「もうちょっと派手に」。game#131）
         <span key={`impact-${hit.key}`} aria-hidden className={styles.impact} />
       )}
-      {stage === "strike" && conquest && (
-        // 攻めた立ち絵が体当たりしたところで、同じ閃光を出す（飛び込む動きの 7 割の時点。game#137）
+      {impacted && (
+        // ぶつかった瞬間の閃光（ダメージのスペルより大きく。game#140）
         <span
-          key={`impact-${conquest.key}`}
+          key={`impact-${(conquest ?? approach)?.key}`}
           aria-hidden
-          className={`${styles.impact} ${styles.strikeImpact}`}
+          className={`${styles.impact} ${styles.chargeImpact}`}
         />
       )}
       {territory && hit && (
@@ -897,7 +999,7 @@ const TileButton = memo(function TileButton({
           key={`fall-${fall.key}`}
           aria-hidden
           data-testid="fallen-creature"
-          className={`${styles.cornerUpright} ${styles.fallen}`}
+          className={`${styles.cornerUpright} ${styles.fallen}${stage === "knock" ? ` ${styles.knockAway}` : ""}`}
           style={
             {
               top: "50%",
@@ -920,6 +1022,101 @@ const TileButton = memo(function TileButton({
                 }
               />
             ))}
+        </span>
+      )}
+      {approach && (
+        // 侵略するクリーチャー: 守る立ち絵の横（回す前の右上寄り）に立つ。跳ぶ間は、元の領地の立ち絵の場所からの差を translate で
+        // 動かし（マスを回す前の座標で足すので、盤面の傾きのまま隣のマスへ跳ぶ）、内側で弧を描く（game#140）
+        <span
+          key={`approach-${approach.key}-${approach.stage}`}
+          aria-hidden
+          data-testid="approach"
+          className={`${styles.cornerUpright} ${styles.fallen} ${
+            approach.stage === "leap"
+              ? styles.leapIn
+              : approach.stage === "retreat"
+                ? styles.leapOut
+                : approach.stage === "knock"
+                  ? styles.knockAwayBack
+                  : ""
+          }`}
+          style={
+            {
+              top: `${APPROACH_SPOT.top}%`,
+              left: `${APPROACH_SPOT.left}%`,
+              marginTop: -14,
+              ...(approach.from && {
+                "--leap-x": `${(approach.from.x - position.x) * (TILE + LINK) + ((TERRITORY_SPOT.left - APPROACH_SPOT.left) / 100) * TILE}px`,
+                "--leap-y": `${(approach.from.y - position.y) * (TILE + LINK) + ((TERRITORY_SPOT.top - APPROACH_SPOT.top) / 100) * TILE}px`,
+              }),
+              "--leap-ms": `${approach.leapMs ?? 500}ms`,
+              "--knock-ms": `${approach.fallMs ?? 450}ms`,
+              "--fall-ms": `${approach.fallMs ?? 450}ms`,
+              "--recoil-ms": `${approach.recoilMs ?? 400}ms`,
+            } as CSSProperties
+          }
+        >
+          <span
+            className={
+              approach.stage === "leap" || approach.stage === "retreat"
+                ? styles.leapArc
+                : approach.stage === "land"
+                  ? styles.landBeside
+                  : approach.stage === "recoil"
+                    ? styles.recoil
+                    : approach.stage === "impact"
+                      ? styles.struckBack
+                      : approach.stage === "knock"
+                        ? styles.knockSpinBack
+                        : undefined
+            }
+            style={{ display: "block" }}
+          >
+            <CreatureStandee color={approach.color ?? "var(--ink)"} />
+          </span>
+          {approach.stage === "knock" &&
+            [0, 1, 2, 3, 4, 5].map((index) => (
+              <span
+                key={index}
+                className={styles.ink}
+                style={
+                  { "--ink-angle": `${index * 60 + 15}deg` } as CSSProperties
+                }
+              />
+            ))}
+        </span>
+      )}
+      {relinquish?.stage === "sink" && (
+        // 手放したクリーチャー: 立ち絵が台座ごと沈んで消える（起き上がる動きの逆。game#140）
+        <span
+          key={`sink-${relinquish.key}`}
+          aria-hidden
+          className={`${styles.cornerUpright} ${styles.fallen}`}
+          style={{ top: "50%", left: "30%", marginTop: -14 }}
+        >
+          <span
+            className={styles.sink}
+            style={
+              {
+                display: "block",
+                "--sink-ms": `${relinquish.sinkMs ?? 600}ms`,
+              } as CSSProperties
+            }
+          >
+            <CreatureStandee color={relinquish.color ?? "var(--ink)"} />
+          </span>
+        </span>
+      )}
+      {relinquish?.stage === "gain" && (
+        // 手放して受け取った魔力: マスから浮かんで消える。名札の数はこのときに動く（game#140）
+        <span
+          key={`gain-${relinquish.key}`}
+          aria-hidden
+          data-testid="tile-magic"
+          className={`${styles.upright} ${styles.damage} ${styles.gain}`}
+          style={{ animationDuration: `${relinquish.gainMs ?? 900}ms` }}
+        >
+          +{relinquish.amount ?? 0}
         </span>
       )}
       {effect && (effect.kind === "land" || effect.kind === "creature") && (
@@ -1123,7 +1320,11 @@ const BoardCells = memo(function BoardCells({
               effect={
                 tileEffect && tileEffect.x === x && tileEffect.y === y
                   ? tileEffect
-                  : undefined
+                  : tileEffect?.kind === "approach" &&
+                      tileEffect.from?.x === x &&
+                      tileEffect.from?.y === y
+                    ? { ...tileEffect, x, y, kind: "away" as const }
+                    : undefined
               }
               onInspect={onInspect}
               onSelectableFocus={onSelectableFocus}
