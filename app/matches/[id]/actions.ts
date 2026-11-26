@@ -22,7 +22,6 @@ import {
   exchangeMatchCreatureMutation,
   invadeMatchTerritoryMutation,
   levelUpMatchLandMutation,
-  matchPathCourseQuery,
   moveMatchCreatureMutation,
   payMatchTollMutation,
   placeMatchCreatureMutation,
@@ -34,64 +33,16 @@ import {
 
 export type MatchActionState = { error?: string };
 
-type BoardPoint = { x: number; y: number };
-
-export type MatchPathCourseResult =
-  | {
-      ok: true;
-      revision: number;
-      tiles: BoardPoint[];
-      count: number;
-      routes: { path: BoardPoint[]; positions: BoardPoint[] }[];
-    }
-  | { ok: false };
-
-function isPoint(value: unknown): value is BoardPoint {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    Number.isInteger((value as BoardPoint).x) &&
-    Number.isInteger((value as BoardPoint).y)
-  );
-}
-
-// 分かれ道で止まるマスと押したマスから、core が狭めたコースを読む（盤面のマスを押すたびに画面が呼ぶ。core#204）
-export async function loadMatchPathCourse(
-  id: string,
-  stop: BoardPoint,
-  through: BoardPoint[],
-): Promise<MatchPathCourseResult> {
-  if (
-    typeof id !== "string" ||
-    !isPoint(stop) ||
-    !Array.isArray(through) ||
-    !through.every(isPoint)
-  ) {
-    return { ok: false };
-  }
-  const result = await callCore(matchPathCourseQuery, {
-    id,
-    stop: { x: stop.x, y: stop.y },
-    through: through.map(({ x, y }) => ({ x, y })),
-  });
-  if (
-    !result.ok ||
-    result.data.matchPathCourse.__typename !== "MatchPathCourse"
-  ) {
-    return { ok: false };
-  }
-  const { revision, tiles, count, routes } = result.data.matchPathCourse;
-  return { ok: true, revision, tiles, count, routes };
-}
-
 type Outcome = { __typename: string; errors?: FieldErrorValue[] };
 
-// どの結果でも画面を読み直す。誤り（ほかで進んだ・番が違う・段階が違う）のときも、今の状態を出すため
+// 誤り（ほかで進んだ・番が違う・段階が違う）のときだけ画面を作り直し、今の状態を出す。通ったときは作り直さずにすぐ返し、
+// 結果はイベントの再生で見せる（再生が最新に追いついたら読み直す。use-match-playback.ts）。作り直すと、使わない画面を作る間
+// （開発の画面で約 1 秒）待ち、Server Action は 1 つずつ順に送られるので、その後ろでほかの読み込みも待たされた（game#149）
 function finish(outcome: Outcome): MatchActionState {
-  refresh();
   if (outcome.__typename.endsWith("Success")) {
     return {};
   }
+  refresh();
   if (outcome.__typename === "ValidationErrors" && outcome.errors) {
     return { error: outcome.errors.map(fieldErrorMessage).join("。") };
   }

@@ -5,7 +5,6 @@ import styles from "./dice-view.module.css";
 
 // 回している間に見せる数の並び（描き直すたびに変わらないよう、決まった並びを順に使う）
 const SPIN_FACES = [3, 6, 2, 5, 1, 4];
-const SPIN_MS = 600;
 const SPIN_STEP_MS = 75;
 
 function Die({
@@ -19,36 +18,29 @@ function Die({
   merged?: "total" | "gone";
 }) {
   const [step, setStep] = useState(0);
-  const [done, setDone] = useState(!spinning);
   useEffect(() => {
     if (!spinning) return;
     const tick = setInterval(
       () => setStep((current) => current + 1),
       SPIN_STEP_MS,
     );
-    const stop = setTimeout(() => {
-      clearInterval(tick);
-      setDone(true);
-    }, SPIN_MS);
-    return () => {
-      clearInterval(tick);
-      clearTimeout(stop);
-    };
+    return () => clearInterval(tick);
   }, [spinning]);
   return (
     <span
       className={styles.die}
-      data-done={done}
+      data-done={!spinning}
       data-merged={merged}
       aria-hidden
     >
-      {done ? value : SPIN_FACES[step % SPIN_FACES.length]}
+      {spinning ? SPIN_FACES[step % SPIN_FACES.length] : value}
     </span>
   );
 }
 
-// 紙のサイコロ（デザインシステムの Motion「サイコロ」）。吹き出しの近くに出し、600ms の間めまぐるしく数を変えてから弾んで止まる。
-// 面は点でなく数で書く（2026-11-20 オーナー）。複数のサイコロを振ったときは 1 個ずつ並べる。演出を省くときは回さずに出た目をすぐ出す
+// 紙のサイコロ（デザインシステムの Motion「サイコロ」）。回している間（spinning）はめまぐるしく数を変え、止めると弾んで目を出す。
+// いつ回していつ止めるかは画面の段（match-screen.ts の diceRollStages）が決める（自分が振るときは、目が届く前から回すため。
+// game#149）。面は点でなく数で書く（2026-11-20 オーナー）。複数のサイコロを振ったときは 1 個ずつ並べる
 export function DiceView({
   faces,
   total,
@@ -67,8 +59,9 @@ export function DiceView({
 }) {
   // 開いた時点は 1 個ずつの目が返らないので、合計を 1 個のサイコロの面に書く
   const values = faces.length > 0 ? faces : [total];
-  const label =
-    merged || values.length === 1
+  const label = spinning
+    ? "サイコロを振っています"
+    : merged || values.length === 1
       ? `サイコロの目 ${total}`
       : `サイコロの目 ${values.join(" + ")} = ${total}`;
   return (

@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef } from "react";
+import { type CSSProperties, startTransition, useEffect, useRef } from "react";
 import { participantColor } from "../../boards/board-paint";
 import { Card, CardSleeve } from "../../cards/card";
 import { type CardFace, cardFace } from "../../cards/card-face";
@@ -24,6 +24,7 @@ import type {
   FrameBattleSide,
   FrameCard,
 } from "./debug/match-frame";
+import { useMatchAction } from "./match-action";
 import { frameCardInput } from "./match-screen";
 
 export type BattleCards = {
@@ -229,12 +230,15 @@ export function BattleStageView({
   scene,
   cards,
   compact = false,
+  revealMs,
 }: {
   battle: FrameBattle;
   scene: keyof typeof BATTLE_SCENE_LABELS;
   cards: BattleCards;
   // アイテムを選ぶ手札と欄が下に出ている間は、カードを少し小さくする
   compact?: boolean;
+  // アイテムを表に返す動きの長さ（match-screen.ts の BATTLE_ITEM_REVEAL_MS に速さの倍率を掛けた値。再生の待ちと合わせる）
+  revealMs: number;
 }) {
   const started =
     scene === "firstStrike" || scene === "secondStrike" || scene === "result";
@@ -261,6 +265,7 @@ export function BattleStageView({
         data-testid="battle-stage"
         data-scene={scene}
         data-compact={compact}
+        style={{ "--item-reveal-ms": `${revealMs}ms` } as CSSProperties}
       >
         <p
           className={styles.scene}
@@ -328,10 +333,9 @@ export function BattleItemPicker({
   withoutItem: boolean;
 }) {
   const action = attacking ? attackMatchTerritory : defendMatchTerritory;
-  const [itemState, sendItem, itemPending] = useActionState(action, {});
-  const [creatureState, sendCreature, creaturePending] = useActionState(
+  const [itemState, sendItem, itemPending] = useMatchAction(action);
+  const [creatureState, sendCreature, creaturePending] = useMatchAction(
     useMatchCreatureAsItem,
-    {},
   );
   const pending = itemPending || creaturePending;
   const numbers = itemPickNumbers(

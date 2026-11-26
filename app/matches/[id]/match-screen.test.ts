@@ -1,38 +1,81 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { MatchFrame, PlayEvent } from "./debug/match-frame.ts";
 import {
+  afterStages,
+  BATTLE_ITEM_REVEAL_MS,
+  battleKey,
+  beforeStages,
+  CAMERA_MOVE_MS,
   CHECKPOINT_SHOWN_MS,
-  CONQUEST_HOLD_MS,
   CONQUEST_STAGE_MS,
   CONQUEST_STAGES,
   cameraReturnsAfter,
   cameraStaysFor,
-  cardMotionPhaseAt,
   cardMotionPhases,
   checkpointMarks,
   checkpointPassedShown,
   closesUpBefore,
   closeUpPosition,
   conquestShown,
+  DICE_LAND_MS,
+  DICE_MERGE_MS,
+  DICE_MERGED_MS,
+  DICE_RESULT_MS,
+  DICE_RISE_MS,
+  DICE_RISEN_MS,
+  DICE_SPIN_MS,
+  diceRollStages,
+  diceWalkStages,
   frameCardInput,
   headingsFromEvents,
-  holdAfterMs,
   inspectedPanel,
   justRolled,
   lapBonusShown,
   MOTION_SPEED_LABELS,
+  type MotionSpeed,
   magicText,
-  motionDurationMs,
+  motionParts,
   motionSpeedFor,
   othersHandPick,
-  screenEventDurationMs,
+  scaledStages,
   showsBattleResult,
   showsCenterDice,
+  stageAt,
   startFrame,
   stepHeading,
   tileEffectKind,
   turnBubble,
 } from "./match-screen.ts";
+
+// 再生の 1 歩の待ち（当てる前の段と、直前の出来事を当てた後の段の和。motionParts）
+function screenEventDurationMs(
+  event: PlayEvent,
+  frame?: MatchFrame,
+  last: PlayEvent | null = null,
+  viewer = -1,
+): number {
+  return motionDurationMs(event, frame as MatchFrame, "normal", last, viewer);
+}
+
+function motionDurationMs(
+  event: PlayEvent,
+  frame: MatchFrame,
+  speed: MotionSpeed,
+  last: PlayEvent | null = null,
+  viewer = -1,
+): number {
+  const { lead, hold } = motionParts(event, frame, speed, last, viewer);
+  return lead + hold;
+}
+
+// 当てた後に見せる段（show）の長さ
+function shownMs(event: PlayEvent | null): number {
+  return (
+    afterStages(event, undefined, null).find((part) => part.name === "show")
+      ?.ms ?? 0
+  );
+}
 
 describe("turnBubble", () => {
   it("own_turn_says_you", () => {
@@ -187,12 +230,12 @@ describe("screenEventDurationMs", () => {
     );
     assert.equal(cameraReturnsAfter(event("MatchCreaturePlacedEvent")), true);
     assert.equal(cameraReturnsAfter(null), false);
-    assert.equal(holdAfterMs(event("MatchPieceMovedEvent")), 0);
+    assert.equal(shownMs(event("MatchPieceMovedEvent")), 0);
   });
 
   it("drawn_card_is_held_until_it_flies_from_the_deck_and_into_the_hand", () => {
     // 山札から飛ぶ 300 ＋ 表に返る 250 ＋ 見せる 800 ＋ 手札・名札へ入る 400（game#133）
-    assert.equal(holdAfterMs(event("MatchCardDrawnEvent")), 1750);
+    assert.equal(shownMs(event("MatchCardDrawnEvent")), 1750);
   });
 
   it("placing_waits_for_the_card_to_fly_to_the_tile", () => {
@@ -349,21 +392,92 @@ describe("cardMotionPhases", () => {
   });
 });
 
-describe("cardMotionPhaseAt", () => {
-  const phases = [
-    { phase: "hand" as const, ms: 100 },
-    { phase: "fly" as const, ms: 50 },
+describe("stageAt", () => {
+  const stages = [
+    { name: "hand", ms: 100 },
+    { name: "fly", ms: 50 },
   ];
 
-  it("phase_is_found_by_elapsed_time", () => {
-    assert.equal(cardMotionPhaseAt(phases, 0), "hand");
-    assert.equal(cardMotionPhaseAt(phases, 99), "hand");
-    assert.equal(cardMotionPhaseAt(phases, 100), "fly");
+  it("stage_is_found_by_elapsed_time", () => {
+    assert.equal(stageAt(stages, 0), "hand");
+    assert.equal(stageAt(stages, 99), "hand");
+    assert.equal(stageAt(stages, 100), "fly");
   });
 
-  it("after_all_phases_there_is_none", () => {
-    assert.equal(cardMotionPhaseAt(phases, 150), null);
-    assert.equal(cardMotionPhaseAt([], 0), null);
+  it("after_all_stages_there_is_none", () => {
+    assert.equal(stageAt(stages, 150), null);
+    assert.equal(stageAt([], 0), null);
+  });
+});
+
+describe("afterStages and beforeStages", () => {
+  const event = (fields: Record<string, unknown>) =>
+    ({ revision: 2, ...fields }) as unknown as PlayEvent;
+  const frame = {
+    battle: null,
+    currentParticipant: 1,
+  } as unknown as MatchFrame;
+  const names = (stages: { name: string }[]) => stages.map((part) => part.name);
+
+  it("placed_is_shown_then_the_camera_returns", () => {
+    assert.deepEqual(
+      afterStages(
+        event({ __typename: "MatchCreaturePlacedEvent" }),
+        frame,
+        null,
+      ),
+      [
+        { name: "show", ms: 1200, scale: "hold" },
+        { name: "back", ms: CAMERA_MOVE_MS, scale: "hold" },
+      ],
+    );
+  });
+
+  it("battle_result_and_conquest_follow_in_order_and_replace_the_next_lead", () => {
+    const conquered = {
+      battle: { highlight: { part: "result" }, result: "conquered" },
+    } as unknown as MatchFrame;
+    const succeeded = event({
+      __typename: "MatchInvasionSucceededEvent",
+      position: { x: 1, y: 0 },
+    });
+    assert.deepEqual(names(afterStages(succeeded, conquered, null)), [
+      "result",
+      ...CONQUEST_STAGES,
+    ]);
+    assert.deepEqual(
+      beforeStages(event({ __typename: "MatchTurnEndedEvent" }), conquered, 0),
+      [],
+    );
+  });
+
+  it("card_phases_come_before_the_rest_of_the_lead", () => {
+    assert.deepEqual(
+      names(
+        beforeStages(
+          event({ __typename: "MatchCreaturePlacedEvent" }),
+          frame,
+          -1,
+        ),
+      ),
+      ["fly", "burst"],
+    );
+    assert.deepEqual(
+      beforeStages(event({ __typename: "MatchPieceMovedEvent" }), frame, -1),
+      [{ name: "wait", ms: 380, scale: "lead" }],
+    );
+  });
+
+  it("fast_shrinks_lead_and_hold_by_their_own_factors_and_none_drops_all", () => {
+    const stages = [
+      { name: "fly", ms: 400, scale: "lead" as const },
+      { name: "show", ms: 400, scale: "hold" as const },
+    ];
+    assert.deepEqual(
+      scaledStages(stages, "fast").map((part) => part.ms),
+      [200, 300],
+    );
+    assert.deepEqual(scaledStages(stages, "none"), []);
   });
 });
 
@@ -441,22 +555,131 @@ describe("justRolled", () => {
       typeof justRolled
     >[0];
 
-  it("first_step_waits_until_dice_stop", () => {
+  it("rolled_and_not_yet_stepped_is_just_rolled", () => {
     assert.equal(justRolled(frame(4, 4)), true);
-    assert.equal(
-      screenEventDurationMs(
-        { __typename: "MatchPieceMovedEvent", revision: 3 } as Parameters<
-          typeof screenEventDurationMs
-        >[0],
-        frame(4, 4),
-      ),
-      1200,
-    );
   });
 
   it("after_first_step_or_before_roll_is_not_just_rolled", () => {
     assert.equal(justRolled(frame(4, 3)), false);
     assert.equal(justRolled(frame(null, 0)), false);
+  });
+});
+
+describe("battleKey", () => {
+  const frame = (round: number, currentParticipant: number) =>
+    ({
+      round,
+      currentParticipant,
+      invasion: { card: { id: "fighter" }, position: { x: 2, y: 0 } },
+    }) as unknown as MatchFrame;
+
+  it("invading_back_the_same_tile_with_the_same_card_is_another_battle", () => {
+    assert.notEqual(battleKey(frame(3, 1)), battleKey(frame(4, 0)));
+    assert.equal(battleKey(frame(3, 1)), battleKey(frame(3, 1)));
+  });
+
+  it("no_invasion_has_no_key", () => {
+    assert.equal(
+      battleKey({ ...frame(1, 0), invasion: null } as MatchFrame),
+      null,
+    );
+  });
+});
+
+describe("battle item reveal", () => {
+  it("next_battle_step_waits_until_items_are_revealed", () => {
+    assert.equal(
+      shownMs({
+        __typename: "MatchBattleStartedEvent",
+        revision: 1,
+      } as unknown as PlayEvent),
+      BATTLE_ITEM_REVEAL_MS,
+    );
+  });
+});
+
+describe("dice stages", () => {
+  const frame = (faces: number[], currentParticipant = 1) =>
+    ({
+      dice: faces.reduce((sum, face) => sum + face, 0),
+      diceFaces: faces,
+      remainingSteps: faces.reduce((sum, face) => sum + face, 0),
+      currentParticipant,
+      battle: null,
+    }) as unknown as MatchFrame;
+  const event = (__typename: string, revision = 3) =>
+    ({ __typename, revision }) as unknown as PlayEvent;
+
+  it("roll_spins_lands_and_shows_the_result_in_order", () => {
+    assert.deepEqual(diceRollStages(), [
+      { stage: "spin", ms: DICE_SPIN_MS },
+      { stage: "land", ms: DICE_LAND_MS },
+      { stage: "result", ms: DICE_RESULT_MS },
+    ]);
+  });
+
+  it("spin_already_started_by_pressing_is_not_spun_again", () => {
+    assert.equal(diceRollStages(250)[0]?.ms, DICE_SPIN_MS - 250);
+    assert.equal(diceRollStages(DICE_SPIN_MS + 300)[0]?.ms, 0);
+  });
+
+  it("only_multiple_dice_are_merged_before_rising", () => {
+    assert.deepEqual(
+      diceWalkStages(1).map((part) => part.stage),
+      ["rise", "risen"],
+    );
+    assert.deepEqual(
+      diceWalkStages(2).map((part) => part.stage),
+      ["merge", "merged", "rise", "risen"],
+    );
+  });
+
+  it("result_is_shown_before_the_first_step_waits", () => {
+    assert.equal(
+      afterStages(event("MatchDiceRolledEvent"), undefined, null).reduce(
+        (sum, part) => sum + part.ms,
+        0,
+      ),
+      DICE_SPIN_MS + DICE_LAND_MS + DICE_RESULT_MS,
+    );
+  });
+
+  it("first_step_waits_for_merging_and_rising", () => {
+    const walk = DICE_MERGE_MS + DICE_MERGED_MS + DICE_RISE_MS + DICE_RISEN_MS;
+    assert.equal(
+      screenEventDurationMs(
+        event("MatchPieceMovedEvent"),
+        frame([2, 6]),
+        event("MatchDiceRolledEvent", 2),
+      ),
+      380 + walk + DICE_SPIN_MS + DICE_LAND_MS + DICE_RESULT_MS,
+    );
+    assert.deepEqual(
+      cardMotionPhases(event("MatchPieceMovedEvent"), frame([5]), 0).map(
+        (part) => part.phase,
+      ),
+      ["rise", "risen"],
+    );
+  });
+
+  it("own_roll_has_no_lead_because_the_dice_spins_from_the_press", () => {
+    const rolled = event("MatchDiceRolledEvent");
+    assert.equal(screenEventDurationMs(rolled, frame([], 0), null, 0), 0);
+    assert.equal(screenEventDurationMs(rolled, frame([], 1), null, 0), 400);
+  });
+
+  it("hold_after_own_roll_subtracts_the_spin_before_the_result_arrived", () => {
+    assert.deepEqual(
+      motionParts(
+        event("MatchPieceMovedEvent", 4),
+        frame([3], 0),
+        "normal",
+        event("MatchDiceRolledEvent"),
+        0,
+        200,
+      ).hold,
+      DICE_SPIN_MS - 200 + DICE_LAND_MS + DICE_RESULT_MS,
+    );
   });
 });
 
@@ -825,7 +1048,7 @@ describe("checkpointPassedShown", () => {
   });
 
   it("walking_waits_while_the_card_is_shown", () => {
-    assert.equal(holdAfterMs(passed), CHECKPOINT_SHOWN_MS);
+    assert.equal(shownMs(passed), CHECKPOINT_SHOWN_MS);
   });
 });
 
@@ -1036,9 +1259,6 @@ describe("conquest_stages", () => {
       [...CONQUEST_STAGES],
       ["zoom", "strike", "fall", "claim", "settle", "back"],
     );
-    assert.equal(
-      CONQUEST_STAGE_MS.reduce((sum, ms) => sum + ms, 0),
-      CONQUEST_HOLD_MS,
-    );
+    assert.equal(CONQUEST_STAGE_MS.length, CONQUEST_STAGES.length);
   });
 });

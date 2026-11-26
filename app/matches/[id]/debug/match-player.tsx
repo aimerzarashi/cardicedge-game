@@ -52,6 +52,7 @@ import {
   useMatchCreatureAsItem,
   useMatchSpell,
 } from "../actions";
+import { MatchActionAccepted } from "../match-action";
 import { MatchActionButton } from "../match-action-button";
 import { useMatchPlayback } from "../use-match-playback";
 import { BattleView } from "./battle-view";
@@ -1048,7 +1049,7 @@ export function MatchPlayer({
     setSelection(null);
     setPreview(null);
   }
-  const { frame, connected, shown, caughtUp } = useMatchPlayback({
+  const { frame, connected, shown, caughtUp, accepted } = useMatchPlayback({
     id,
     latest,
     base,
@@ -1069,71 +1070,73 @@ export function MatchPlayer({
   );
 
   return (
-    <div style={COLUMNS_STYLE}>
-      <div>
-        <BoardGrid
-          {...board}
-          legend="toggle"
-          tiles={board.tiles.map((tile) => {
-            const changed = frame.landElements.find(
-              (candidate) =>
-                candidate.position.x === tile.x &&
-                candidate.position.y === tile.y,
-            );
-            return changed && tile.__typename === "LandTile"
-              ? { ...tile, element: changed.element }
-              : tile;
-          })}
-          territories={territoryMarks(frame.territories)}
-          landLevels={frame.landLevels.map((land) => ({
-            ...land.position,
-            level: land.level,
-          }))}
-          pieces={participantPieces(frame.participants)}
-          selectable={selectable}
-          previewed={previewed}
-          onTile={(position) => {
-            if (selection) {
-              setSelection(selectTile(selection, position));
-            }
-          }}
-        />
-        <BattleView frame={frame} />
-      </div>
-      <div>
-        {caughtUp ? (
-          <Operations
-            id={id}
-            latest={latest}
-            operations={operations}
-            connected={connected}
-            selection={selection}
-            onSelect={setSelection}
-            stopped={stopped}
-            onPreview={setPreview}
+    <MatchActionAccepted value={accepted}>
+      <div style={COLUMNS_STYLE}>
+        <div>
+          <BoardGrid
+            {...board}
+            legend="toggle"
+            tiles={board.tiles.map((tile) => {
+              const changed = frame.landElements.find(
+                (candidate) =>
+                  candidate.position.x === tile.x &&
+                  candidate.position.y === tile.y,
+              );
+              return changed && tile.__typename === "LandTile"
+                ? { ...tile, element: changed.element }
+                : tile;
+            })}
+            territories={territoryMarks(frame.territories)}
+            landLevels={frame.landLevels.map((land) => ({
+              ...land.position,
+              level: land.level,
+            }))}
+            pieces={participantPieces(frame.participants)}
+            selectable={selectable}
+            previewed={previewed}
+            onTile={(position) => {
+              if (selection) {
+                setSelection(selectTile(selection, position));
+              }
+            }}
           />
-        ) : (
-          <p data-testid="match-replaying" style={{ margin: "0 0 0.5rem" }}>
-            再生しています…
-          </p>
-        )}
-        <FrameView frame={frame} roundLimit={roundLimit} />
-        {children}
-        <h2>描画したイベント</h2>
-        {shown.length === 0 ? (
-          <p>まだありません</p>
-        ) : (
-          <ol data-testid="match-events" style={LIST_STYLE}>
-            {[...shown]
-              .sort((a, b) => b.revision - a.revision)
-              .map((event) => (
-                <li key={event.revision}>
-                  {eventLine(event, names, chainChangesOf(event))}
-                </li>
-              ))}
-          </ol>
-        )}
+          <BattleView frame={frame} />
+        </div>
+        <div>
+          {caughtUp ? (
+            <Operations
+              id={id}
+              latest={latest}
+              operations={operations}
+              connected={connected}
+              selection={selection}
+              onSelect={setSelection}
+              stopped={stopped}
+              onPreview={setPreview}
+            />
+          ) : (
+            <p data-testid="match-replaying" style={{ margin: "0 0 0.5rem" }}>
+              再生しています…
+            </p>
+          )}
+          <FrameView frame={frame} roundLimit={roundLimit} />
+          {children}
+          <h2>描画したイベント</h2>
+          {shown.length === 0 ? (
+            <p>まだありません</p>
+          ) : (
+            <ol data-testid="match-events" style={LIST_STYLE}>
+              {[...shown]
+                .sort((a, b) => b.revision - a.revision)
+                .map((event) => (
+                  <li key={event.revision}>
+                    {eventLine(event, names, chainChangesOf(event))}
+                  </li>
+                ))}
+            </ol>
+          )}
+        </div>
       </div>
-    </div>
+    </MatchActionAccepted>
   );
 }
