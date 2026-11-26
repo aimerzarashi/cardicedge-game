@@ -815,6 +815,7 @@ describe("startFrame", () => {
         discardPile: [],
         lastingSpellEffect: null,
         passedCheckpoints: [],
+        laps: 0,
         rewardReceived: false,
         rewardCards: [],
       },

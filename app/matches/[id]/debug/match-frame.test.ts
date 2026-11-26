@@ -51,6 +51,7 @@ function participant(turnOrder: number) {
     lastingSpellEffect: null,
     turnOrder,
     passedCheckpoints: [],
+    laps: 0,
     rewardReceived: false,
     rewardCards: [],
   };
@@ -1009,7 +1010,7 @@ describe("applyEvent", () => {
     assert.equal(moved.phase, null);
   });
 
-  it("チェックポイントを通ると魔力が増えて記録され、周回で記録が消える", () => {
+  it("チェックポイントを通ると魔力が増えて記録され、周回で記録が消えて周回の数が 1 増える", () => {
     const passed = applyEvent(
       frame(),
       event("MatchCheckpointPassedEvent", {
@@ -1027,6 +1028,7 @@ describe("applyEvent", () => {
     );
     assert.equal(lapped.participants[1].magic, 1000);
     assert.deepEqual(lapped.participants[1].passedCheckpoints, []);
+    assert.equal(lapped.participants[1].laps, 1);
   });
 
   it("配置すると手札から抜けて魔力を払い、領地に変わった価値と通行料で出る", () => {

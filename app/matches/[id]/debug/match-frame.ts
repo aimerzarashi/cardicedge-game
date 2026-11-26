@@ -53,6 +53,8 @@ export type FrameParticipant = {
   lastingSpellEffect: FrameLastingSpellEffect | null;
   turnOrder: number;
   passedCheckpoints: Position[];
+  // この対戦で周回を終えた回数（チェックポイントの印は周回で空に戻るので、何周したかはこれで見る。game#147）
+  laps: number;
   rewardReceived: boolean;
   rewardCards: { name: string }[];
 };
@@ -620,6 +622,7 @@ function applyFact(
         ...participant,
         magic: participant.magic + magic,
         passedCheckpoints: [],
+        laps: participant.laps + 1,
       }));
     case "MatchLapCreatureHitPointsRecoveredEvent": {
       const { position, hitPoints } = event;
