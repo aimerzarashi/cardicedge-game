@@ -236,11 +236,12 @@ describe("spell_targeting", () => {
     assert.equal(view.confirm?.title, "炎の矢を使う");
   });
 
-  it("a_player_targeting_spell_offers_each_player_in_the_confirm", () => {
+  it("a_player_targeting_spell_offers_each_player_with_the_piece_number_in_the_confirm", () => {
+    // 同じ名前の相手も、駒の番号（席の番号 + 1）で見分けられる
     const choices = spell(
       [
         { index: 1, name: "ゴリガン" },
-        { index: 2, name: "炎の剣士" },
+        { index: 2, name: "ゴリガン" },
       ],
       [],
     );
@@ -253,7 +254,7 @@ describe("spell_targeting", () => {
     );
     assert.deepEqual(
       view.confirm?.options.map((option) => option.label),
-      ["ゴリガンに使う", "炎の剣士に使う"],
+      ["ゴリガン（駒 2）に使う", "ゴリガン（駒 3）に使う"],
     );
   });
 

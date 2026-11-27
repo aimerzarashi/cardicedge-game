@@ -929,18 +929,26 @@ describe("startFrame", () => {
     territories: [{ position: { x: 3, y: 0 } }],
     invasion: null,
     battle: null,
-    landLevels: [{ position: { x: 3, y: 0 }, level: 2 }],
-    landElements: [],
+    // 開いた時点の土地（レベルを上げ、属性も変えた後）
+    lands: [{ position: { x: 3, y: 0 }, level: 2, element: "WATER" }],
     outcome: null,
   } as unknown as Parameters<typeof startFrame>[0];
+  // 盤面は始めた時点の属性のまま返る（core#206）
+  const tiles = [
+    { __typename: "BaseTile", x: 0, y: 0 },
+    { __typename: "LandTile", x: 3, y: 0, element: "FIRE" },
+  ] as Parameters<typeof startFrame>[3];
 
   it("everyone_is_at_base_with_starting_magic_and_no_territories", () => {
-    const frame = startFrame(latest, { x: 0, y: 0 }, 600);
+    const frame = startFrame(latest, { x: 0, y: 0 }, 600, tiles);
     assert.equal(frame.revision, 0);
     assert.equal(frame.round, 1);
     assert.equal(frame.dice, null);
     assert.deepEqual(frame.territories, []);
-    assert.deepEqual(frame.landLevels, []);
+    // 土地はレベル 1 で、属性は始めた時点の盤面のもの
+    assert.deepEqual(frame.lands, [
+      { position: { x: 3, y: 0 }, level: 1, element: "FIRE" },
+    ]);
     for (const participant of frame.participants) {
       assert.deepEqual(participant.position, { x: 0, y: 0 });
       assert.equal(participant.magic, 600);
@@ -951,7 +959,7 @@ describe("startFrame", () => {
   });
 
   it("first_in_turn_order_starts_with_empty_hands_filled_by_the_dealt_event", () => {
-    const frame = startFrame(latest, { x: 0, y: 0 }, 600);
+    const frame = startFrame(latest, { x: 0, y: 0 }, 600, tiles);
     assert.equal(frame.currentParticipant, 1);
     // 手札は配った出来事（hands）で入るので、空から始める（game#134）
     assert.deepEqual(
@@ -1182,11 +1190,11 @@ describe("inspectedPanel", () => {
       {
         position: { x: 2, y: 0 },
         owner: 0,
-        level: 2,
         toll: 120,
         creature: { id: 3, hitPoints: 25, card: dragon },
       },
     ],
+    lands: [{ position: { x: 2, y: 0 }, level: 2, element: "FIRE" }],
   } as unknown as Parameters<typeof inspectedPanel>[1];
 
   it("territory_shows_owner_level_current_hit_points_and_toll", () => {

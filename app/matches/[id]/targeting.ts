@@ -721,8 +721,9 @@ function decisionOf(
           : null,
         {
           hand: handIndex,
+          // 同じ名前の相手（NPC のアバターは同じものを何人でも選べる）を見分けるため、盤面の駒と同じ番号を添える
           options: spell.targets.map((player) =>
-            send(`${player.name}に使う`, {
+            send(`${player.name}（駒 ${player.index + 1}）に使う`, {
               action: "spell",
               handIndex,
               target: player.index,

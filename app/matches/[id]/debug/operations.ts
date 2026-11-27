@@ -49,12 +49,13 @@ export const matchDebugQuery = graphql(`
             y
           }
         }
-        landLevels {
+        lands {
           position {
             x
             y
           }
           level
+          element
         }
         levelUpChoices {
           position {
@@ -103,7 +104,6 @@ export const matchDebugQuery = graphql(`
             y
           }
           owner
-          level
           value
           toll
           relinquishMagic

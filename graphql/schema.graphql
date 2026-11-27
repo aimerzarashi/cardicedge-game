@@ -1761,7 +1761,7 @@ type Match {
 	"""
 	rules: MatchPlayRules!
 	"""
-	盤面（始めた時点の写し）
+	盤面（始めた時点の写し。対戦の中で変えた土地の今の属性は lands）
 	"""
 	board: MatchBoard!
 	"""
@@ -1825,9 +1825,9 @@ type Match {
 	"""
 	relinquishChoices: [BoardPosition!]!
 	"""
-	レベルを上げた土地（空き地を含む。上げた順。無い土地はレベル 1。レベルは領地ではなく土地のもので、クリーチャーがいなくなっても残る）
+	盤面のすべての土地の今のレベルと属性（盤面の並び）
 	"""
-	landLevels: [MatchLandLevel!]!
+	lands: [MatchLand!]!
 	"""
 	今の番の人が選べるレベルアップ（PLACING・INVADING・TERRITORY_COMMANDING のときだけ中身がある。手持ちの魔力で払える分だけ）
 	"""
@@ -3190,6 +3190,23 @@ type MatchItemUsedEvent implements MatchEvent {
 	cost: Int!
 }
 """
+土地 1 つの今の状態
+"""
+type MatchLand {
+	"""
+	土地の位置
+	"""
+	position: BoardPosition!
+	"""
+	レベル（1 始まり。レベルは領地ではなく土地のもので、クリーチャーがいなくなっても残る。手放すと 1 に戻る）
+	"""
+	level: Int!
+	"""
+	今の属性（対戦の中で変えたら変えた後の属性）
+	"""
+	element: BoardTileElement!
+}
+"""
 領地コマンドを使える自分の領地の土地の属性を変えた（土地のレベルとクリーチャーはそのまま）
 """
 type MatchLandElementChangedEvent implements MatchEvent {
@@ -3229,19 +3246,6 @@ type MatchLandElementChangedEvent implements MatchEvent {
 	払った魔力の根拠の、実際に掛けた倍率（複属性の土地からは安い倍率）
 	"""
 	multiplier: Int!
-}
-"""
-土地のレベル
-"""
-type MatchLandLevel {
-	"""
-	土地の位置
-	"""
-	position: BoardPosition!
-	"""
-	レベル（2 以上）
-	"""
-	level: Int!
 }
 """
 領地コマンドを使える自分の領地のレベルを上げた
@@ -4064,10 +4068,6 @@ type MatchTerritory {
 	そこにいるクリーチャー
 	"""
 	creature: MatchPlacedCreature!
-	"""
-	土地のレベル（1 始まり）
-	"""
-	level: Int!
 	"""
 	土地の今の価値（基本の値 × レベルの倍率 × 連鎖の倍率。端数は切り捨て）
 	"""

@@ -1,10 +1,13 @@
 // 対戦の画面（game#117）の、フレームと選べる操作から表示を決める純粋な関数。.tsx は Node が読めず単体テストにできないため、ここに出す
 import type { MatchPhase } from "@/graphql/graphql";
+import type { Tile } from "../../boards/board-layout.ts";
 import type { CardInput } from "../../cards/card-face.ts";
 import { MATCH_PHASE_LABELS } from "../../messages.ts";
+import { initialLands } from "../match-view.ts";
 import {
   eventDurationMs,
   type FrameCard,
+  landLevelAt,
   type MatchFrame,
   type PlayEvent,
 } from "./debug/match-frame.ts";
@@ -778,6 +781,7 @@ export function startFrame(
   latest: MatchFrame,
   base: { x: number; y: number },
   startingMagic: number,
+  tiles: Tile[],
 ): MatchFrame {
   const first = latest.participants
     .map((participant, seat) => ({ seat, turn: participant.turnOrder }))
@@ -807,8 +811,8 @@ export function startFrame(
     territories: [],
     invasion: null,
     battle: null,
-    landLevels: [],
-    landElements: [],
+    // 盤面のマスは始めた時点の属性のまま返るので、そこから始めて属性を変えた出来事を当てる（core#206）
+    lands: initialLands(tiles),
     outcome: null,
   };
 }
@@ -1046,7 +1050,7 @@ export function inspectedPanel(
     kind: "territory",
     key: `territory-${target.x}-${target.y}-${territory.creature.id}`,
     title: "領地のクリーチャー",
-    note: `${owner}の領地・レベル ${territory.level}・HP ${territory.creature.hitPoints}${maximum === undefined ? "" : ` / ${maximum}`}・通行料 ${territory.toll}`,
+    note: `${owner}の領地・レベル ${landLevelAt(frame, territory.position)}・HP ${territory.creature.hitPoints}${maximum === undefined ? "" : ` / ${maximum}`}・通行料 ${territory.toll}`,
     card: territory.creature.card,
   };
 }

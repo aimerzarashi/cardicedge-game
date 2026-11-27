@@ -25,11 +25,13 @@ import {
 import { chainChangesOf, eventLine } from "../../match-events";
 import {
   currentTurnText,
+  landLevelMarks,
   participantPieces,
   participantRows,
   reviewRows,
   roundText,
   territoryMarks,
+  tilesWithLands,
   winnerNames,
 } from "../../match-view";
 import {
@@ -56,7 +58,7 @@ import { MatchActionAccepted } from "../match-action";
 import { MatchActionButton } from "../match-action-button";
 import { useMatchPlayback } from "../use-match-playback";
 import { BattleView } from "./battle-view";
-import type { FrameCard, MatchFrame } from "./match-frame";
+import { type FrameCard, landLevelAt, type MatchFrame } from "./match-frame";
 import {
   choicesAt,
   previewedTiles,
@@ -1017,7 +1019,8 @@ function FrameView({
                 {territory.creature.card.name}
               </Link>
               （AT {territory.creature.card.attack}・HP{" "}
-              {territory.creature.hitPoints}）レベル {territory.level}
+              {territory.creature.hitPoints}）レベル{" "}
+              {landLevelAt(frame, territory.position)}
               ・価値 {territory.value}・通行料 {territory.toll}
             </li>
           ))}
@@ -1082,21 +1085,9 @@ export function MatchPlayer({
           <BoardGrid
             {...board}
             legend="toggle"
-            tiles={board.tiles.map((tile) => {
-              const changed = frame.landElements.find(
-                (candidate) =>
-                  candidate.position.x === tile.x &&
-                  candidate.position.y === tile.y,
-              );
-              return changed && tile.__typename === "LandTile"
-                ? { ...tile, element: changed.element }
-                : tile;
-            })}
+            tiles={tilesWithLands(board.tiles, frame.lands)}
             territories={territoryMarks(frame.territories)}
-            landLevels={frame.landLevels.map((land) => ({
-              ...land.position,
-              level: land.level,
-            }))}
+            landLevels={landLevelMarks(frame.lands)}
             pieces={participantPieces(frame.participants)}
             selectable={selectable}
             previewed={previewed}
