@@ -269,6 +269,7 @@ export function MatchScreenView({
   myIndex,
   roomId,
   starting = false,
+  debugScreen = false,
 }: {
   id: string;
   latest: MatchFrame;
@@ -283,6 +284,8 @@ export function MatchScreenView({
   roomId: string | null;
   // 部屋の準備完了から移ってきた（対戦を始めたところ）。始まりの発表を出す
   starting?: boolean;
+  // デバッグの画面を開ける環境か（lib/match-debug.ts。無効ならリンクを出さない。game#135）
+  debugScreen?: boolean;
 }) {
   // 演出の速さ（自分の番とほかの人の番で別々）。見ている人の好みなので、その人のブラウザに残す
   const [speeds, setSpeeds] = useState<MotionSpeeds>(DEFAULT_MOTION_SPEEDS);
@@ -2170,9 +2173,11 @@ export function MatchScreenView({
                 </select>
               </label>
             </span>
-            <Link className={styles.smallLink} href={`/matches/${id}/debug`}>
-              デバッグの画面へ
-            </Link>
+            {debugScreen && (
+              <Link className={styles.smallLink} href={`/matches/${id}/debug`}>
+                デバッグの画面へ
+              </Link>
+            )}
           </div>
         </div>
 

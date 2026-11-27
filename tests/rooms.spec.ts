@@ -1,4 +1,4 @@
-import { login, seedPlayer, signUpAndVerify } from "./account";
+import { login, signUpAndVerify } from "./account";
 import { expect, test } from "./fixtures";
 import {
   decideNpcSeat,
@@ -75,11 +75,11 @@ test("部屋を作り、席・対戦ルール・席の選択を決めて公開�
 
 // 始まった対戦の始めの状態は、参加者の詳しい欄があるデバッグの画面で確かめる（部屋の流れと分けたのは、1 本では手順が多く、
 // 負荷が高いときにテストの上限を超えたため。game#140）
-test("準備完了で始まった対戦は、始めの状態がデバッグの画面に出て、参加していないプレイヤーには見つからない", async ({
+test("準備完了で始まった対戦は、始めの状態がデバッグの画面に出て、無い対戦は見つからない", async ({
   page,
   request,
 }) => {
-  const matchUrl = await startMatch(page, request, "room-match");
+  await startMatch(page, request, "room-match");
   await openDebugScreen(page);
   await expect(page.getByTestId("match-round")).toHaveText("ラウンド 1 / 30");
   // 順番は core が決めるため、今の番は 2 人のどちらか、参加者の一覧（順番に並ぶ）は 2 人そろい今の番の印が 1 つあることだけを確かめる
@@ -120,12 +120,8 @@ test("準備完了で始まった対戦は、始めの状態がデバッグの�
     page.getByRole("button", { name: "(0, 0) のマス 拠点 駒 1" }),
   ).toBeVisible();
 
-  // 参加していないプレイヤーには、対戦の存在を明かさず「見つからない」になる。形の違う ID も同じ
-  await page.goto("/");
-  await page.getByRole("button", { name: "ログアウトする" }).click();
-  await login(page, seedPlayer.email, seedPlayer.password);
-  await expect(page.getByTestId("player-email")).toHaveText(seedPlayer.email);
-  await page.goto(matchUrl);
+  // 無い対戦は「見つからない」になる。形の違う ID も同じ（参加していないプレイヤーも読めることは match-debug.spec.ts。core#214）
+  await page.goto("/matches/00000000-0000-4000-8000-000000000000/debug");
   await expect(page.getByText("この対戦は見つかりません")).toBeVisible();
   await page.goto("/matches/not-a-uuid/debug");
   await expect(page.getByText("この対戦は見つかりません")).toBeVisible();
