@@ -136,6 +136,7 @@ import {
   prefetchRequests,
   withCourse,
 } from "./path-course-cache";
+import { CheckpointFlagIcon, DeckIcon, HandIcon } from "./plate-icons";
 import { readRoute } from "./read-route";
 import { TargetConfirm } from "./target-confirm";
 import {
@@ -1729,25 +1730,14 @@ export function MatchScreenView({
                             : null,
                         ).map((mark) => (
                           // 旗の形（チェックポイントの印。旗の中のマークは、チェックポイントのマスにマークが付いたら足す。2026-11-22 オーナー）
-                          <svg
+                          <CheckpointFlagIcon
                             key={`${mark.x}-${mark.y}`}
                             className={styles.checkpoint}
-                            data-passed={mark.passed || undefined}
-                            data-just={
-                              (mark.just && motion !== "none") || undefined
-                            }
-                            viewBox="0 0 12 14"
-                            aria-hidden
-                          >
-                            <path
-                              className={styles.checkpointPole}
-                              d="M2 1v12"
-                            />
-                            <path
-                              className={styles.checkpointFlag}
-                              d="M2.5 1.5h8l-2 3 2 3h-8z"
-                            />
-                          </svg>
+                            poleClassName={styles.checkpointPole}
+                            flagClassName={styles.checkpointFlag}
+                            passed={mark.passed}
+                            just={mark.just && motion !== "none"}
+                          />
                         ))}
                       </span>
                       <span className={styles.magic}>
@@ -1769,29 +1759,7 @@ export function MatchScreenView({
                         className={styles.handCount}
                         data-testid="name-tag-hand"
                       >
-                        <svg
-                          className={styles.pileIcon}
-                          viewBox="0 0 16 18"
-                          aria-hidden
-                        >
-                          <rect
-                            x="2.5"
-                            y="3"
-                            width="8"
-                            height="12"
-                            rx="1.2"
-                            transform="rotate(-15 6.5 15)"
-                          />
-                          <rect x="4" y="2.5" width="8" height="12" rx="1.2" />
-                          <rect
-                            x="5.5"
-                            y="3"
-                            width="8"
-                            height="12"
-                            rx="1.2"
-                            transform="rotate(15 9.5 15)"
-                          />
-                        </svg>
+                        <HandIcon className={styles.pileIcon} />
                         <span className={styles.pileLabel}>手札</span>
                         {participant.hand.length}
                       </span>
@@ -1801,21 +1769,7 @@ export function MatchScreenView({
                         data-deck-of={index}
                         data-testid="name-tag-deck"
                       >
-                        <svg
-                          className={styles.pileIcon}
-                          viewBox="0 0 16 18"
-                          aria-hidden
-                        >
-                          <rect x="5" y="1.5" width="9" height="13" rx="1.2" />
-                          <rect
-                            x="2.5"
-                            y="3.5"
-                            width="9"
-                            height="13"
-                            rx="1.2"
-                          />
-                          <path d="M7 6.5 9.5 10 7 13.5 4.5 10z" />
-                        </svg>
+                        <DeckIcon className={styles.pileIcon} />
                         <span className={styles.pileLabel}>山札</span>
                         {participant.drawPileCount}
                       </span>

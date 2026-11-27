@@ -83,10 +83,16 @@ export function MatchDebugControls({
         <div className={styles.actions}>
           {/* 止めた時点のまま見比べられるよう、別のタブで開く */}
           <Link
-            href={`/matches/${id}/debug?at=${frame.revision}`}
+            href={`/matches/${id}/debug/state?at=${frame.revision}`}
             target="_blank"
           >
-            この時点のデバッグの画面を開く
+            この時点の状態を開く
+          </Link>
+          <Link
+            href={`/matches/${id}/debug/stats?at=${frame.revision}`}
+            target="_blank"
+          >
+            この時点の成績を開く
           </Link>
           {/* 対戦が始まった時点（版 0）の状態へ飛ぶ。閉じた後は帯から 1 つずつ・自動で再生できる（2026-11-27 オーナー） */}
           <button

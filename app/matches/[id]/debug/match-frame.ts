@@ -76,6 +76,8 @@ export type FrameLand = {
 export type FrameTerritory = {
   position: Position;
   owner: number;
+  // 連鎖の数（core が数えた値。開いた時点は match(id)、その後は出来事の changes で変わる。game#135）
+  chainCount: number;
   value: number;
   toll: number;
   creature: {
@@ -459,6 +461,7 @@ function newTerritory(
   return {
     position,
     owner,
+    chainCount: 0,
     value: 0,
     toll: 0,
     creature,
@@ -666,7 +669,8 @@ function applyFact(
           {
             position,
             owner: seat,
-            // 価値と通行料は続けて当てる changes の値で決まる
+            // 連鎖の数・価値・通行料は続けて当てる changes の値で決まる
+            chainCount: 0,
             value: 0,
             toll: 0,
             creature: {
@@ -1141,7 +1145,12 @@ function withChanges(
         samePosition(candidate.position, territory.position),
       );
       return found
-        ? { ...territory, value: found.value, toll: found.toll }
+        ? {
+            ...territory,
+            value: found.value,
+            toll: found.toll,
+            chainCount: found.chainCount,
+          }
         : territory;
     }),
   };
