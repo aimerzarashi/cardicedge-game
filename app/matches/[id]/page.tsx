@@ -52,7 +52,10 @@ export default async function MatchPage({
       break;
   }
   const playerId = player.ok ? player.data.id : "";
-  const { latest, operations, base, board } = matchScreenData(match, playerId);
+  const { latest, operations, base, board, origin } = matchScreenData(
+    match,
+    playerId,
+  );
 
   return (
     <MatchScreenView
@@ -60,7 +63,7 @@ export default async function MatchPage({
       latest={latest}
       operations={operations}
       roundLimit={match.rules.roundLimit}
-      startingMagic={match.rules.startingMagic}
+      origin={origin}
       base={base}
       board={board}
       myIndex={match.participants.findIndex(

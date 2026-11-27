@@ -9,6 +9,7 @@ import {
   openNewRoom,
   playMatchToEnd,
   seatItem,
+  startMatch,
 } from "./room-flow";
 
 test("対戦の画面の操作だけでラウンドの上限まで進めると、操作が消えて勝った人と理由が出て、戦利品を受け取ったあと部屋で続けて 2 戦目を遊び、終えると休止中で一覧に残り、開いて再開すると準備中に戻る", async ({
@@ -275,4 +276,86 @@ test("自分が参加しない全員 NPC の部屋では、NPC どうしの対�
   await expect(matchOperations(page)).toHaveCount(0);
   await page.getByRole("link", { name: "部屋に戻る" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("次を決める");
+});
+
+test("対戦の画面のデバッグで再生を止め、選んだ出来事の直前から 1 つずつ・自動で再生し直し、止めた時点のデバッグの画面を開き、最初から再生し直して、最新に戻れる", async ({
+  page,
+  request,
+  context,
+}) => {
+  test.setTimeout(90_000);
+  await startMatch(page, request, "match-debug-dialog");
+  const screen = page.getByTestId("match-screen");
+  const played = () => screen.getAttribute("data-played-revision");
+  // 始まりの 4 つ（作った・順番・山札・配った）までは必ず当たっている
+  await expect
+    .poll(async () => Number(await played()))
+    .toBeGreaterThanOrEqual(4);
+
+  // 押すと再生が止まり、ダイアログに止めた位置の印が出る
+  await page.getByRole("button", { name: "デバッグ", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "デバッグ" });
+  await expect(dialog).toBeVisible();
+  const stoppedAt = await played();
+  await expect(dialog.locator("li[data-here]")).toContainText(
+    `版 ${stoppedAt} `,
+  );
+
+  // 版 2 を選ぶと、その直前（版 1）の状態に飛んでダイアログが閉じ、次に再生する出来事が帯に出る
+  await dialog
+    .getByTestId("match-debug-events")
+    .getByRole("button", { name: /^版 2 / })
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect(screen).toHaveAttribute("data-played-revision", "1");
+  const now = page.getByTestId("match-debug-now");
+  await expect(now).toContainText("次に再生: 版 2 ");
+  // デバッグの間は、操作のメニューと「再生しています」を出さない
+  await expect(page.getByTestId("match-replaying")).toHaveCount(0);
+
+  // 1 つ進めると、その出来事を当てて止まる
+  await page.getByRole("button", { name: "1 つ進める" }).click();
+  await expect(screen).toHaveAttribute("data-played-revision", "2");
+  await expect(now).toContainText("止めています: 版 2 ");
+
+  // 自動で再生すると進み、止めるとそこで止まる
+  await page.getByRole("button", { name: "自動で再生する" }).click();
+  await expect
+    .poll(async () => Number(await played()))
+    .toBeGreaterThanOrEqual(4);
+  await page.getByRole("button", { name: "止める" }).click();
+  const paused = await played();
+  await expect(now).toContainText(`止めています: 版 ${paused} `);
+
+  // もう一度開くと、止めた位置に印が付き、その時点のデバッグの画面を別のタブで開ける
+  await page.getByRole("button", { name: "デバッグ", exact: true }).click();
+  await expect(dialog.locator("li[data-here]")).toContainText(`版 ${paused} `);
+  const [tab] = await Promise.all([
+    context.waitForEvent("page"),
+    dialog
+      .getByRole("link", { name: "この時点のデバッグの画面を開く" })
+      .click(),
+  ]);
+  await expect(tab.getByTestId("match-debug-at")).toContainText(
+    `版 ${paused} の時点で止めています`,
+  );
+  await expect(tab.getByTestId("match-frame")).toHaveAttribute(
+    "data-revision",
+    String(paused),
+  );
+  await tab.close();
+
+  // 最初から再生すると、対戦が始まった時点（版 0）に飛び、次に再生する出来事は版 1
+  await dialog.getByRole("button", { name: "最初から再生する" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(screen).toHaveAttribute("data-played-revision", "0");
+  await expect(now).toContainText("次に再生: 版 1 ");
+
+  // 最新に戻ると、帯が消えて普段の再生に戻る
+  await page.getByRole("button", { name: "デバッグ", exact: true }).click();
+  await dialog.getByRole("button", { name: "最新に戻る" }).click();
+  await expect(page.getByTestId("match-debug-bar")).toHaveCount(0);
+  await expect
+    .poll(async () => Number(await played()))
+    .toBeGreaterThanOrEqual(Number(stoppedAt));
 });

@@ -2,6 +2,7 @@ import type { MatchDebugQuery } from "@/graphql/graphql";
 import { isMyTurn, isWatching } from "../match-view";
 import type { MatchFrame } from "./debug/match-frame";
 import type { MatchPlayerOperations } from "./debug/match-player";
+import { startFrame } from "./match-screen";
 
 export type LoadedMatch = Extract<
   MatchDebugQuery["match"],
@@ -120,16 +121,24 @@ export function matchScreenData(match: LoadedMatch, playerId: string) {
     rewardPacks: match.rewardPacks,
   };
   const base = match.board.tiles.find((tile) => tile.__typename === "BaseTile");
+  const basePosition = { x: base?.x ?? 0, y: base?.y ?? 0 };
 
   return {
     latest,
     operations,
-    base: { x: base?.x ?? 0, y: base?.y ?? 0 },
+    base: basePosition,
     board: {
       width: match.board.width,
       height: match.board.height,
       tiles: match.board.tiles,
       pairs: match.board.pairs,
     },
+    // 対戦が始まった時点のフレーム（始まりから再生するときと、デバッグで開いた時点より前の版へ飛ぶときの起点）
+    origin: startFrame(
+      latest,
+      basePosition,
+      match.rules.startingMagic,
+      match.board.tiles,
+    ),
   };
 }

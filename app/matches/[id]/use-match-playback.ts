@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { mergeShown, splitEvents } from "../match-events";
 import {
   applyEvent,
@@ -10,6 +10,7 @@ import {
   type PlayEvent,
 } from "./debug/match-frame";
 import { watchProgress } from "./debug/watch-progress";
+import { frameAtRevision } from "./match-screen";
 import { readRoute } from "./read-route";
 
 const LOAD_RETRY_MS = 2000;
@@ -35,6 +36,8 @@ export function useMatchPlayback({
   durationOf = (event) => ({ lead: eventDurationMs(event), hold: 0 }),
   startFrom = null,
   paused = false,
+  origin = null,
+  seekTo = null,
 }: {
   id: string;
   latest: MatchFrame;
@@ -52,6 +55,10 @@ export function useMatchPlayback({
   startFrom?: MatchFrame | null;
   // 再生を止めておく（対戦の画面の始まりの発表の間）。外れたら、次の出来事の待ちを測り始める
   paused?: boolean;
+  // 対戦が始まった時点のフレーム（デバッグで開いた時点より前の版へ飛ぶときに、ここから当て直す。game#135）
+  origin?: MatchFrame | null;
+  // 開いたらこの版の状態へ飛んで止める（デバッグの画面を、止めた時点の版で開いたとき。game#135）
+  seekTo?: number | null;
 }) {
   const router = useRouter();
   const [frame, setFrame] = useState(startFrom ?? latest);
@@ -77,6 +84,12 @@ export function useMatchPlayback({
   // 通った操作で送った版（match-action.ts）。その版より後のイベントが届くまでは、SSE の知らせを待たずに読み、追いついていない
   // とする（操作は画面を作り直さずに返すので、latest は古い版のまま。届く前に追いついたとすると、押した操作がもう一度出る）
   const [accepted, setAccepted] = useState(-1);
+  // デバッグ（game#135）。デバッグの間は、止める・1 つ進める・自動で再生するを手で決め、操作のメニューを出さない（caughtUp に
+  // しない）。届いたイベントは続きとして待ち行列に溜め、「最新に戻る」で普段の再生に戻る
+  const [debugging, setDebugging] = useState(false);
+  const [debugPaused, setDebugPaused] = useState(false);
+  // 止めている間に、次の 1 つだけ当てる（演出の待ちはふだんどおりに置く）
+  const [stepping, setStepping] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -124,7 +137,7 @@ export function useMatchPlayback({
   const appliedAt = useRef(0);
   useEffect(() => {
     const head = queue[0];
-    if (!head || paused) {
+    if (!head || paused || (debugging && debugPaused && !stepping)) {
       due.current = null;
       return;
     }
@@ -145,6 +158,7 @@ export function useMatchPlayback({
         );
         setLast(head);
         setShown((current) => mergeShown(current, [head]));
+        setStepping(false);
         if (queue.length === 1) {
           router.refresh();
         }
@@ -152,10 +166,59 @@ export function useMatchPlayback({
       Math.max(0, due.current.at - performance.now()),
     );
     return () => clearTimeout(timer);
-  }, [queue, base, router, durationOf, frame, last, resync, paused]);
+  }, [
+    queue,
+    base,
+    router,
+    durationOf,
+    frame,
+    last,
+    resync,
+    paused,
+    debugging,
+    debugPaused,
+    stepping,
+  ]);
+
+  // 受け取ったイベントのすべて（当てたものと、待ち行列のもの）を版の順に
+  // （描き直すたびに並べ直すと、長い対戦（3,000 件超）で普段の再生も重くなるため、受け取ったものが変わったときだけ並べる）
+  const allEvents = useMemo(
+    () => [...mergeShown(shown, queue)].sort((a, b) => a.revision - b.revision),
+    [shown, queue],
+  );
+  // 指定した版まで当てた状態にして止める。それより後は待ち行列に戻し、続きとして 1 つずつ・自動で再生できる
+  const seek = (revision: number) => {
+    const all = allEvents;
+    setFrame(
+      frameAtRevision(
+        revision,
+        all,
+        latest,
+        origin ?? startFrom ?? latest,
+        base,
+      ),
+    );
+    setShown(all.filter((event) => event.revision <= revision));
+    setQueue(all.filter((event) => event.revision > revision));
+    setPrevious(null);
+    setLast(null);
+    due.current = null;
+    appliedAt.current = performance.now();
+    setDebugging(true);
+    setDebugPaused(true);
+    setStepping(false);
+  };
+  // デバッグの画面を止めた時点の版で開いたときは、その版まで受け取ってから飛ぶ（1 回だけ）
+  const sought = useRef(false);
+  useEffect(() => {
+    if (seekTo === null || sought.current || fetched < seekTo) return;
+    sought.current = true;
+    seek(seekTo);
+  });
 
   // 再生が最新の版に届くまで、操作は出さない（コマが着く前に次の操作をさせないため）
   const caughtUp =
+    !debugging &&
     queue.length === 0 &&
     frame.revision === latest.revision &&
     latest.revision > accepted;
@@ -176,5 +239,43 @@ export function useMatchPlayback({
       setAccepted((current) => Math.max(current, revision)),
     last,
     next: queue[0] ?? null,
+    debug: {
+      debugging,
+      paused: debugging && debugPaused,
+      // 1 つ進めるを押してから、その出来事を当てるまで（演出の待ちの間）
+      stepping,
+      // 受け取ったイベントのすべて（デバッグのダイアログのログ）
+      events: allEvents,
+      // 今の位置で止める（デバッグのボタン）
+      pause: () => {
+        setDebugging(true);
+        setDebugPaused(true);
+      },
+      seek,
+      step: () => setStepping(true),
+      play: () => setDebugPaused(false),
+      // 普段の再生に戻る。受け取った最後の版まで一気に当てる
+      resume: () => {
+        const all = allEvents;
+        const newest = all.at(-1)?.revision ?? frame.revision;
+        setFrame(
+          frameAtRevision(
+            newest,
+            all,
+            latest,
+            origin ?? startFrom ?? latest,
+            base,
+          ),
+        );
+        setShown(all);
+        setQueue([]);
+        setPrevious(null);
+        setLast(null);
+        setDebugging(false);
+        setDebugPaused(false);
+        setStepping(false);
+        router.refresh();
+      },
+    },
   };
 }

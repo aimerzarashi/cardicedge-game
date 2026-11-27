@@ -1038,6 +1038,8 @@ export function MatchPlayer({
   roundLimit,
   base,
   board,
+  origin,
+  seekTo,
   children,
 }: {
   id: string;
@@ -1046,6 +1048,10 @@ export function MatchPlayer({
   roundLimit: number;
   base: { x: number; y: number };
   board: Omit<ComponentProps<typeof BoardGrid>, "pieces" | "territories">;
+  // 対戦が始まった時点のフレーム（止めた版が開いた時点より前のとき、ここから当て直す）
+  origin: MatchFrame;
+  // 対戦の画面のデバッグで止めた版（game#135）。その版まで当てた状態で止めて見せる
+  seekTo: number | null;
   children: ReactNode;
 }) {
   // 選んでいる途中のことは、対戦が進んだら捨てる（前の版の選択肢で送らないため）
@@ -1058,11 +1064,14 @@ export function MatchPlayer({
     setSelection(null);
     setPreview(null);
   }
-  const { frame, connected, shown, caughtUp, accepted } = useMatchPlayback({
-    id,
-    latest,
-    base,
-  });
+  const { frame, connected, shown, caughtUp, accepted, debug } =
+    useMatchPlayback({
+      id,
+      latest,
+      base,
+      origin,
+      seekTo,
+    });
   const selectable = caughtUp
     ? selectableTerritories(selection, operations)
     : [];
@@ -1111,6 +1120,13 @@ export function MatchPlayer({
               stopped={stopped}
               onPreview={setPreview}
             />
+          ) : debug.debugging ? (
+            <p data-testid="match-debug-at" style={{ margin: "0 0 0.5rem" }}>
+              版 {frame.revision}{" "}
+              の時点で止めています（照会用。操作はできません）。{" "}
+              {/* 止めた状態を持ち越さないよう、ページごと読み直す */}
+              <a href={`/matches/${id}/debug`}>最新の状態を見る</a>
+            </p>
           ) : (
             <p data-testid="match-replaying" style={{ margin: "0 0 0.5rem" }}>
               再生しています…

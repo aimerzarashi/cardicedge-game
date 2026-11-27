@@ -21,6 +21,7 @@ import {
   closesUpBefore,
   closeUpPosition,
   conquestShown,
+  DEBUG_LOG_CHUNK,
   DICE_LAND_MS,
   DICE_MERGE_MS,
   DICE_MERGED_MS,
@@ -28,8 +29,10 @@ import {
   DICE_RISE_MS,
   DICE_RISEN_MS,
   DICE_SPIN_MS,
+  debugLogRows,
   diceRollStages,
   diceWalkStages,
+  frameAtRevision,
   frameCardInput,
   headingsFromEvents,
   inspectedPanel,
@@ -40,6 +43,8 @@ import {
   magicText,
   motionParts,
   motionSpeedFor,
+  olderDebugLogCursor,
+  openingDebugLogCursor,
   othersHandPick,
   RELINQUISH_STAGE_MS,
   RELINQUISH_STAGES,
@@ -1353,5 +1358,98 @@ describe("conquest_stages", () => {
       ["zoom", "windup", "dash", "impact", "knock", "claim", "cheer", "back"],
     );
     assert.equal(CONQUEST_STAGE_MS.length, CONQUEST_STAGES.length);
+  });
+});
+
+describe("frameAtRevision", () => {
+  // 駒の位置だけが変わる出来事で、どこから当てたかを見分ける
+  const frameOf = (revision: number, x: number) =>
+    ({
+      revision,
+      remainingSteps: 10,
+      participants: [{ position: { x, y: 0 } }],
+      territories: [],
+      invasion: null,
+      battle: null,
+      lands: [],
+    }) as unknown as MatchFrame;
+  const moved = (revision: number, x: number) =>
+    ({
+      __typename: "MatchPieceMovedEvent",
+      revision,
+      participant: 0,
+      to: { x, y: 0 },
+      changes: { totalMagics: [], territoryValues: [] },
+    }) as unknown as PlayEvent;
+  const origin = frameOf(0, 0);
+  const latest = frameOf(3, 30);
+  // 開いた時点（版 3）の駒は 30 にいる。版 1〜3 の出来事は、始まりから当てると 1・2・3 に動かす
+  const events = [
+    moved(5, 5),
+    moved(1, 1),
+    moved(4, 4),
+    moved(2, 2),
+    moved(3, 3),
+  ];
+  const base = { x: 0, y: 0 };
+
+  it("before_the_opened_revision_replays_from_the_start_of_the_match", () => {
+    const frame = frameAtRevision(2, events, latest, origin, base);
+    assert.equal(frame.revision, 2);
+    assert.deepEqual(frame.participants[0].position, { x: 2, y: 0 });
+  });
+
+  it("at_or_after_the_opened_revision_applies_on_top_of_the_opened_frame_in_revision_order", () => {
+    // 開いた時点のフレームは、始まりのフレームが持てない値（手札の中身等）を正しく持つので、そこから当てる
+    assert.deepEqual(
+      frameAtRevision(3, events, latest, origin, base).participants[0].position,
+      { x: 30, y: 0 },
+    );
+    const frame = frameAtRevision(5, events, latest, origin, base);
+    assert.equal(frame.revision, 5);
+    assert.deepEqual(frame.participants[0].position, { x: 5, y: 0 });
+  });
+
+  it("zero_is_the_start_of_the_match", () => {
+    assert.equal(frameAtRevision(0, events, latest, origin, base), origin);
+  });
+});
+
+describe("debug log cursor", () => {
+  // 版 1〜120 の出来事
+  const events = Array.from({ length: 120 }, (_, i) => ({ revision: i + 1 }));
+
+  it("opens_with_the_newest_50_in_newest_first_order", () => {
+    const oldest = openingDebugLogCursor(events, 120);
+    const rows = debugLogRows(events, oldest, 120);
+    assert.equal(DEBUG_LOG_CHUNK, 50);
+    assert.equal(oldest, 71);
+    assert.equal(rows.length, 50);
+    assert.equal(rows[0].revision, 120);
+    assert.equal(rows[49].revision, 71);
+  });
+
+  it("loading_the_next_50_goes_older_and_stops_at_the_first_event", () => {
+    assert.equal(olderDebugLogCursor(events, 71), 21);
+    assert.equal(olderDebugLogCursor(events, 21), 1);
+    assert.equal(olderDebugLogCursor(events, 1), 1);
+  });
+
+  it("opens_far_enough_to_show_an_older_stopped_revision", () => {
+    // 版 30 で止めていれば、50 件ずつ読み込んで 30 が入るところまで出す
+    assert.equal(openingDebugLogCursor(events, 30), 21);
+    // 始まった時点（版 0）で止めていれば、いちばん古い出来事まで
+    assert.equal(openingDebugLogCursor(events, 0), 1);
+    assert.equal(openingDebugLogCursor([], 0), 0);
+  });
+
+  it("new_events_arriving_are_not_shown_until_the_newest_cursor_moves", () => {
+    const more = [...events, { revision: 121 }, { revision: 122 }];
+    // 開いたときの最新（版 120）のままなら、届いた出来事は出さず、見ている行も動かない
+    assert.equal(debugLogRows(more, 71, 120)[0].revision, 120);
+    // 新しい出来事を読み込むと、上に足される
+    const rows = debugLogRows(more, 71, 122);
+    assert.equal(rows[0].revision, 122);
+    assert.equal(rows.at(-1)?.revision, 71);
   });
 });

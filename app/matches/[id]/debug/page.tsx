@@ -2,6 +2,7 @@ import Link from "next/link";
 import { callCore } from "@/lib/core";
 import { matchDebugScreenEnabled } from "@/lib/match-debug";
 import { currentPlayer } from "@/lib/player";
+import { first } from "@/lib/search-params";
 import {
   MATCH_REVIEW_MESSAGES,
   matchNumberLabel,
@@ -40,8 +41,12 @@ function Message({ children }: { children: string }) {
 // 再生が追いついたときに出す操作の元
 export default async function MatchDebugPage({
   params,
+  searchParams,
 }: PageProps<"/matches/[id]/debug">) {
   const { id } = await params;
+  // 対戦の画面のデバッグで止めた版（game#135）。その版まで当てた状態で止めて見せる。形の違う値は付いていないのと同じにする
+  const at = Number(first((await searchParams).at));
+  const seekTo = Number.isInteger(at) && at >= 0 ? at : null;
   if (!matchDebugScreenEnabled() || !UUID_PATTERN.test(id)) {
     return <Message>この対戦は見つかりません</Message>;
   }
@@ -64,7 +69,10 @@ export default async function MatchDebugPage({
       break;
   }
   const playerId = player.ok ? player.data.id : "";
-  const { latest, operations, base, board } = matchScreenData(match, playerId);
+  const { latest, operations, base, board, origin } = matchScreenData(
+    match,
+    playerId,
+  );
 
   return (
     <main>
@@ -97,6 +105,8 @@ export default async function MatchDebugPage({
         roundLimit={match.rules.roundLimit}
         base={base}
         board={board}
+        origin={origin}
+        seekTo={seekTo}
       >
         <h2>ルール</h2>
         <dl data-testid="match-rules" style={RULES_STYLE}>

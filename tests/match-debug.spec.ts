@@ -400,9 +400,9 @@ test("参加していないプレイヤーも他人の対戦のデバッグの�
 }) => {
   test.setTimeout(90_000);
   const url = await startMatch(page, request, "match-debug-watch");
-  // テストの環境はデバッグの画面を開ける設定（MATCH_DEBUG_SCREEN_ENABLED=true）なので、対戦の画面にリンクが出る（game#135）
+  // テストの環境はデバッグの画面を開ける設定（MATCH_DEBUG_SCREEN_ENABLED=true）なので、対戦の画面にデバッグのボタンが出る（game#135）
   await expect(
-    page.getByRole("link", { name: "デバッグの画面へ" }),
+    page.getByRole("button", { name: "デバッグ", exact: true }),
   ).toBeVisible();
 
   // 参加していない登録済みのプレイヤーも読める（core#214）
