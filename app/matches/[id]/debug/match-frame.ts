@@ -66,10 +66,16 @@ export type FrameLastingSpellEffect = {
   remainingTurns: number;
 };
 
+// 土地 1 つの今の状態。レベルは領地ではなく土地のもの（クリーチャーがいなくなっても残る。core#146）なので、領地は持たない
+export type FrameLand = {
+  position: Position;
+  level: number;
+  element: BoardTileElement;
+};
+
 export type FrameTerritory = {
   position: Position;
   owner: number;
-  level: number;
   value: number;
   toll: number;
   creature: {
@@ -162,10 +168,8 @@ export type MatchFrame = {
   territories: FrameTerritory[];
   invasion: FrameInvasion | null;
   battle: FrameBattle | null;
-  // レベルを上げた土地（空き地を含む。無い土地はレベル 1。レベルは土地のもので、クリーチャーがいなくなっても残る。core#146）
-  landLevels: { position: Position; level: number }[];
-  // 開いた後に属性が変わった土地（盤面のマスの属性より優先する）
-  landElements: { position: Position; element: BoardTileElement }[];
+  // 盤面のすべての土地の今のレベルと属性（盤面の並び。盤面のマスの属性は始めた時点のもの。core#206）
+  lands: FrameLand[];
   outcome: {
     winners: number[];
     ranks: number[];
@@ -313,11 +317,25 @@ function updateParticipant(
   };
 }
 
-function landLevelAt(frame: MatchFrame, position: Position): number {
+// 土地の今のレベル（土地でない位置は 1）
+export function landLevelAt(frame: MatchFrame, position: Position): number {
   return (
-    frame.landLevels.find((land) => samePosition(land.position, position))
-      ?.level ?? 1
+    frame.lands.find((land) => samePosition(land.position, position))?.level ??
+    1
   );
+}
+
+function updateLand(
+  frame: MatchFrame,
+  position: Position,
+  update: (land: FrameLand) => FrameLand,
+): MatchFrame {
+  return {
+    ...frame,
+    lands: frame.lands.map((land) =>
+      samePosition(land.position, position) ? update(land) : land,
+    ),
+  };
 }
 
 function withoutCard(hand: FrameCard[], handIndex: number): FrameCard[] {
@@ -410,7 +428,7 @@ function conquered(
         ...frame.territories.filter(
           (territory) => !samePosition(territory.position, origin),
         ),
-        newTerritory(frame, position, seat, {
+        newTerritory(position, seat, {
           ...mover.creature,
           hitPoints: event.territoryHitPoints ?? 0,
         }),
@@ -423,7 +441,7 @@ function conquered(
     battle: withResult(frame.battle, "conquered"),
     territories: [
       ...frame.territories,
-      newTerritory(frame, position, seat, {
+      newTerritory(position, seat, {
         id: creature,
         hitPoints: event.territoryHitPoints ?? 0,
         card: invasion.card,
@@ -432,9 +450,8 @@ function conquered(
   };
 }
 
-// 空き地に入った領地。レベルは土地に残っていたものを引き継ぎ、価値と通行料は続けて当てる changes の値で決まる
+// 空き地に入った領地。価値と通行料は続けて当てる changes の値で決まる
 function newTerritory(
-  frame: MatchFrame,
   position: Position,
   owner: number,
   creature: FrameTerritory["creature"],
@@ -442,7 +459,6 @@ function newTerritory(
   return {
     position,
     owner,
-    level: landLevelAt(frame, position),
     value: 0,
     toll: 0,
     creature,
@@ -463,13 +479,6 @@ function territoryCreatureDestroyed(
   );
   return {
     ...discardedFrame,
-    // レベルは土地に残るので、次に入るクリーチャーが引き継げるよう landLevels に残す
-    landLevels: [
-      ...discardedFrame.landLevels.filter(
-        (land) => !samePosition(land.position, destroyed.position),
-      ),
-      { position: destroyed.position, level: destroyed.level },
-    ],
     territories: discardedFrame.territories.filter(
       (territory) => !samePosition(territory.position, destroyed.position),
     ),
@@ -657,8 +666,6 @@ function applyFact(
           {
             position,
             owner: seat,
-            // 空き地に残っていたレベルを引き継ぐ
-            level: landLevelAt(paid, position),
             // 価値と通行料は続けて当てる changes の値で決まる
             value: 0,
             toll: 0,
@@ -982,20 +989,7 @@ function applyFact(
         ...participant,
         magic: participant.magic - magic,
       }));
-      return {
-        ...paid,
-        landLevels: [
-          ...paid.landLevels.filter(
-            (land) => !samePosition(land.position, position),
-          ),
-          { position, level },
-        ],
-        territories: paid.territories.map((territory) =>
-          samePosition(territory.position, position)
-            ? { ...territory, level }
-            : territory,
-        ),
-      };
+      return updateLand(paid, position, (land) => ({ ...land, level }));
     }
     case "MatchCreatureMovedEvent": {
       const { from, to } = event;
@@ -1004,7 +998,7 @@ function applyFact(
         ...frame,
         territories: frame.territories.map((territory) =>
           samePosition(territory.position, from)
-            ? { ...territory, position: to, level: landLevelAt(frame, to) }
+            ? { ...territory, position: to }
             : territory,
         ),
       };
@@ -1040,18 +1034,14 @@ function applyFact(
     case "MatchLandElementChangedEvent": {
       const { position, element } = event;
       if (!position || !element) return frame;
-      return {
-        ...updateParticipant(frame, seat, (participant) => ({
+      return updateLand(
+        updateParticipant(frame, seat, (participant) => ({
           ...participant,
           magic: participant.magic - magic,
         })),
-        landElements: [
-          ...frame.landElements.filter(
-            (changed) => !samePosition(changed.position, position),
-          ),
-          { position, element },
-        ],
-      };
+        position,
+        (land) => ({ ...land, element }),
+      );
     }
     case "MatchCreatureExchangedEvent": {
       const { card, position, creature, returnedCard } = event;
@@ -1094,16 +1084,17 @@ function applyFact(
         seat,
         territoryAt(frame, position)?.creature.card,
       );
-      return {
-        ...received,
-        territories: received.territories.filter(
-          (territory) => !samePosition(territory.position, position),
-        ),
-        // 倒された・動いた土地と違ってレベルを残さない（core の決まり。core#193）
-        landLevels: received.landLevels.filter(
-          (land) => !samePosition(land.position, position),
-        ),
-      };
+      // 倒された・動いた土地と違ってレベルを残さない（core の決まり。core#193）
+      return updateLand(
+        {
+          ...received,
+          territories: received.territories.filter(
+            (territory) => !samePosition(territory.position, position),
+          ),
+        },
+        position,
+        (land) => ({ ...land, level: 1 }),
+      );
     }
     case "MatchMagicDepletedEvent":
       return updateParticipant(frame, seat, (participant) => ({

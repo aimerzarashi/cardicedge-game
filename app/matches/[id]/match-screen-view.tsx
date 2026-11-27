@@ -25,9 +25,11 @@ import {
   spellEffectLabel,
 } from "../../messages";
 import {
+  landLevelMarks,
   participantPieces,
   reviewRows,
   territoryMarks,
+  tilesWithLands,
   winnerNames,
 } from "../match-view";
 import { chooseMatchRewardPack, drawMatchCard, rollMatchDice } from "./actions";
@@ -324,7 +326,7 @@ export function MatchScreenView({
   }, [introOpen]);
   // 部屋の準備完了から移ってきたときは、始まった時点から再生する（開く前に進んだ NPC の番も見せる）
   const [startFrom] = useState(() =>
-    starting ? startFrame(latest, base, startingMagic) : null,
+    starting ? startFrame(latest, base, startingMagic, board.tiles) : null,
   );
   // 自分が「サイコロを振る」を押した版と時刻（押した瞬間から中央のサイコロを回す。game#149）
   const [rollPressed, setRollPressed] = useState<{
@@ -955,15 +957,7 @@ export function MatchScreenView({
     !inBattle &&
     !latest.outcome &&
     !(pathPending && rollShowing);
-  const tiles = board.tiles.map((tile) => {
-    const changed = frame.landElements.find(
-      (candidate) =>
-        candidate.position.x === tile.x && candidate.position.y === tile.y,
-    );
-    return changed && tile.__typename === "LandTile"
-      ? { ...tile, element: changed.element }
-      : tile;
-  });
+  const tiles = tilesWithLands(board.tiles, frame.lands);
   const labelOf = (position: Position) => {
     const tile = tiles.find(
       (candidate) => candidate.x === position.x && candidate.y === position.y,
@@ -1563,7 +1557,7 @@ export function MatchScreenView({
               ...(relinquished && {
                 stage: afterStage as (typeof RELINQUISH_STAGES)[number],
                 level:
-                  previous?.landLevels.find(
+                  previous?.lands.find(
                     (land) =>
                       land.position.x === at.x && land.position.y === at.y,
                   )?.level ?? 1,
@@ -1579,10 +1573,7 @@ export function MatchScreenView({
           onSelectableFocus={setFocusedTile}
           tiles={tiles}
           territories={territoryMarks(frame.territories)}
-          landLevels={frame.landLevels.map((land) => ({
-            ...land.position,
-            level: land.level,
-          }))}
+          landLevels={landLevelMarks(frame.lands)}
           pieces={participantPieces(frame.participants).map((piece, index) => ({
             ...piece,
             current: index === frame.currentParticipant,

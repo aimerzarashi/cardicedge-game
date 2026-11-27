@@ -9,6 +9,7 @@ import {
   type FrameBattle,
   type FrameBattleSide,
   type FrameCard,
+  type FrameLand,
   type FrameTerritory,
   type MatchFrame,
   type PlayEvent,
@@ -26,10 +27,15 @@ const DRAGON: FrameCard = {
   attack: 30,
   hitPoints: 20,
 };
+// 盤面の土地（領地は (1, 0)。どれもレベル 1）
+const LANDS: FrameLand[] = [
+  { position: { x: 1, y: 0 }, level: 1, element: "FIRE" },
+  { position: { x: 2, y: 0 }, level: 1, element: "EARTH" },
+  { position: { x: 3, y: 0 }, level: 1, element: "WIND" },
+];
 const TERRITORY: FrameTerritory = {
   position: { x: 1, y: 0 },
   owner: 1,
-  level: 1,
   value: 100,
   toll: 60,
   creature: {
@@ -72,8 +78,7 @@ function frame(overrides: Partial<MatchFrame> = {}): MatchFrame {
     territories: [],
     invasion: null,
     battle: null,
-    landElements: [],
-    landLevels: [],
+    lands: LANDS,
     outcome: null,
     ...overrides,
   };
@@ -472,10 +477,10 @@ describe("applyEvent", () => {
     assert.equal(next.battle, null);
   });
 
-  it("守るクリーチャーが破壊されると持ち主の捨て札に入って土地が空き、侵略に成功すると攻めたクリーチャーがレベルを引き継いで入り、侵略の欄が消える", () => {
+  it("守るクリーチャーが破壊されると持ち主の捨て札に入って土地が空き、侵略に成功すると攻めたクリーチャーが入り、侵略の欄が消える", () => {
     const destroyed = applyEvent(
       frame({
-        territories: [{ ...TERRITORY, owner: 0, level: 2 }],
+        territories: [{ ...TERRITORY, owner: 0 }],
         invasion: INVASION,
         battle: BATTLE,
       }),
@@ -498,7 +503,6 @@ describe("applyEvent", () => {
     assert.equal(next.battle?.result, "conquered");
     assert.deepEqual(next.battle?.highlight, { part: "result" });
     assert.equal(next.territories[0].owner, 1);
-    assert.equal(next.territories[0].level, 2);
     assert.deepEqual(next.territories[0].creature, {
       id: 7,
       hitPoints: 8,
@@ -582,14 +586,16 @@ describe("applyEvent", () => {
       BASE,
     );
     assert.equal(next.participants[1].magic, 300);
-    assert.equal(next.territories[0].level, 3);
-    assert.equal(next.territories[1].level, 1);
+    assert.deepEqual(
+      next.lands.map((land) => land.level),
+      [3, 1, 1],
+    );
   });
 
-  it("クリーチャーを交換すると、手札と魔力と領地のクリーチャーが変わり、レベルは残る", () => {
+  it("クリーチャーを交換すると、手札と魔力と領地のクリーチャーが変わる", () => {
     const returned = { ...DRAGON, id: "c8", name: "ゴブリン" };
     const next = applyEvent(
-      frame({ territories: [{ ...TERRITORY, level: 2 }] }),
+      frame({ territories: [TERRITORY] }),
       event("MatchCreatureExchangedEvent", {
         position: TERRITORY.position,
         handIndex: 0,
@@ -605,7 +611,6 @@ describe("applyEvent", () => {
       ["c8"],
     );
     assert.equal(next.participants[1].magic, 570);
-    assert.equal(next.territories[0].level, 2);
     assert.deepEqual(next.territories[0].creature, {
       id: 9,
       hitPoints: 20,
@@ -615,12 +620,7 @@ describe("applyEvent", () => {
 
   it("土地の属性を変えると、魔力が減り、その位置の属性だけが置き換わる", () => {
     const next = applyEvent(
-      frame({
-        landElements: [
-          { position: { x: 1, y: 0 }, element: "WIND" as const },
-          { position: { x: 2, y: 0 }, element: "EARTH" as const },
-        ],
-      }),
+      frame(),
       event("MatchLandElementChangedEvent", {
         position: { x: 1, y: 0 },
         element: "WATER",
@@ -629,28 +629,13 @@ describe("applyEvent", () => {
       BASE,
     );
     assert.equal(next.participants[1].magic, 400);
-    assert.deepEqual(next.landElements, [
-      { position: { x: 2, y: 0 }, element: "EARTH" },
-      { position: { x: 1, y: 0 }, element: "WATER" },
-    ]);
-  });
-
-  it("空き地に配置すると、その土地に残っていたレベルを引き継ぐ", () => {
-    const next = applyEvent(
-      frame({ landLevels: [{ position: { x: 3, y: 0 }, level: 3 }] }),
-      event("MatchCreaturePlacedEvent", {
-        card: DRAGON,
-        handIndex: 0,
-        creature: 5,
-        position: { x: 3, y: 0 },
-        cost: 30,
-      }),
-      BASE,
+    assert.deepEqual(
+      next.lands.map((land) => land.element),
+      ["WATER", "EARTH", "WIND"],
     );
-    assert.equal(next.territories[0].level, 3);
   });
 
-  it("レベルを上げると土地のレベルも変わり、手放すと 1 に戻る", () => {
+  it("レベルを上げた土地は、手放すと 1 に戻る", () => {
     const leveled = applyEvent(
       frame({ territories: [TERRITORY] }),
       event("MatchLandLeveledUpEvent", {
@@ -660,9 +645,6 @@ describe("applyEvent", () => {
       }),
       BASE,
     );
-    assert.deepEqual(leveled.landLevels, [
-      { position: TERRITORY.position, level: 2 },
-    ]);
     const relinquished = applyEvent(
       leveled,
       event("MatchTerritoryRelinquishedEvent", {
@@ -673,15 +655,12 @@ describe("applyEvent", () => {
       BASE,
     );
     assert.deepEqual(relinquished.territories, []);
-    assert.deepEqual(relinquished.landLevels, []);
+    assert.deepEqual(relinquished.lands, LANDS);
   });
 
-  it("空き地へ動かすと、領地が行き先へ移り、行き先の土地のレベルになる", () => {
+  it("空き地へ動かすと、領地が行き先へ移る", () => {
     const next = applyEvent(
-      frame({
-        territories: [TERRITORY],
-        landLevels: [{ position: { x: 1, y: 0 }, level: 3 }],
-      }),
+      frame({ territories: [TERRITORY] }),
       event("MatchCreatureMovedEvent", {
         from: TERRITORY.position,
         to: { x: 2, y: 0 },
@@ -690,7 +669,7 @@ describe("applyEvent", () => {
       BASE,
     );
     assert.deepEqual(next.territories, [
-      { ...TERRITORY, position: { x: 2, y: 0 }, level: 1 },
+      { ...TERRITORY, position: { x: 2, y: 0 } },
     ]);
   });
 
@@ -737,7 +716,6 @@ describe("applyEvent", () => {
       {
         position: other.position,
         owner: 1,
-        level: other.level,
         value: 0,
         toll: 0,
         creature: { ...own.creature, hitPoints: 18 },

@@ -96,11 +96,13 @@ export function TargetConfirm({
           data-many={options.length > 1 || undefined}
         >
           <div className={styles.confirmOptions}>
-            {options.map((option) => {
+            {/* 選択肢は確認を出すたびに作り直す決まった並びなので、並びの番号で見分ける（名前は同じものが並びうる） */}
+            {options.map((option, index) => {
               const { action, ...values } = option.send;
               return (
                 <MatchActionButton
-                  key={option.label}
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替え・途中の追加が無い
+                  key={index}
                   action={TARGET_ACTIONS[action]}
                   id={id}
                   revision={revision}

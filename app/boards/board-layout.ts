@@ -33,7 +33,6 @@ export type Piece = Position & {
 // 対戦の領地の印（game だけ。number は配置したクリーチャーの ID、level は土地のレベル、toll は通行料、creature はそこにいるクリーチャーの名前、attack と hitPoints はその AT と今の HP、color は持ち主の色）
 export type TerritoryMark = Position & {
   number: number;
-  level: number;
   toll: number;
   creature: string;
   attack: number;

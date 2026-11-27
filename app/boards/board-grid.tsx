@@ -55,7 +55,7 @@ import { TileSample, TileSymbolMark } from "./tile-sample";
 // マスとマスの間（つながりの印）とマスの無い所を描かないこと（game では空白にして背景を見せる。オーナーの判断。マスの無い所は game#13）、
 // 相手待ち（pending）・印（marks・focus）を持たないこと（編集と公開の検査のためのもので、game では使わない）。
 // 逆に game だけが持つのは pieces（対戦の参加者の駒。マスの上に席の色の台の立ち絵を出し、マスの名前には「駒 1」と添える。位置は core が返したものをそのまま描く）と、
-// territories（領地。マスの側面（厚み）を持ち主の色にし、レベルの分だけ板を積み、クリーチャーの立ち絵を立て、マスの手前に通行料の札を出し、マスの名前にも「領地 1 レベル 1 クリーチャー名 通行料 60」と添える。core#113・game#50・game#57）。
+// territories（領地。マスの側面（厚み）を持ち主の色にし、landLevels のレベルの分だけ板を積み、クリーチャーの立ち絵を立て、マスの手前に通行料の札を出し、マスの名前にも「領地 1 レベル 1 クリーチャー名 通行料 60」と添える。core#113・game#50・game#57）。
 // landLevels（土地のレベル。空き地にもレベルの分の板を色を付けずに積み、名前に「レベル 2」と添える。game#70）も game だけ。
 // selectable・onTile（対戦で押せるマスの実線の印）と previewed（選択肢にフォーカスが当たっている間の、見るだけの破線の印。game#76）と
 // selected（選んだマスの止まった光）も game だけ。駒はプレイヤーの紙の立ち絵（丸い台）、領地はクリーチャーのアーチ形の立ち絵（ひし形の台座）と
@@ -110,7 +110,7 @@ export function BoardGrid({
   pairs: Pair[];
   pieces?: Piece[];
   territories?: TerritoryMark[];
-  // レベルを上げた土地（空き地にもレベルの分の板を積む。領地はその持ち主の色で積む）
+  // 土地のレベル（空き地にもレベルの分の板を積む。領地はその持ち主の色で積む。無い土地はレベル 1）
   landLevels?: (Position & { level: number })[];
   // 押せるマス（印を付ける）。ほかのマスは押せない
   selectable?: Position[];
@@ -812,7 +812,7 @@ const TileButton = memo(function TileButton({
   const symbol = tileSymbol(tile);
   const pieceNames = pieces.map((piece) => `駒 ${piece.label}`).join(" ");
   const territoryName = territory
-    ? ` 領地 ${territory.number} レベル ${territory.level} ${territory.creature} 通行料 ${territory.toll} AT ${territory.attack} HP ${territory.hitPoints}`
+    ? ` 領地 ${territory.number} レベル ${landLevel} ${territory.creature} 通行料 ${territory.toll} AT ${territory.attack} HP ${territory.hitPoints}`
     : landLevel > 1
       ? ` レベル ${landLevel}`
       : "";
@@ -838,7 +838,7 @@ const TileButton = memo(function TileButton({
       data-selectable={onSelect !== undefined ? "true" : undefined}
       data-previewed={previewed ? "true" : undefined}
       data-selected={selected ? "true" : undefined}
-      data-leveled={(territory?.level ?? landLevel) > 1 || undefined}
+      data-leveled={landLevel > 1 || undefined}
       onClick={() => onSelect?.(position)}
       onPointerEnter={() => {
         if (inspectable) onInspect(position);
@@ -875,7 +875,7 @@ const TileButton = memo(function TileButton({
             } as CSSProperties)
           : tileSide(
               defenderSide ? conquest?.color : territory?.color,
-              territory?.level ?? landLevel,
+              landLevel,
             )),
         // 奪ったマスの色を、守った側から今の持ち主へ移す（影の色だけを移り変わらせる。game#137）
         ...(stage === "claim" && {
@@ -1282,7 +1282,7 @@ const BoardCells = memo(function BoardCells({
               // 対戦の画面では、レベルが上がったらマスを作り直して板を落とす動きを 1 回出す
               key={
                 fill
-                  ? `${key}-${territories?.find((t) => t.x === x && t.y === y)?.level ?? landLevels.find((l) => l.x === x && l.y === y)?.level ?? 1}`
+                  ? `${key}-${landLevels.find((l) => l.x === x && l.y === y)?.level ?? 1}`
                   : key
               }
               position={positionAt(x, y)}
