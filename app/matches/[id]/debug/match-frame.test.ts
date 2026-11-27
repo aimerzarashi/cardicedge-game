@@ -4,6 +4,7 @@ import {
   applyEvent,
   battleOnView,
   battleScene,
+  CONCEALED_ITEM,
   eventDurationMs,
   type FrameBattle,
   type FrameBattleSide,
@@ -161,7 +162,7 @@ describe("applyEvent", () => {
     assert.equal(next.participants[1].magic, 600);
   });
 
-  it("援護に出したクリーチャーも、手札から抜けて捨て札に入り、魔力が減って、侵略の欄のアイテムの枠に出る", () => {
+  it("援護に出したクリーチャーも、手札から抜けて捨て札に入り、魔力が減る", () => {
     const next = applyEvent(
       frame({ invasion: INVASION, currentParticipant: 0 }),
       event("MatchCreatureUsedAsItemEvent", {
@@ -177,22 +178,22 @@ describe("applyEvent", () => {
       { id: "c9", name: "ウルフ" },
     ]);
     assert.equal(next.participants[0].magic, 590);
-    assert.equal(next.invasion?.attackerItem, "ウルフ");
   });
 
-  it("両方が選んだアイテムが侵略の欄に残り、選んだ側に色が付く", () => {
+  it("両方が選んだアイテムが侵略の欄に残り、選んだ側に色が付く。選んだ時点では手札も魔力も変わらない", () => {
+    const before = frame({ invasion: INVASION, currentParticipant: 1 });
     const attacking = applyEvent(
-      frame({ invasion: INVASION, currentParticipant: 1 }),
-      event("MatchItemUsedEvent", {
+      before,
+      event("MatchItemChosenEvent", {
         participant: 1,
         handIndex: 0,
         card: { ...DRAGON, id: "i1", name: "剣" },
-        cost: 0,
       }),
       BASE,
     );
     assert.equal(attacking.invasion?.attackerItem, "剣");
     assert.equal(attacking.invasion?.chosenBy, "ATTACKER");
+    assert.deepEqual(attacking.participants, before.participants);
     const defending = applyEvent(
       attacking,
       event("MatchItemSkippedEvent", { participant: 0 }),
@@ -202,15 +203,39 @@ describe("applyEvent", () => {
     assert.equal(defending.invasion?.chosenBy, "DEFENDER");
   });
 
+  it("ほかの人の選びは伏せて残り、戦闘が始まった出来事で出したもの（出さなかったなら無し）が分かる", () => {
+    const concealed = applyEvent(
+      frame({ territories: [TERRITORY], invasion: INVASION }),
+      event("MatchItemChoiceConcealedEvent", { participant: 0 }),
+      BASE,
+    );
+    assert.equal(concealed.invasion?.defenderItem, CONCEALED_ITEM);
+    const started = applyEvent(
+      concealed,
+      event("MatchBattleStartedEvent", {
+        attacker: { attack: 40, hitPoints: 20 },
+        defender: { attack: 30, hitPoints: 25 },
+        attackerItem: { ...DRAGON, id: "i1", name: "剣" },
+        defenderItem: null,
+      }),
+      BASE,
+    );
+    assert.equal(started.battle?.attacker.item, "剣");
+    assert.equal(started.battle?.defender.item, null);
+    assert.equal(started.invasion?.defenderItem, null);
+  });
+
   it("戦闘が始まると、両方の名前と出したアイテムと戦闘の前の AT・HP が出る", () => {
     const next = applyEvent(
       frame({
         territories: [TERRITORY],
-        invasion: { ...INVASION, attackerItem: "剣", defenderItem: null },
+        invasion: INVASION,
       }),
       event("MatchBattleStartedEvent", {
         attacker: { attack: 40, hitPoints: 20 },
         defender: { attack: 30, hitPoints: 25 },
+        attackerItem: { ...DRAGON, id: "i1", name: "剣" },
+        defenderItem: null,
       }),
       BASE,
     );

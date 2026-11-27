@@ -2088,6 +2088,14 @@ type MatchBattleStartedEvent implements MatchEvent {
 	守る側
 	"""
 	defender: MatchBattleStats!
+	"""
+	攻める側が戦闘に出したアイテム（援護で出したクリーチャーを含む。性能は対戦を始めたときの写し）。出さなかったら null
+	"""
+	attackerItem: CardInfo
+	"""
+	守る側が戦闘に出したアイテム（援護で出したクリーチャーを含む。性能は対戦を始めたときの写し）。出さなかったら null
+	"""
+	defenderItem: CardInfo
 }
 """
 戦闘の AT・HP の増減と、当てた後の値
@@ -2378,6 +2386,43 @@ type MatchCreatedEvent implements MatchEvent {
 	changes: MatchEventChanges!
 }
 """
+戦闘に、アイテムの代わりに出す手札のクリーチャーを選んだ（援護。選んだ本人にだけ返す。魔力と手札はまだ変わらない）
+"""
+type MatchCreatureAsItemChosenEvent implements MatchEvent {
+	"""
+	対戦の版
+	"""
+	revision: Int!
+	"""
+	起きた時刻
+	"""
+	occurredAt: DateTime!
+	"""
+	このイベントで変わった、描画に要る core の決まりで決まる値
+	"""
+	changes: MatchEventChanges!
+	"""
+	選んだ参加者（Match.participants の何番目か）
+	"""
+	participant: Int!
+	"""
+	選んだ手札の番号（0 始まり）
+	"""
+	handIndex: Int!
+	"""
+	選んだクリーチャーのカード（性能は対戦を始めたときの写し）
+	"""
+	card: CardInfo!
+	"""
+	この出来事の直前に、選んだ参加者が選べたアイテムの手札の番号（直前の Match.itemChoices と同じ）
+	"""
+	itemChoices: [Int!]!
+	"""
+	この出来事の直前に、選んだ参加者が選べた援護に出せるクリーチャーの手札の番号（直前の Match.creatureAsItemChoices と同じ）
+	"""
+	creatureAsItemChoices: [Int!]!
+}
+"""
 領地のクリーチャーを手札のクリーチャーと入れ替えた
 """
 type MatchCreatureExchangedEvent implements MatchEvent {
@@ -2538,7 +2583,7 @@ type MatchCreatureStruckEvent implements MatchEvent {
 	remainingHitPoints: Int!
 }
 """
-戦闘に、アイテムの代わりに手札のクリーチャーを出した（援護。攻める側も守る側も同じ。足す AT・HP は続く MatchBattleCreatureEffectActivatedEvent）
+戦闘が始まった直後に、援護に選んだ手札のクリーチャーを出した（攻める側も守る側も同じ。魔力を払い、手札から捨て札へ移る。全員に返す。足す AT・HP は続く MatchBattleCreatureEffectActivatedEvent）
 """
 type MatchCreatureUsedAsItemEvent implements MatchEvent {
 	"""
@@ -2569,14 +2614,6 @@ type MatchCreatureUsedAsItemEvent implements MatchEvent {
 	払った魔力
 	"""
 	cost: Int!
-	"""
-	この出来事の直前に、選んだ参加者が選べたアイテムの手札の番号（直前の Match.itemChoices と同じ）
-	"""
-	itemChoices: [Int!]!
-	"""
-	この出来事の直前に、選んだ参加者が選べた援護に出せるクリーチャーの手札の番号（直前の Match.creatureAsItemChoices と同じ）
-	"""
-	creatureAsItemChoices: [Int!]!
 }
 """
 1 人の参加者に配ったカード
@@ -3033,7 +3070,65 @@ type MatchInvasionSucceededEvent implements MatchEvent {
 	territoryHitPoints: Int!
 }
 """
-戦闘にアイテムを出さなかった（攻める側も守る側も同じ）
+ほかの参加者が、戦闘に出すもの（アイテム・援護・出さない）を決めた。何を決めたかは、戦闘が始まった MatchBattleStartedEvent の attackerItem・defenderItem まで見せない
+"""
+type MatchItemChoiceConcealedEvent implements MatchEvent {
+	"""
+	対戦の版
+	"""
+	revision: Int!
+	"""
+	起きた時刻
+	"""
+	occurredAt: DateTime!
+	"""
+	このイベントで変わった、描画に要る core の決まりで決まる値
+	"""
+	changes: MatchEventChanges!
+	"""
+	決めた参加者（Match.participants の何番目か）
+	"""
+	participant: Int!
+}
+"""
+戦闘に出すアイテムを選んだ（攻める側も守る側も同じ。選んだ本人にだけ返す。魔力と手札はまだ変わらない）
+"""
+type MatchItemChosenEvent implements MatchEvent {
+	"""
+	対戦の版
+	"""
+	revision: Int!
+	"""
+	起きた時刻
+	"""
+	occurredAt: DateTime!
+	"""
+	このイベントで変わった、描画に要る core の決まりで決まる値
+	"""
+	changes: MatchEventChanges!
+	"""
+	選んだ参加者（Match.participants の何番目か）
+	"""
+	participant: Int!
+	"""
+	選んだ手札の番号（0 始まり）
+	"""
+	handIndex: Int!
+	"""
+	選んだカード（性能は対戦を始めたときの写し）
+	"""
+	card: CardInfo!
+	"""
+	この出来事の直前に、選んだ参加者が選べたアイテムの手札の番号（直前の Match.itemChoices と同じ）
+	"""
+	itemChoices: [Int!]!
+	"""
+	この出来事の直前に、選んだ参加者が選べた援護に出せるクリーチャーの手札の番号（直前の Match.creatureAsItemChoices と同じ）
+	"""
+	creatureAsItemChoices: [Int!]!
+}
+"""
+戦闘にアイテムを出さなかった（攻める側も守る側も同じ。選んだ本人にだけ返す）
 """
 type MatchItemSkippedEvent implements MatchEvent {
 	"""
@@ -3062,7 +3157,7 @@ type MatchItemSkippedEvent implements MatchEvent {
 	creatureAsItemChoices: [Int!]!
 }
 """
-戦闘に手札のアイテムを出した（攻める側も守る側も同じ。効果はまだ無い）
+戦闘が始まった直後に、選んだ手札のアイテムを出した（攻める側も守る側も同じ。魔力を払い、手札から捨て札へ移る。全員に返す。効果はまだ無い）
 """
 type MatchItemUsedEvent implements MatchEvent {
 	"""
@@ -3093,14 +3188,6 @@ type MatchItemUsedEvent implements MatchEvent {
 	払った魔力
 	"""
 	cost: Int!
-	"""
-	この出来事の直前に、選んだ参加者が選べたアイテムの手札の番号（直前の Match.itemChoices と同じ）
-	"""
-	itemChoices: [Int!]!
-	"""
-	この出来事の直前に、選んだ参加者が選べた援護に出せるクリーチャーの手札の番号（直前の Match.creatureAsItemChoices と同じ）
-	"""
-	creatureAsItemChoices: [Int!]!
 }
 """
 領地コマンドを使える自分の領地の土地の属性を変えた（土地のレベルとクリーチャーはそのまま）

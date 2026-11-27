@@ -205,6 +205,12 @@ function body(event: MatchEventView, names: string[]): string {
       return m.itemUsed(event.card?.name ?? "", event.cost ?? 0);
     case "MatchCreatureUsedAsItemEvent":
       return m.creatureUsedAsItem(event.card?.name ?? "", event.cost ?? 0);
+    case "MatchItemChosenEvent":
+      return m.itemChosen(event.card?.name ?? "");
+    case "MatchCreatureAsItemChosenEvent":
+      return m.creatureAsItemChosen(event.card?.name ?? "");
+    case "MatchItemChoiceConcealedEvent":
+      return m.itemChoiceConcealed;
     case "MatchItemSkippedEvent":
       return m.itemSkipped;
     case "MatchBattleStartedEvent":

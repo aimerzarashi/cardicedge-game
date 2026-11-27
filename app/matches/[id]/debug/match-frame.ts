@@ -238,6 +238,9 @@ export type PlayEvent = {
   element?: BoardTileElement;
   attacker?: FrameBattleStats;
   defender?: FrameBattleStats;
+  // 戦闘が始まった出来事: 両方が出したアイテム（出さなかったら null）。伏せていた選びはここで分かる（core#185）
+  attackerItem?: FrameCard | null;
+  defenderItem?: FrameCard | null;
   side?: "ATTACKER" | "DEFENDER";
   // クリーチャー・アイテムの効果の発動で、発動したカードの効果
   activatedEffect?: FrameEffect;
@@ -474,6 +477,9 @@ function territoryCreatureDestroyed(
 }
 
 // 侵略の番の人（攻める側）か、領地の持ち主（守る側）が選んだアイテムを、侵略の欄に残す
+// 戦闘の欄の、ほかの人が伏せて選んだアイテムの名前の代わり
+export const CONCEALED_ITEM = "（伏せた手札）";
+
 function withChosenItem(
   frame: MatchFrame,
   seat: number,
@@ -749,39 +755,30 @@ function applyFact(
         seat,
         event.card,
       );
+    // 戦闘が始まった直後に、出したアイテム（援護で出したクリーチャーも）の分を払い、手札から捨て札へ移す。何を出したかは、直前の
+    // 戦闘が始まった出来事で戦闘の欄に出ている（core#185・core#114）
     case "MatchItemUsedEvent":
-      return withChosenItem(
-        discarded(
-          updateParticipant(frame, seat, (participant) => ({
-            ...participant,
-            hand: withoutCard(participant.hand, event.handIndex ?? 0),
-            magic: participant.magic - (event.cost ?? 0),
-          })),
-          seat,
-          event.card,
-        ),
-        seat,
-        event.card?.name ?? null,
-      );
-    // 援護で出したクリーチャーも、アイテムと同じく手札から捨て札へ移り、戦闘の欄のアイテムの枠に名前を出す（core#114）
     case "MatchCreatureUsedAsItemEvent":
-      return withChosenItem(
-        discarded(
-          updateParticipant(frame, seat, (participant) => ({
-            ...participant,
-            hand: withoutCard(participant.hand, event.handIndex ?? 0),
-            magic: participant.magic - (event.cost ?? 0),
-          })),
-          seat,
-          event.card,
-        ),
+      return discarded(
+        updateParticipant(frame, seat, (participant) => ({
+          ...participant,
+          hand: withoutCard(participant.hand, event.handIndex ?? 0),
+          magic: participant.magic - (event.cost ?? 0),
+        })),
         seat,
-        event.card?.name ?? null,
+        event.card,
       );
+    // 選んだ時点では、選んだ印だけを付ける。魔力と手札は、戦闘が始まった直後の出した出来事で変わる（core#185）
+    case "MatchItemChosenEvent":
+    case "MatchCreatureAsItemChosenEvent":
+      return withChosenItem(frame, seat, event.card?.name ?? null);
+    // ほかの人の選びは、何を選んだかも出さなかったかも伏せる（戦闘が始まった出来事で分かる。core#185）
+    case "MatchItemChoiceConcealedEvent":
+      return withChosenItem(frame, seat, CONCEALED_ITEM);
     case "MatchItemSkippedEvent":
       return withChosenItem(frame, seat, null);
     case "MatchBattleStartedEvent": {
-      const { attacker, defender } = event;
+      const { attacker, defender, attackerItem, defenderItem } = event;
       const { invasion } = frame;
       if (!attacker || !defender || !invasion) return frame;
       const side = (
@@ -800,11 +797,21 @@ function applyFact(
       });
       return {
         ...frame,
+        // 伏せていた選びは、戦闘が始まったこの出来事で両方分かる（出さなかったら null。core#185）
+        invasion: {
+          ...invasion,
+          attackerItem: attackerItem?.name ?? null,
+          defenderItem: defenderItem?.name ?? null,
+        },
         battle: {
-          attacker: side(invasion.card.name, invasion.attackerItem, attacker),
+          attacker: side(
+            invasion.card.name,
+            attackerItem?.name ?? null,
+            attacker,
+          ),
           defender: side(
             territoryAt(frame, invasion.position)?.creature.card.name ?? "",
-            invasion.defenderItem,
+            defenderItem?.name ?? null,
             defender,
           ),
           firstStriker: null,
