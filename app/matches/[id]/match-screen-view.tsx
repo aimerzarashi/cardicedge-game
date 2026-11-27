@@ -55,6 +55,7 @@ import {
   type PlayEvent,
 } from "./debug/match-frame";
 import { type MatchPlayerOperations, Operations } from "./debug/match-player";
+import { MatchDebugBar, MatchDebugControls } from "./debug-controls";
 import { DiceView } from "./dice-view";
 import { MatchActionAccepted, useMatchAction } from "./match-action";
 import { MatchActionButton } from "./match-action-button";
@@ -123,7 +124,6 @@ import {
   scaledStages,
   showsBattleResult,
   showsCenterDice,
-  startFrame,
   TERRITORY_CLAIM_MS,
   tileEffectKind,
   turnBubble,
@@ -263,7 +263,7 @@ export function MatchScreenView({
   latest,
   operations,
   roundLimit,
-  startingMagic,
+  origin,
   base,
   board,
   myIndex,
@@ -275,8 +275,8 @@ export function MatchScreenView({
   latest: MatchFrame;
   operations: MatchPlayerOperations;
   roundLimit: number;
-  // 開始時の魔力（始まった時点から再生するときの起点）
-  startingMagic: number;
+  // 対戦が始まった時点のフレーム（始まった時点から再生するときと、デバッグで前の版へ飛ぶときの起点）
+  origin: MatchFrame;
   base: Position;
   board: Omit<ComponentProps<typeof BoardGrid>, "pieces" | "territories">;
   // 見ている人の席（参加していなければ -1）
@@ -284,7 +284,7 @@ export function MatchScreenView({
   roomId: string | null;
   // 部屋の準備完了から移ってきた（対戦を始めたところ）。始まりの発表を出す
   starting?: boolean;
-  // デバッグの画面を開ける環境か（lib/match-debug.ts。無効ならリンクを出さない。game#135）
+  // デバッグの画面を開ける環境か（lib/match-debug.ts。無効ならデバッグのボタンを出さない。game#135）
   debugScreen?: boolean;
 }) {
   // 演出の速さ（自分の番とほかの人の番で別々）。見ている人の好みなので、その人のブラウザに残す
@@ -328,9 +328,7 @@ export function MatchScreenView({
     return () => clearTimeout(timer);
   }, [introOpen]);
   // 部屋の準備完了から移ってきたときは、始まった時点から再生する（開く前に進んだ NPC の番も見せる）
-  const [startFrom] = useState(() =>
-    starting ? startFrame(latest, base, startingMagic, board.tiles) : null,
-  );
+  const [startFrom] = useState(() => (starting ? origin : null));
   // 自分が「サイコロを振る」を押した版と時刻（押した瞬間から中央のサイコロを回す。game#149）
   const [rollPressed, setRollPressed] = useState<{
     revision: number;
@@ -354,8 +352,10 @@ export function MatchScreenView({
     next,
     accepted,
     newest,
+    debug,
   } = useMatchPlayback({
     startFrom,
+    origin,
     paused: introOpen,
     id,
     latest,
@@ -1926,9 +1926,18 @@ export function MatchScreenView({
               </section>
             )
           )}
-          {picking ||
-          targetable ||
-          (caughtUp && latest.outcome) ? null : caughtUp ? (
+          {/* デバッグの間は、操作と「再生しています」の代わりにデバッグの帯を出す（game#135） */}
+          {debug.debugging ? (
+            <MatchDebugBar
+              frame={frame}
+              last={last}
+              next={next}
+              debug={debug}
+              className={styles.panel}
+            />
+          ) : picking ||
+            targetable ||
+            (caughtUp && latest.outcome) ? null : caughtUp ? (
             // 自分の番の操作は、盤面・手札・行動カード・中央で選ぶので、ここには出さない（game#127）。出すのは、ほかの人の番の案内だけ
             // （終わった後の戦利品のパックは、勝ち負けの発表の中で選ぶ）
             <section className={`${styles.panel} ${styles.operations}`}>
@@ -2134,7 +2143,7 @@ export function MatchScreenView({
             <Link className={styles.smallLink} href="/rooms">
               部屋の一覧へ
             </Link>
-            {!caughtUp && (
+            {!caughtUp && !debug.debugging && (
               <button
                 type="button"
                 className={styles.smallLink}
@@ -2174,9 +2183,12 @@ export function MatchScreenView({
               </label>
             </span>
             {debugScreen && (
-              <Link className={styles.smallLink} href={`/matches/${id}/debug`}>
-                デバッグの画面へ
-              </Link>
+              <MatchDebugControls
+                id={id}
+                frame={frame}
+                debug={debug}
+                buttonClassName={styles.smallLink}
+              />
             )}
           </div>
         </div>

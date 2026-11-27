@@ -5,6 +5,7 @@ import type { CardInput } from "../../cards/card-face.ts";
 import { MATCH_PHASE_LABELS } from "../../messages.ts";
 import { initialLands } from "../match-view.ts";
 import {
+  applyEvent,
   eventDurationMs,
   type FrameCard,
   landLevelAt,
@@ -815,6 +816,63 @@ export function startFrame(
     lands: initialLands(tiles),
     outcome: null,
   };
+}
+
+// デバッグで飛ぶ先の、指定した版まで当てたフレーム（game#135）。開いた時点の版より前は、対戦が始まった時点のフレーム（startFrame）
+// から当て直す（開いた時点のフレームから戻す決まりは持たない）。開いた時点の版から後は、開いた時点のフレームから当てる（始まりの
+// フレームが持てない値（手札の中身など）が、開いた時点のフレームでは正しいため。再生が開いた時点の版でそろえ直すのと同じ）
+export function frameAtRevision(
+  revision: number,
+  events: PlayEvent[],
+  latest: MatchFrame,
+  origin: MatchFrame,
+  base: { x: number; y: number },
+): MatchFrame {
+  const from = revision >= latest.revision ? latest : origin;
+  return events
+    .filter(
+      (event) => event.revision > from.revision && event.revision <= revision,
+    )
+    .sort((a, b) => a.revision - b.revision)
+    .reduce((frame, event) => applyEvent(frame, event, base), from);
+}
+
+// デバッグのダイアログのイベントのログを一度に読み込む件数（game#135）。全部を一度に描くと、3,000 件を超える対戦で開くのに 12 秒
+// かかったため、最新から 50 件ずつ読み込む（2026-11-27 オーナー）
+export const DEBUG_LOG_CHUNK = 50;
+
+// ログに出す出来事（新しい順）。oldest から newest までの版だけを出す（版をカーソルにする。開いている間に新しい出来事が届いても
+// 見ている行は動かさず、「新しい出来事を読み込む」で newest を進めたときだけ上に足す。2026-11-27 オーナー）
+export function debugLogRows<T extends { revision: number }>(
+  events: T[],
+  oldest: number,
+  newest: number,
+): T[] {
+  return events
+    .filter((event) => event.revision >= oldest && event.revision <= newest)
+    .reverse();
+}
+
+// 次の 50 件を読み込んだ後のカーソル（今出しているいちばん古い版より古い方へ 50 件）。もう無ければ、いちばん古い版
+export function olderDebugLogCursor(
+  events: { revision: number }[],
+  oldest: number,
+): number {
+  const older = events.filter((event) => event.revision < oldest);
+  return older.at(-DEBUG_LOG_CHUNK)?.revision ?? older[0]?.revision ?? oldest;
+}
+
+// 開いたときのカーソル。最新から 50 件で、止めた版がそれより古ければ、止めた版が入るところまで 50 件ずつ読み込んだ位置
+export function openingDebugLogCursor(
+  events: { revision: number }[],
+  stopped: number,
+): number {
+  let oldest =
+    events.at(-DEBUG_LOG_CHUNK)?.revision ?? events[0]?.revision ?? 0;
+  while (oldest > Math.max(stopped, events[0]?.revision ?? 0)) {
+    oldest = olderDebugLogCursor(events, oldest);
+  }
+  return oldest;
 }
 
 // 参加者ごとの最後の 1 歩の向きを、当てたイベントの並びから出す（全員が拠点から始まり、位置を変えるのは駒が進むイベントだけ）。

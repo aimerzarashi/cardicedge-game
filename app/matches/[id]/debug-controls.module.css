@@ -1,0 +1,161 @@
+/* デバッグの間に出す帯と、デバッグのダイアログのイベントのログ（game#135） */
+/* 帯は画面の右側の列の札（.panel）に重ねて使う。ボタンは 2 列の格子に決めた位置で並べ、文は下の 2 行に収める */
+.bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.bar button,
+.actions button,
+.actions a {
+  font: inherit;
+  padding: 2px 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  /* 押したと分かるよう、デザインシステムのボタンと同じく、ふだんは影を付け、押すと沈んで影が消える（2026-11-27 オーナー） */
+  box-shadow: var(--shadow-card);
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
+}
+
+.bar button:active:not(:disabled),
+.actions button:active,
+.actions a:active {
+  transform: translateY(2px);
+  box-shadow: var(--shadow-pressed);
+}
+
+.bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+  box-shadow: var(--shadow-pressed);
+}
+
+/* 今の出来事は 2 行に収め、はみ出す分は省く（札の高さを変えないため） */
+.now {
+  margin: 0;
+  min-height: 2lh;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* 一番下の、自動で読み込む目印の行 */
+.log li.loading {
+  justify-content: center;
+  padding: var(--space-2) 0;
+  color: var(--ink-muted);
+}
+
+/* 新しい出来事を読み込む */
+.more {
+  display: block;
+  width: 100%;
+  margin: var(--space-2) 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
+}
+
+.more:disabled {
+  opacity: 0.5;
+  cursor: default;
+  box-shadow: var(--shadow-pressed);
+}
+
+.more:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: var(--shadow-pressed);
+}
+
+/* ダイアログは縦に並べ、見出しと説明・ボタンの残りの高さをログに渡す（ダイアログの高さの上限は Mantine が画面に合わせて決める） */
+.dialog {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dialogBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.log li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.log li button {
+  flex: 1;
+  padding: 2px 6px;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.log li button:hover,
+.log li button:focus-visible {
+  background: var(--paper-sunken);
+}
+
+/* 止めている位置（最後に当てた出来事） */
+.log li[data-here] {
+  background: color-mix(in srgb, var(--honey) 35%, transparent);
+  font-weight: 700;
+}
+
+.marker {
+  flex: none;
+  color: var(--ink-muted);
+}
