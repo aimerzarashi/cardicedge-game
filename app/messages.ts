@@ -687,6 +687,11 @@ export const MATCH_EVENT_MESSAGES = {
   creatureUsedAsItem: (card: string, cost: number) =>
     `クリーチャー「${card}」を援護に出した（魔力 -${cost}）`,
   itemSkipped: "アイテムを出さなかった",
+  // 戦闘の選び。選んだ時点は選んだだけで、何を出したかは戦闘の開始の行で、出す（払う）のはその直後の出した行。ほかの人の選びは何を選んだかも出さなかったかも伏せる（core#185）
+  itemChosen: (card: string) => `アイテム「${card}」を選んだ`,
+  creatureAsItemChosen: (card: string) =>
+    `クリーチャー「${card}」を援護に選んだ`,
+  itemChoiceConcealed: "手札を決めた",
   // 効果の発動は、戦闘・盤面とも「〈どこに〉〈持ち主の〉効果「〈名前〉」が発動（〈具体的な効果〉）」にそろえる（2026-11-12 オーナー。game#87。
   // core#177 でアイテム、core#178 でクリーチャーも効果に）。target は助詞まで含め（側は「守る側に」、位置は「(1, 0) に」と、座標の後だけ空白が
   // 要るため）、owner は「の」まで含める（「クリーチャー「ノーム」の」。持ち主が引けないときは空）

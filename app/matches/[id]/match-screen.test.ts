@@ -184,11 +184,19 @@ describe("screenEventDurationMs", () => {
 
   it("item_choice_events_are_shown_longer_than_battle_steps", () => {
     for (const name of [
-      "MatchItemUsedEvent",
-      "MatchCreatureUsedAsItemEvent",
+      "MatchItemChosenEvent",
+      "MatchCreatureAsItemChosenEvent",
+      "MatchItemChoiceConcealedEvent",
       "MatchItemSkippedEvent",
     ]) {
       assert.equal(screenEventDurationMs(event(name)), 1500);
+    }
+  });
+
+  // 出した出来事は戦闘が始まった直後に続けて届き、伏せ札を表に返した後に名札の魔力を減らすだけなので間を置かない（core#185）
+  it("items_used_right_before_the_battle_do_not_wait", () => {
+    for (const name of ["MatchItemUsedEvent", "MatchCreatureUsedAsItemEvent"]) {
+      assert.equal(screenEventDurationMs(event(name)), 0);
     }
   });
 
@@ -975,7 +983,6 @@ describe("othersHandPick", () => {
     );
     assert.equal(pick?.participant, 1);
     assert.equal(pick?.handIndex, 2);
-    assert.equal(pick?.item, false);
     assert.deepEqual([...(pick?.selectable ?? [])], [0, 2]);
   });
 
@@ -1017,25 +1024,15 @@ describe("othersHandPick", () => {
     assert.deepEqual([...(pick?.selectable ?? [])], [0, 1, 2]);
   });
 
-  it("item_choice_numbers_like_the_own_turn_and_hides_which_card", () => {
-    const pick = othersHandPick(
-      event({
-        __typename: "MatchItemSkippedEvent",
-        participant: 1,
-        itemChoices: [2],
-        creatureAsItemChoices: [0],
-      }),
-      frame,
-      0,
-    );
-    assert.equal(pick?.item, true);
-    assert.equal(pick?.handIndex, null);
-    assert.deepEqual(
-      [...(pick?.numbers ?? [])],
-      [
-        [2, 1],
-        [0, 2],
-      ],
+  // ほかの人の戦闘のアイテムの選びは伏せて届く（選べた手札も届かない）ので、手札を広げない（core#185）
+  it("concealed_item_choices_do_not_spread_the_hand", () => {
+    assert.equal(
+      othersHandPick(
+        event({ __typename: "MatchItemChoiceConcealedEvent", participant: 1 }),
+        frame,
+        0,
+      ),
+      null,
     );
   });
 
@@ -1071,21 +1068,10 @@ describe("othersHandPick", () => {
       handIndex: 0,
       placeChoices: [0],
     });
-    const skipped = event({
-      __typename: "MatchItemSkippedEvent",
-      participant: 1,
-      itemChoices: [],
-      creatureAsItemChoices: [],
-    });
     assert.equal(
       screenEventDurationMs(placed, frame, null, 0) -
         screenEventDurationMs(placed),
       1200,
-    );
-    assert.equal(
-      screenEventDurationMs(skipped, frame, null, 0) -
-        screenEventDurationMs(skipped),
-      2000,
     );
     // 自分の出来事は待たない（自分の番は手で選んだ後なので）
     assert.equal(

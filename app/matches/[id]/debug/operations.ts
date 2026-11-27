@@ -1170,8 +1170,6 @@ export const matchDebugEventsQuery = graphql(`
           }
           ... on MatchItemUsedEvent {
             participant
-            itemChoices
-            creatureAsItemChoices
             handIndex
             card {
               __typename
@@ -1312,8 +1310,6 @@ export const matchDebugEventsQuery = graphql(`
           }
           ... on MatchCreatureUsedAsItemEvent {
             participant
-            itemChoices
-            creatureAsItemChoices
             handIndex
             card {
               __typename
@@ -1452,6 +1448,291 @@ export const matchDebugEventsQuery = graphql(`
             }
             cost
           }
+          ... on MatchItemChosenEvent {
+            participant
+            itemChoices
+            creatureAsItemChoices
+            handIndex
+            card {
+              __typename
+              id
+              name
+              cost
+              rarity
+              ... on CreatureCardInfo {
+                elements
+                attack
+                hitPoints
+                itemRestrictions
+                placementRestrictions
+                effects {
+                  __typename
+                  kind
+                  ... on AttackModifierEffect {
+                    value
+                  }
+                  ... on HitPointsModifierEffect {
+                    value
+                  }
+                  ... on AttackOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on HitPointsOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on AttackMultiplierEffect {
+                    percent
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on NullifyReceivedDamageEffect {
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on TollMultiplierEffect {
+                    percent
+                  }
+                  ... on ReturnToHandOnDestructionEffect {
+                    destructions
+                  }
+                  ... on GainMagicOnDestructionEffect {
+                    destructions
+                    amount
+                  }
+                  ... on UseCreatureAsItemEffect {
+                    elements
+                  }
+                }
+              }
+              ... on ItemCardInfo {
+                category
+                effects {
+                  __typename
+                  kind
+                  ... on AttackModifierEffect {
+                    value
+                  }
+                  ... on HitPointsModifierEffect {
+                    value
+                  }
+                  ... on AttackOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on HitPointsOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on AttackMultiplierEffect {
+                    percent
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on NullifyReceivedDamageEffect {
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on TollMultiplierEffect {
+                    percent
+                  }
+                  ... on ReturnToHandOnDestructionEffect {
+                    destructions
+                  }
+                  ... on GainMagicOnDestructionEffect {
+                    destructions
+                    amount
+                  }
+                  ... on UseCreatureAsItemEffect {
+                    elements
+                  }
+                }
+              }
+              ... on SpellCardInfo {
+                effect {
+                  __typename
+                  ... on DrawCardsSpellEffect {
+                    count
+                  }
+                  ... on GainMagicSpellEffect {
+                    perLap
+                  }
+                  ... on MultipleDiceSpellEffect {
+                    count
+                    turns
+                  }
+                  ... on FixedDiceSpellEffect {
+                    value
+                    turns
+                  }
+                  ... on DamageSpellEffect {
+                    amount
+                  }
+                }
+              }
+            }
+          }
+          ... on MatchCreatureAsItemChosenEvent {
+            participant
+            itemChoices
+            creatureAsItemChoices
+            handIndex
+            card {
+              __typename
+              id
+              name
+              cost
+              rarity
+              ... on CreatureCardInfo {
+                elements
+                attack
+                hitPoints
+                itemRestrictions
+                placementRestrictions
+                effects {
+                  __typename
+                  kind
+                  ... on AttackModifierEffect {
+                    value
+                  }
+                  ... on HitPointsModifierEffect {
+                    value
+                  }
+                  ... on AttackOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on HitPointsOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on AttackMultiplierEffect {
+                    percent
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on NullifyReceivedDamageEffect {
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on TollMultiplierEffect {
+                    percent
+                  }
+                  ... on ReturnToHandOnDestructionEffect {
+                    destructions
+                  }
+                  ... on GainMagicOnDestructionEffect {
+                    destructions
+                    amount
+                  }
+                  ... on UseCreatureAsItemEffect {
+                    elements
+                  }
+                }
+              }
+              ... on ItemCardInfo {
+                category
+                effects {
+                  __typename
+                  kind
+                  ... on AttackModifierEffect {
+                    value
+                  }
+                  ... on HitPointsModifierEffect {
+                    value
+                  }
+                  ... on AttackOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on HitPointsOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on AttackMultiplierEffect {
+                    percent
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on NullifyReceivedDamageEffect {
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on TollMultiplierEffect {
+                    percent
+                  }
+                  ... on ReturnToHandOnDestructionEffect {
+                    destructions
+                  }
+                  ... on GainMagicOnDestructionEffect {
+                    destructions
+                    amount
+                  }
+                  ... on UseCreatureAsItemEffect {
+                    elements
+                  }
+                }
+              }
+              ... on SpellCardInfo {
+                effect {
+                  __typename
+                  ... on DrawCardsSpellEffect {
+                    count
+                  }
+                  ... on GainMagicSpellEffect {
+                    perLap
+                  }
+                  ... on MultipleDiceSpellEffect {
+                    count
+                    turns
+                  }
+                  ... on FixedDiceSpellEffect {
+                    value
+                    turns
+                  }
+                  ... on DamageSpellEffect {
+                    amount
+                  }
+                }
+              }
+            }
+          }
+          ... on MatchItemChoiceConcealedEvent {
+            participant
+          }
           ... on MatchItemSkippedEvent {
             participant
             itemChoices
@@ -1465,6 +1746,276 @@ export const matchDebugEventsQuery = graphql(`
             defender {
               attack
               hitPoints
+            }
+            attackerItem {
+              __typename
+              id
+              name
+              cost
+              rarity
+              ... on CreatureCardInfo {
+                elements
+                attack
+                hitPoints
+                itemRestrictions
+                placementRestrictions
+                effects {
+                  __typename
+                  kind
+                  ... on AttackModifierEffect {
+                    value
+                  }
+                  ... on HitPointsModifierEffect {
+                    value
+                  }
+                  ... on AttackOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on HitPointsOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on AttackMultiplierEffect {
+                    percent
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on NullifyReceivedDamageEffect {
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on TollMultiplierEffect {
+                    percent
+                  }
+                  ... on ReturnToHandOnDestructionEffect {
+                    destructions
+                  }
+                  ... on GainMagicOnDestructionEffect {
+                    destructions
+                    amount
+                  }
+                  ... on UseCreatureAsItemEffect {
+                    elements
+                  }
+                }
+              }
+              ... on ItemCardInfo {
+                category
+                effects {
+                  __typename
+                  kind
+                  ... on AttackModifierEffect {
+                    value
+                  }
+                  ... on HitPointsModifierEffect {
+                    value
+                  }
+                  ... on AttackOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on HitPointsOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on AttackMultiplierEffect {
+                    percent
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on NullifyReceivedDamageEffect {
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on TollMultiplierEffect {
+                    percent
+                  }
+                  ... on ReturnToHandOnDestructionEffect {
+                    destructions
+                  }
+                  ... on GainMagicOnDestructionEffect {
+                    destructions
+                    amount
+                  }
+                  ... on UseCreatureAsItemEffect {
+                    elements
+                  }
+                }
+              }
+              ... on SpellCardInfo {
+                effect {
+                  __typename
+                  ... on DrawCardsSpellEffect {
+                    count
+                  }
+                  ... on GainMagicSpellEffect {
+                    perLap
+                  }
+                  ... on MultipleDiceSpellEffect {
+                    count
+                    turns
+                  }
+                  ... on FixedDiceSpellEffect {
+                    value
+                    turns
+                  }
+                  ... on DamageSpellEffect {
+                    amount
+                  }
+                }
+              }
+            }
+            defenderItem {
+              __typename
+              id
+              name
+              cost
+              rarity
+              ... on CreatureCardInfo {
+                elements
+                attack
+                hitPoints
+                itemRestrictions
+                placementRestrictions
+                effects {
+                  __typename
+                  kind
+                  ... on AttackModifierEffect {
+                    value
+                  }
+                  ... on HitPointsModifierEffect {
+                    value
+                  }
+                  ... on AttackOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on HitPointsOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on AttackMultiplierEffect {
+                    percent
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on NullifyReceivedDamageEffect {
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on TollMultiplierEffect {
+                    percent
+                  }
+                  ... on ReturnToHandOnDestructionEffect {
+                    destructions
+                  }
+                  ... on GainMagicOnDestructionEffect {
+                    destructions
+                    amount
+                  }
+                  ... on UseCreatureAsItemEffect {
+                    elements
+                  }
+                }
+              }
+              ... on ItemCardInfo {
+                category
+                effects {
+                  __typename
+                  kind
+                  ... on AttackModifierEffect {
+                    value
+                  }
+                  ... on HitPointsModifierEffect {
+                    value
+                  }
+                  ... on AttackOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on HitPointsOverrideEffect {
+                    minimum
+                    maximum
+                  }
+                  ... on AttackMultiplierEffect {
+                    percent
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on NullifyReceivedDamageEffect {
+                    constraints {
+                      kind
+                      ... on OpponentCreatureElementConstraint {
+                        elements
+                      }
+                    }
+                  }
+                  ... on TollMultiplierEffect {
+                    percent
+                  }
+                  ... on ReturnToHandOnDestructionEffect {
+                    destructions
+                  }
+                  ... on GainMagicOnDestructionEffect {
+                    destructions
+                    amount
+                  }
+                  ... on UseCreatureAsItemEffect {
+                    elements
+                  }
+                }
+              }
+              ... on SpellCardInfo {
+                effect {
+                  __typename
+                  ... on DrawCardsSpellEffect {
+                    count
+                  }
+                  ... on GainMagicSpellEffect {
+                    perLap
+                  }
+                  ... on MultipleDiceSpellEffect {
+                    count
+                    turns
+                  }
+                  ... on FixedDiceSpellEffect {
+                    value
+                    turns
+                  }
+                  ... on DamageSpellEffect {
+                    amount
+                  }
+                }
+              }
             }
           }
           ... on MatchBattleSupportEffectActivatedEvent {

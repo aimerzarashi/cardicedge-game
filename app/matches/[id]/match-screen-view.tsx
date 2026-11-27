@@ -827,7 +827,7 @@ export function MatchScreenView({
     }
   }
 
-  // 使ったアイテムのカード（戦闘ごと）。戦闘のフレームは名前しか持たないので、使った出来事のカードを控える
+  // 使ったアイテムのカード（戦闘ごと）。戦闘のフレームは名前しか持たないので、戦闘が始まった出来事のカードを控える
   const [itemCards, setItemCards] = useState<{
     key: string;
     attackerItem: FrameCard | null;
@@ -842,18 +842,16 @@ export function MatchScreenView({
   } else if (
     battleCards &&
     itemCards &&
-    last &&
-    (last.__typename === "MatchItemUsedEvent" ||
-      last.__typename === "MatchCreatureUsedAsItemEvent") &&
-    last.card
+    last?.__typename === "MatchBattleStartedEvent" &&
+    (itemCards.attackerItem?.id !== last.attackerItem?.id ||
+      itemCards.defenderItem?.id !== last.defenderItem?.id)
   ) {
-    const role =
-      last.participant === battleCards.attackerSeat
-        ? "attackerItem"
-        : "defenderItem";
-    if (itemCards[role]?.id !== last.card.id) {
-      setItemCards({ ...itemCards, [role]: last.card });
-    }
+    // 伏せていた選びは、戦闘が始まった出来事で両方分かる（core#185）
+    setItemCards({
+      ...itemCards,
+      attackerItem: last.attackerItem ?? null,
+      defenderItem: last.defenderItem ?? null,
+    });
   }
 
   const stopped = latest.participants[operations.awaitingParticipant ?? 0]
@@ -2082,10 +2080,9 @@ export function MatchScreenView({
             </p>
           )}
           {othersParticipant !== null && (
-            // 自分の手札と同じ出し方・同じ印（アイテム選びは手前の中央に番号と「使えない」、ほかは選べる・選べない）。
-            // 戦闘のアイテムは、選んだものを伏せ札にするので光らせない
+            // 自分の手札と同じ出し方・同じ印（選べる・選べない）。戦闘のアイテムの選びは伏せて届くので、手札を広げない（core#185）
             <div
-              className={othersPick?.item ? styles.pickHand : styles.hand}
+              className={styles.hand}
               data-testid="others-hand"
               data-flying={cardAway || undefined}
             >
@@ -2106,27 +2103,18 @@ export function MatchScreenView({
                 cards={othersHand.map((card, index) => ({
                   key: `${index}`,
                   face: cardFace(frameCardInput(card)),
-                  number: othersPick?.numbers.get(index),
                   state: !othersPick
                     ? "none"
-                    : othersPick.item
-                      ? othersPick.numbers.has(index)
-                        ? "none"
-                        : "disabled"
-                      : index === othersPick.handIndex
-                        ? "selected"
-                        : othersPick.selectable.has(index)
-                          ? "selectable"
-                          : "disabled",
+                    : index === othersPick.handIndex
+                      ? "selected"
+                      : othersPick.selectable.has(index)
+                        ? "selectable"
+                        : "disabled",
                   reason: !othersPick
                     ? undefined
-                    : othersPick.item
-                      ? othersPick.numbers.has(index)
-                        ? undefined
-                        : "使えない"
-                      : othersPick.selectable.has(index)
-                        ? undefined
-                        : "選べない",
+                    : othersPick.selectable.has(index)
+                      ? undefined
+                      : "選べない",
                 }))}
               />
             </div>

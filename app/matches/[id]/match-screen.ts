@@ -2,7 +2,6 @@
 import type { MatchPhase } from "@/graphql/graphql";
 import type { CardInput } from "../../cards/card-face.ts";
 import { MATCH_PHASE_LABELS } from "../../messages.ts";
-import { itemPickNumbers } from "./battle-stage.ts";
 import {
   eventDurationMs,
   type FrameCard,
@@ -332,9 +331,14 @@ const LEAD_IN_MS: Record<string, number> = {
   MatchTerritoryInvadedByMoveEvent: phasesMs(
     "MatchTerritoryInvadedByMoveEvent",
   ),
-  MatchItemUsedEvent: 1500,
-  MatchCreatureUsedAsItemEvent: 1500,
+  // 戦闘の選び（「アイテムを選んでいます」を見せる間）。出した出来事は戦闘が始まった直後に続けて届き、伏せ札を表に返す演出
+  // （戦闘の開始の BATTLE_ITEM_REVEAL_MS）の後に名札の魔力を減らすだけなので間を置かない（core#185）
+  MatchItemChosenEvent: 1500,
+  MatchCreatureAsItemChosenEvent: 1500,
+  MatchItemChoiceConcealedEvent: 1500,
   MatchItemSkippedEvent: 1500,
+  MatchItemUsedEvent: 0,
+  MatchCreatureUsedAsItemEvent: 0,
   // 番が替わる前の一呼吸
   MatchTurnEndedEvent: 600,
   // 始まりの順番・配った手札は、描くものが無い（始まりの発表で順番を見せている）
@@ -548,8 +552,6 @@ function firstStepAfterRoll(
 
 // 手札を広げて、選んだカードを光らせて見せる間（ms）
 export const OTHERS_HAND_SHOWN_MS = 1200;
-// 戦闘のアイテムを選ぶ前に、手札を見せる間（ms。プレイヤーが選ぶのと同じく少し待つ。2026-11-22 オーナー）
-export const OTHERS_ITEM_HAND_SHOWN_MS = 2000;
 
 // ほかの人（見ている人でない参加者）が手札から選ぶ出来事を当てる前に、自分の番と同じく、その人の手札を広げて見せるための値
 // （2026-11-22 オーナー。game#124）。NPC か人かでは分けない（NPC がプレイヤーと違うのは意思決定だけ。core の CLAUDE.md の
@@ -557,14 +559,10 @@ export const OTHERS_ITEM_HAND_SHOWN_MS = 2000;
 // 自分の番と同じ印（選べる・選べない、アイテムの番号・使えない）にする。戦闘のアイテムは、選んだものを伏せ札にするので光らせない
 export type OthersHandPick = {
   participant: number;
-  // 選んだ手札（光らせる）。戦闘のアイテムは見せないので null
+  // 選んだ手札（光らせる）
   handIndex: number | null;
-  // 戦闘のアイテム選びか（手前の中央に出し、番号と「使えない」で見せる）
-  item: boolean;
-  // 選べた手札（アイテム選びでないとき）
+  // 選べた手札
   selectable: Set<number>;
-  // アイテム選びで使えた手札と、その番号（自分の番と同じ itemPickNumbers の番号）
-  numbers: Map<number, number>;
 };
 
 export function othersHandPick(
@@ -578,21 +576,7 @@ export function othersHandPick(
   const pick = (handIndex: number | null | undefined, choices: number[]) => ({
     participant,
     handIndex: handIndex ?? null,
-    item: false,
     selectable: new Set(choices),
-    numbers: new Map<number, number>(),
-  });
-  const itemPick = (items: number[], creatures: number[]) => ({
-    participant,
-    handIndex: null,
-    item: true,
-    selectable: new Set<number>(),
-    numbers: new Map(
-      itemPickNumbers(items, creatures).map((choice) => [
-        choice.handIndex,
-        choice.number,
-      ]),
-    ),
   });
   switch (event.__typename) {
     case "MatchCreaturePlacedEvent":
@@ -614,13 +598,6 @@ export function othersHandPick(
       return pick(
         event.handIndex,
         (frame.participants[participant]?.hand ?? []).map((_, index) => index),
-      );
-    case "MatchItemUsedEvent":
-    case "MatchCreatureUsedAsItemEvent":
-    case "MatchItemSkippedEvent":
-      return itemPick(
-        event.itemChoices ?? [],
-        event.creatureAsItemChoices ?? [],
       );
     default:
       return null;
@@ -725,12 +702,8 @@ export function beforeStages(
     ({ phase, ms }) => ({ name: phase, ms, scale: "lead" as const }),
   );
   const others = othersHandPick(event, frame, viewer);
-  const othersHand =
-    others === null
-      ? 0
-      : others.item
-        ? OTHERS_ITEM_HAND_SHOWN_MS
-        : OTHERS_HAND_SHOWN_MS;
+  // 戦闘のアイテムの選びは、ほかの人には伏せて届く（選べた手札も届かない）ので、手札を広げない（core#185）
+  const othersHand = others === null ? 0 : OTHERS_HAND_SHOWN_MS;
   // 振った後の最初の 1 歩は、まとめる・寄せる段を見せてから当てる（段取りの分は LEAD_IN_MS の外に足す）
   const dice = firstStepAfterRoll(event, frame)
     ? diceWalkStages(frame?.diceFaces.length ?? 0).reduce(

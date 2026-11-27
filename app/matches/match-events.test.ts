@@ -86,6 +86,30 @@ describe("eventLine", () => {
     );
   });
 
+  it("戦闘の選びは、自分の選びは選んだカードを、ほかの人の選びは手札を決めたことだけを出す", () => {
+    assert.equal(
+      eventLine(
+        event(38, {
+          __typename: "MatchItemChosenEvent",
+          participant: 0,
+          card: { name: "剣" },
+        }),
+        names,
+      ),
+      "版 38 部屋用: アイテム「剣」を選んだ",
+    );
+    assert.equal(
+      eventLine(
+        event(39, {
+          __typename: "MatchItemChoiceConcealedEvent",
+          participant: 0,
+        }),
+        names,
+      ),
+      "版 39 部屋用: 手札を決めた",
+    );
+  });
+
   it("周回回復のイベントは、位置・カード・回復した量と、回復の前後の HP を出す", () => {
     assert.equal(
       eventLine(
