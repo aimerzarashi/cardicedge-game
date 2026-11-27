@@ -1,4 +1,5 @@
 import { callCore } from "@/lib/core";
+import { matchDebugScreenEnabled } from "@/lib/match-debug";
 import { currentPlayer } from "@/lib/player";
 import { first } from "@/lib/search-params";
 import { ErrorText, PageShell, TextLink } from "../../ui";
@@ -67,6 +68,7 @@ export default async function MatchPage({
       )}
       roomId={match.roomId ?? null}
       starting={starting && match.outcome === null}
+      debugScreen={matchDebugScreenEnabled()}
     />
   );
 }

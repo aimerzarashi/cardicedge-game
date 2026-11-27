@@ -3493,7 +3493,7 @@ type MatchMoveChoice {
 	to: BoardPosition!
 }
 """
-自分が参加している対戦が無い（無い・参加していない対戦。存在を明かさないため区別しない）
+対戦が無い。操作（mutation）では、参加していない対戦も同じ（存在を明かさないため区別しない）
 """
 type MatchNotFoundError {
 	"""
@@ -4875,7 +4875,7 @@ type Query {
 	"""
 	gameRules: GameRulesResult!
 	"""
-	自分が参加している対戦か、自分が作った部屋で始めた対戦の詳細（登録済みのプレイヤーだけ）。無い・どちらでもない対戦は MatchNotFoundError
+	対戦の詳細（登録済みのプレイヤーだけ。参加していない対戦も読める）。無い対戦は MatchNotFoundError
 	"""
 	match(
 		"""
@@ -4904,7 +4904,7 @@ type Query {
 		through: [BoardPositionInput!]!
 	): MatchPathCourseResult!
 	"""
-	自分が参加している対戦か、自分が作った部屋で始めた対戦の、指した版より後のイベント（登録済みのプレイヤーだけ）。無い・どちらでもない対戦は MatchNotFoundError
+	対戦の、指した版より後のイベント（登録済みのプレイヤーだけ。参加していない対戦も読める）。無い対戦は MatchNotFoundError
 	"""
 	matchEvents(
 		"""
@@ -5604,10 +5604,10 @@ type StrikeLastEffect implements Effect {
 }
 type Subscription {
 	"""
-	自分が参加している対戦か、自分が作った部屋で始めた対戦の進み（登録済みのプレイヤーだけ）。つないだ直後に今の版を送り、版が進んだらすぐ、
+	対戦の進み（登録済みのプレイヤーだけ。参加していない対戦も読める）。つないだ直後に今の版を送り、版が進んだらすぐ、
 	変わらなくても数秒ごとに送る（つながっていることの確認も兼ねる）。全員が戦利品を受け取り終えたら、その版を送ってから閉じる
 	（対戦が終わっただけでは閉じない。受け取らないまま離れた人がいると閉じない）。
-	無い・どちらでもない対戦は MatchNotFoundError を 1 回送って閉じる。SSE（graphql-sse）でつなぐ
+	無い対戦は MatchNotFoundError を 1 回送って閉じる。SSE（graphql-sse）でつなぐ
 	"""
 	matchProgress(
 		"""

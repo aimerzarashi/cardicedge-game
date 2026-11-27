@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { callCore } from "@/lib/core";
+import { matchDebugScreenEnabled } from "@/lib/match-debug";
 import { currentPlayer } from "@/lib/player";
 import {
   MATCH_REVIEW_MESSAGES,
@@ -41,7 +42,7 @@ export default async function MatchDebugPage({
   params,
 }: PageProps<"/matches/[id]/debug">) {
   const { id } = await params;
-  if (!UUID_PATTERN.test(id)) {
+  if (!matchDebugScreenEnabled() || !UUID_PATTERN.test(id)) {
     return <Message>この対戦は見つかりません</Message>;
   }
   const player = await currentPlayer();

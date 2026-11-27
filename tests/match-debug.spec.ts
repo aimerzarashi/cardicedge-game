@@ -1,3 +1,4 @@
+import { login, seedPlayer } from "./account";
 import { expect, test } from "./fixtures";
 import {
   decideNpcSeat,
@@ -9,6 +10,7 @@ import {
   openNewRoom,
   reloadUntilVisible,
   seatItem,
+  startMatch,
 } from "./room-flow";
 
 test("デバッグの画面は、再生が追いつくまで操作を出さず、配置まで進めると領地が出て、最後のフレームが開き直した状態と同じになり、部屋からも開ける", async ({
@@ -387,4 +389,36 @@ test("ダメージのスペルを相手のクリーチャーに使うと、HP �
   // テスト用のマスタのクリーチャーは HP 10〜40 なので、20 で減るか破壊される
   const events = page.getByTestId("match-events");
   await expect(events).toContainText("のクリーチャーに 20 ダメージ（残りの HP");
+});
+
+test("参加していないプレイヤーも他人の対戦のデバッグの画面を開け、操作は出ない", async ({
+  page,
+  request,
+  baseURL,
+  browser,
+  extraHTTPHeaders,
+}) => {
+  test.setTimeout(90_000);
+  const url = await startMatch(page, request, "match-debug-watch");
+  // テストの環境はデバッグの画面を開ける設定（MATCH_DEBUG_SCREEN_ENABLED=true）なので、対戦の画面にリンクが出る（game#135）
+  await expect(
+    page.getByRole("link", { name: "デバッグの画面へ" }),
+  ).toBeVisible();
+
+  // 参加していない登録済みのプレイヤーも読める（core#214）
+  const other = await browser.newContext({ baseURL, extraHTTPHeaders });
+  const otherPage = await other.newPage();
+  await login(otherPage, seedPlayer.email, seedPlayer.password);
+  await expect(otherPage.getByTestId("player-email")).toHaveText(
+    seedPlayer.email,
+  );
+  await otherPage.goto(`${new URL(url).pathname}/debug`);
+  await expect(otherPage.getByTestId("match-frame")).toBeVisible();
+  await expect(otherPage.getByTestId("match-events")).toBeVisible();
+  await expect(otherPage.getByTestId("match-replaying")).toBeHidden({
+    timeout: 30_000,
+  });
+  // 見ている人には、参加者の操作のボタンを出さない
+  await expect(matchOperations(otherPage)).toHaveCount(0);
+  await other.close();
 });
