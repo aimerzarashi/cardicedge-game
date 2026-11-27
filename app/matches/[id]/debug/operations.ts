@@ -104,6 +104,7 @@ export const matchDebugQuery = graphql(`
             y
           }
           owner
+          chainCount
           value
           toll
           relinquishMagic

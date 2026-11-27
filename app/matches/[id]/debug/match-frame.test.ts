@@ -36,6 +36,7 @@ const LANDS: FrameLand[] = [
 const TERRITORY: FrameTerritory = {
   position: { x: 1, y: 0 },
   owner: 1,
+  chainCount: 1,
   value: 100,
   toll: 60,
   creature: {
@@ -711,11 +712,12 @@ describe("applyEvent", () => {
       BASE,
     );
     assert.equal(conquered.invasion, null);
-    // 価値と通行料は、続けて当てる changes の値で決まる
+    // 連鎖の数・価値・通行料は、続けて当てる changes の値で決まる
     assert.deepEqual(conquered.territories, [
       {
         position: other.position,
         owner: 1,
+        chainCount: 0,
         value: 0,
         toll: 0,
         creature: { ...own.creature, hitPoints: 18 },
@@ -1068,7 +1070,7 @@ describe("applyEvent", () => {
     assert.deepEqual(next.territories, [TERRITORY]);
   });
 
-  it("連鎖で変わったほかの領地の価値と通行料も、届いた値になる", () => {
+  it("連鎖で変わったほかの領地の連鎖の数・価値・通行料も、届いた値になる", () => {
     const next = applyEvent(
       frame({ territories: [TERRITORY] }),
       {
@@ -1089,6 +1091,7 @@ describe("applyEvent", () => {
       },
       BASE,
     );
+    assert.equal(next.territories[0].chainCount, 2);
     assert.equal(next.territories[0].value, 150);
     assert.equal(next.territories[0].toll, 90);
   });

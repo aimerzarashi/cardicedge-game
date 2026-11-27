@@ -4069,6 +4069,10 @@ type MatchTerritory {
 	"""
 	creature: MatchPlacedCreature!
 	"""
+	連鎖の数（価値の連鎖の倍率の根拠）
+	"""
+	chainCount: Int!
+	"""
 	土地の今の価値（基本の値 × レベルの倍率 × 連鎖の倍率。端数は切り捨て）
 	"""
 	value: Int!

@@ -278,7 +278,7 @@ test("自分が参加しない全員 NPC の部屋では、NPC どうしの対�
   await expect(page.getByTestId("room-status")).toHaveText("次を決める");
 });
 
-test("対戦の画面のデバッグで再生を止め、選んだ出来事の直前から 1 つずつ・自動で再生し直し、止めた時点のデバッグの画面を開き、最初から再生し直して、最新に戻れる", async ({
+test("対戦の画面のデバッグで再生を止め、選んだ出来事の直前から 1 つずつ・自動で再生し直し、止めた時点の状態を開き、最初から再生し直して、最新に戻れる", async ({
   page,
   request,
   context,
@@ -327,23 +327,35 @@ test("対戦の画面のデバッグで再生を止め、選んだ出来事の�
   const paused = await played();
   await expect(now).toContainText(`止めています: 版 ${paused} `);
 
-  // もう一度開くと、止めた位置に印が付き、その時点のデバッグの画面を別のタブで開ける
+  // もう一度開くと、止めた位置に印が付き、その時点の状態（デバッグのページ「状態」）を別のタブで開ける
   await page.getByRole("button", { name: "デバッグ", exact: true }).click();
   await expect(dialog.locator("li[data-here]")).toContainText(`版 ${paused} `);
   const [tab] = await Promise.all([
     context.waitForEvent("page"),
-    dialog
-      .getByRole("link", { name: "この時点のデバッグの画面を開く" })
-      .click(),
+    dialog.getByRole("link", { name: "この時点の状態を開く" }).click(),
   ]);
-  await expect(tab.getByTestId("match-debug-at")).toContainText(
-    `版 ${paused} の時点で止めています`,
+  await expect(tab.getByTestId("match-state-at")).toHaveText(
+    `版 ${paused} の時点の状態`,
   );
-  await expect(tab.getByTestId("match-frame")).toHaveAttribute(
+  await expect(tab.getByTestId("match-state")).toHaveAttribute(
     "data-revision",
     String(paused),
   );
+  // 参加者の詳しい値と土地の欄を照会できる（操作のボタンは無い）。情報ごとに折り畳む。このテストの盤面（公開中A）には土地が無いので、土地の欄は見出しだけ
+  await expect(tab.getByTestId("match-participant")).toHaveCount(2);
+  await expect(tab.getByRole("button", { name: /^土地（/ })).toBeVisible();
+  await expect(matchOperations(tab)).toHaveCount(0);
   await tab.close();
+  // その時点までの成績（デバッグのページ「成績」）も別のタブで開ける。参加者ごとに 1 行
+  const [statsTab] = await Promise.all([
+    context.waitForEvent("page"),
+    dialog.getByRole("link", { name: "この時点の成績を開く" }).click(),
+  ]);
+  await expect(statsTab.getByTestId("match-stats-at")).toHaveText(
+    `版 ${paused} の時点の成績`,
+  );
+  await expect(statsTab.getByTestId("match-stats-row")).toHaveCount(2);
+  await statsTab.close();
 
   // 最初から再生すると、対戦が始まった時点（版 0）に飛び、次に再生する出来事は版 1
   await dialog.getByRole("button", { name: "最初から再生する" }).click();
