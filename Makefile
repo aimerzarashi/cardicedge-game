@@ -131,10 +131,13 @@ test-unit:
 # 渡さなければすべて。どの差分で何を流すかは CLAUDE.md の「テスト」。環境の起動を変えず、ランナーが playwright test に
 # そのまま渡すだけにしているのは、絞っても前準備・入口・認証の条件をすべて流すときと同じにするため（game#136）
 SPEC ?=
+# E2E の並列の数。対戦の E2E はテスト用の core の中で NPC が手番を進めるので、並列のテストの数だけ NPC の対戦も同時に走る。
+# Playwright の既定（CPU の半分）では負荷が上がって時間切れになったので、少なめに決める（game#146。例: make test WORKERS=2）
+WORKERS ?= 3
 
 .PHONY: test
 test: test-unit
-	$(TEST_COMPOSE) up -d --build --wait && $(TEST_COMPOSE) run --rm --build -e SPEC="$(SPEC)" game-test-runner; \
+	$(TEST_COMPOSE) up -d --build --wait && $(TEST_COMPOSE) run --rm --build -e SPEC="$(SPEC)" -e WORKERS="$(WORKERS)" game-test-runner; \
 	status=$$?; \
 	if [ $$status -ne 0 ]; then CORE_VERSION=$(CORE_VERSION) scripts/save-test-failure.sh docker compose $(TEST_PROJECT); fi; \
 	$(TEST_COMPOSE) --profile runner down -v; exit $$status

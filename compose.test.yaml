@@ -251,5 +251,8 @@ services:
       # 中継役用の入口（名乗った IP が記録されることを確かめるテストが使う）
       PLAYWRIGHT_RELAY_URL: http://game-envoy:10001
       PLAYWRIGHT_MAILPIT_URL: http://game-mailpit:8025
-    # テスト用のプレイヤーを seed で作ってからテストする（テーブルは game-migrate が作る）。SPEC は make test の SPEC（空ならすべて）
-    command: ["sh", "-c", "pnpm install --frozen-lockfile && pnpm db:seed && pnpm test $${SPEC:-}"]
+    # テスト用のプレイヤーを seed で作ってからテストする（テーブルは game-migrate が作る）。SPEC は make test の SPEC（空ならすべて）、
+    # WORKERS は並列の数（playwright.config.ts）。
+    # 作業の木をそのまま使うので、pnpm install は node_modules が lockfile より古いときだけ流す（毎回流すと node_modules を書き換え、
+    # 同じ木を読む開発の game が拾って作り直しを繰り返し、テストの最中の負荷が上がって E2E が時間切れになった。2026-11-27。game#146）
+    command: ["sh", "-c", "{ [ node_modules/.modules.yaml -nt pnpm-lock.yaml ] || pnpm install --frozen-lockfile; } && pnpm db:seed && pnpm test $${SPEC:-}"]
