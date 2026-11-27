@@ -67,6 +67,14 @@ E2E は `SPEC` で spec のファイルを選んで流せる（渡さなけれ�
 make test SPEC=tests/boards.spec.ts
 make test SPEC="tests/matches.spec.ts tests/rooms.spec.ts"
 ```
+
+E2E の並列の数は `WORKERS`（既定 3）。対戦の E2E はテスト用の core の中で NPC が手番を進めるので、並列のテストの数だけ NPC の対戦も同時に走る。Playwright の既定（CPU の半分）では負荷が上がって待ちが時間切れになったので、少なめに決めている（game#146）。
+
+```sh
+make test WORKERS=2
+```
+
+ランナーは作業の木をそのまま使うので、`pnpm install` は node_modules が `pnpm-lock.yaml` より古いときだけ流す。毎回流すと node_modules を書き換え、同じ木を読む開発の game が拾って作り直しを繰り返し、テストの最中の負荷が上がった（game#146）。
 core の DB は、core と同じく studio 用・game 用の 2 つ（core_studio・core_game。core_game は local/core-db の初期化の SQL で作る）。
 スターターの配布まで進むよう、core-publish-master（使い捨ての psql）が core_game に公開中のカード・スターターデッキ 2 つ・game_rules・ボードを入れる（`local/core-master/master.sql`。本番は core の `make publish-master` が studio から写す）。core はこれが済んでから起動する。
 

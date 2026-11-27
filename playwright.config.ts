@@ -11,6 +11,8 @@ if (!wsEndpoint || !baseURL) {
 
 export default defineConfig({
   testDir: "./tests",
+  // 並列の数は make test の WORKERS（無ければ Playwright の既定）。game#146
+  workers: process.env.WORKERS ? Number(process.env.WORKERS) : undefined,
   // HTML のレポートは、人が落ちたテストの画面・Playwright の trace・trace id（注記）を 1 か所で見るため。
   // 自動で開くとコンテナの中でサーバーを立てて止まるため、開かない
   reporter: [["list"], ["html", { open: "never" }]],
