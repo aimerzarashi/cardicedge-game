@@ -1,16 +1,74 @@
-import type { MatchDebugQuery } from "@/graphql/graphql";
+import type {
+  BoardTileElement,
+  MatchAction,
+  MatchScreenQuery,
+} from "@/graphql/graphql";
 import { isMyTurn, isWatching } from "../match-view";
-import type { MatchFrame } from "./debug/match-frame";
-import type { MatchPlayerOperations } from "./debug/match-player";
+import type { MatchFrame } from "./match-frame";
 import { startFrame } from "./match-screen";
 
+// 操作は描画ではなく入力なので、再生が追いついたときの match(id) の値で出す
+export type MatchOperations = {
+  mine: boolean;
+  // 参加していないで見ているだけ（全員 NPC の部屋を作った人）
+  watching: boolean;
+  // 守る段階では番の人ではなく領地の持ち主を待つので、手札もこの人のものを出す
+  awaitingParticipant: number | null;
+  // 操作を待っている人が今選べる行動の種類（core の actionChoices）。どのボタンを出すかは段階でなくこれで決める
+  actionChoices: MatchAction[];
+  pathChoices: { x: number; y: number }[];
+  // 止まれるマス（途中の分かれ道も先までたどる。止まるまでの決まりは core が持つ。core#203・core#204）
+  pathStops: { x: number; y: number }[];
+  // 振る前に使えるスペル（core の spellChoices）。対象のプレイヤーを選ぶスペルは選べる対象（名前つき）があり、対象ごとにボタンを出す
+  spellChoices: {
+    handIndex: number;
+    targets: { index: number; name: string }[];
+    // クリーチャーを選ぶスペルの対象（自分の領地を含む）（領地の位置とクリーチャーの名前）
+    targetPositions: { x: number; y: number; name: string }[];
+  }[];
+  placeChoices: number[];
+  invadeChoices: number[];
+  itemChoices: number[];
+  // アイテムの代わりに出せる手札のクリーチャー（援護。core の creatureAsItemChoices）
+  creatureAsItemChoices: number[];
+  relinquishChoices: { x: number; y: number; name: string; magic: number }[];
+  levelUpChoices: {
+    x: number;
+    y: number;
+    level: number;
+    magic: number;
+    name: string;
+  }[];
+  exchangeChoices: {
+    x: number;
+    y: number;
+    handIndex: number;
+    magic: number;
+    name: string;
+  }[];
+  elementChangeChoices: {
+    x: number;
+    y: number;
+    element: BoardTileElement;
+    magic: number;
+    name: string;
+  }[];
+  moveChoices: {
+    x: number;
+    y: number;
+    to: { x: number; y: number };
+    name: string;
+  }[];
+  rewardPacks: { key: string; name: string }[];
+};
+
 export type LoadedMatch = Extract<
-  MatchDebugQuery["match"],
+  MatchScreenQuery["match"],
   { __typename: "Match" }
 >;
 
 // 開いた時点の match(id) から、再生の最初のフレームと、再生が追いついたときに出す操作の元を作る。
-// デバッグの画面と対戦の画面（game#117）で同じものを使う
+// 対戦の画面とデバッグのページ（状態・成績）で同じものを使う
 export function matchScreenData(match: LoadedMatch, playerId: string) {
   const latest: MatchFrame = {
     revision: match.revision,
@@ -32,7 +90,7 @@ export function matchScreenData(match: LoadedMatch, playerId: string) {
     lands: match.lands,
     outcome: match.outcome ?? null,
   };
-  const operations: MatchPlayerOperations = {
+  const operations: MatchOperations = {
     mine: isMyTurn(match.participants, match.awaitingParticipant, playerId),
     watching: isWatching(match.participants, playerId),
     awaitingParticipant: match.awaitingParticipant ?? null,

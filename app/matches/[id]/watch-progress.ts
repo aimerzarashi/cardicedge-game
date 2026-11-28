@@ -1,4 +1,4 @@
-import { createSseParser, progressSignal } from "../../sse";
+import { createSseParser, progressSignal } from "../sse";
 
 // 切れた（時間切れ・JWT の期限・ネットワーク）あと、つなぎ直すまでの待ち
 const RECONNECT_WAIT_MS = 1000;

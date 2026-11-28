@@ -11,7 +11,7 @@ import {
   landLevelAt,
   type MatchFrame,
   type PlayEvent,
-} from "./debug/match-frame.ts";
+} from "./match-frame.ts";
 
 // 再生のフレームのカード（core の CardInfo を写したもの）を、カードの部品の値にする
 export function frameCardInput(card: FrameCard): CardInput {
@@ -310,7 +310,7 @@ export function cardMotionPhases(
 // 対戦の画面の 1 歩の待ちは「当てる前の間」と「直前に当てた出来事を見せる間」の和。当てる前の間は、その出来事が来る前に見せておく
 // もの（戦闘のアイテムを選ぶ過程「アイテムを選んでいます」・手放す領地へカメラが寄る）。見せる間は、当てたときに始まる動き（立ち絵が
 // 起き上がる・名札の数が動く）が終わって目で追えるまで。以前は当てる前の間だけで、配置や通行料の動きが次の出来事の短い待ち（300ms）の間に
-// 打ち切られ、寄ったカメラも引かずに次へ進んでいた（2026-11-20 オーナーのレビュー）。ここに無い出来事はデバッグの画面と同じ
+// 打ち切られ、寄ったカメラも引かずに次へ進んでいた（2026-11-20 オーナーのレビュー）。ここに無い出来事は eventDurationMs（match-frame.ts）
 const LEAD_IN_MS: Record<string, number> = {
   // サイコロ: ほかの人が振るときの、出るまでの間（自分が振るときは押した瞬間から回すので置かない。beforeStages）
   MatchDiceRolledEvent: 400,

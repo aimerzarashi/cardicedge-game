@@ -47,18 +47,17 @@ import {
   tileElement,
 } from "./card-motion";
 import { CountUp } from "./count-up";
+import { MatchDebugBar, MatchDebugControls } from "./debug-controls";
+import { DiceView } from "./dice-view";
+import { MatchActionAccepted, useMatchAction } from "./match-action";
+import { MatchActionButton } from "./match-action-button";
 import {
   battleOnView,
   battleScene,
   type FrameCard,
   type MatchFrame,
   type PlayEvent,
-} from "./debug/match-frame";
-import { type MatchPlayerOperations, Operations } from "./debug/match-player";
-import { MatchDebugBar, MatchDebugControls } from "./debug-controls";
-import { DiceView } from "./dice-view";
-import { MatchActionAccepted, useMatchAction } from "./match-action";
-import { MatchActionButton } from "./match-action-button";
+} from "./match-frame";
 import {
   afterStages,
   BATTLE_ITEM_REVEAL_MS,
@@ -129,6 +128,7 @@ import {
   turnBubble,
 } from "./match-screen";
 import styles from "./match-screen.module.css";
+import type { MatchOperations } from "./match-screen-data";
 import {
   type CachedCourse,
   cachedCourse,
@@ -247,8 +247,8 @@ function AvatarIcon({ seat }: { seat: number }) {
 }
 
 // 対戦の画面（デザインシステムの MatchScreen）。盤面を画面いっぱいに敷き、上にラウンドと参加者の名札と吹き出しを出し、
-// 手札・詳しい欄・操作は、その場面で要るときだけ出す。記録（イベントの欄）は出さない（2026-11-20 オーナー。デバッグの画面にだけある）。
-// 表示はデバッグの画面と同じ再生のフレームから作り、操作もデバッグの画面と同じ部品で送る（作りを 2 つにしないため）
+// 手札・詳しい欄・操作は、その場面で要るときだけ出す。記録（イベントの欄）は出さない（2026-11-20 オーナー。デバッグのダイアログにだけある）。
+// 表示は再生のフレームから作る（デバッグのページと同じ。作りを 2 つにしないため）
 // 合わせたときに予告するメニュー（光らせる対象のあるもの）
 const PREVIEW_ACTIONS: ActionCardKind[] = [
   "place",
@@ -274,7 +274,7 @@ export function MatchScreenView({
 }: {
   id: string;
   latest: MatchFrame;
-  operations: MatchPlayerOperations;
+  operations: MatchOperations;
   roundLimit: number;
   // 対戦が始まった時点のフレーム（始まった時点から再生するときと、デバッグで前の版へ飛ぶときの起点）
   origin: MatchFrame;
@@ -285,7 +285,7 @@ export function MatchScreenView({
   roomId: string | null;
   // 部屋の準備完了から移ってきた（対戦を始めたところ）。始まりの発表を出す
   starting?: boolean;
-  // デバッグの画面を開ける環境か（lib/match-debug.ts。無効ならデバッグのボタンを出さない。game#135）
+  // デバッグを開ける環境か（lib/match-debug.ts。無効ならデバッグのボタンを出さない。game#135）
   debugScreen?: boolean;
 }) {
   // 演出の速さ（自分の番とほかの人の番で別々）。見ている人の好みなので、その人のブラウザに残す
@@ -313,11 +313,13 @@ export function MatchScreenView({
   const [introOpen, setIntroOpen] = useState(starting);
   useEffect(() => {
     // 読み直しで出し直さないよう、URL から start を外す（描き直しは要らないので history で書き換える）。開いた時点で対戦が
-    // 終わっていて発表を出さないときも外す
+    // 終わっていて発表を出さないときも外す。state は null で渡す（今の history.state を渡すと、Next.js は自分の内部の書き換えと
+    // みなしてルーターの URL を更新せず、router.refresh のたびに URL が ?start=1 に戻り、途中で読み直すと始まりの発表と始まりからの
+    // 再生がもう一度始まった。同梱の文書 single-page-applications.md の書き方。game#153）
     const url = new URL(window.location.href);
     if (url.searchParams.has("start")) {
       url.searchParams.delete("start");
-      window.history.replaceState(window.history.state, "", url);
+      window.history.replaceState(null, "", url);
     }
   }, []);
   useEffect(() => {
@@ -352,6 +354,7 @@ export function MatchScreenView({
     last,
     next,
     accepted,
+    acceptedRevision,
     newest,
     debug,
   } = useMatchPlayback({
@@ -729,7 +732,7 @@ export function MatchScreenView({
     frame.outcome !== null &&
     (outcomeAt === null || latest.revision === outcomeAt) &&
     motion !== "none";
-  // 選んでいる途中のことは、対戦が進んだら捨てる（前の版の選択肢で送らないため。デバッグの画面と同じ）
+  // 選んでいる途中のことは、対戦が進んだら捨てる（前の版の選択肢で送らないため）
   // 参加者ごとの進んできた向き（当てたイベントの並びから出す。開く前の歩みも入るので、読み直しても自分の番の前からわかる）
   const headings = headingsFromEvents(shown, base);
   // 盤面のマス・手札を押して選んでいる途中のこと（game#127）。targetingDismissedAt は、選ばずに確認から始めた（手放す領地が
@@ -1515,6 +1518,13 @@ export function MatchScreenView({
         // 再生が当てた版と出来事（演出の重なりを測る道具が、当てた時刻を読む。game#149）
         data-played-revision={frame.revision}
         data-played-event={last?.__typename}
+        // 再生の進み（テストと道具が、再生が進まないときにどこで止まっているかを読む。game#153）: 画面が持つ最新の版・次に
+        // 当てる版・受け取った一番新しい版・通った操作で送った版・追いついたか
+        data-latest-revision={latest.revision}
+        data-next-revision={next?.revision}
+        data-newest-revision={newest}
+        data-accepted-revision={acceptedRevision}
+        data-caught-up={caughtUp}
         style={{ "--topbar-bottom": `${topbarBottom}px` } as CSSProperties}
       >
         <BoardGrid
@@ -1895,16 +1905,10 @@ export function MatchScreenView({
             // 自分の番の操作は、盤面・手札・行動カード・中央で選ぶので、ここには出さない（game#127）。出すのは、ほかの人の番の案内だけ
             // （終わった後の戦利品のパックは、勝ち負けの発表の中で選ぶ）
             <section className={`${styles.panel} ${styles.operations}`}>
-              <Operations
+              <WaitingNotice
                 id={id}
-                latest={latest}
                 operations={operations}
                 connected={connected}
-                selection={null}
-                onSelect={() => {}}
-                stopped={stopped}
-                onPreview={setPreview}
-                targetsOnScreen
               />
             </section>
           ) : (
@@ -2548,5 +2552,35 @@ export function MatchScreenView({
         )}
       </div>
     </MatchActionAccepted>
+  );
+}
+
+// 自分の番でない間の案内。自分の番の操作は、盤面・手札・行動カード・中央で選ぶので出さない（game#127）。
+// 進みが Subscription で見えているときは、読み直すリンクは要らない（つながっていないときの逃げ道だけ出す）
+function WaitingNotice({
+  id,
+  operations,
+  connected,
+}: {
+  id: string;
+  operations: MatchOperations;
+  connected: boolean;
+}) {
+  if (operations.mine) {
+    return <strong>あなたの番です</strong>;
+  }
+  return (
+    <p data-testid="match-waiting" style={{ margin: "0 0 0.5rem" }}>
+      {operations.watching
+        ? "NPC どうしの対戦を見ています（参加していないので操作はありません）。"
+        : "他の参加者（NPC）の番です。"}
+      {!connected && (
+        <>
+          {" "}
+          {/* Link は同じ URL だと読み直さないことがあるため、普通のリンクで読み込み直す */}
+          <a href={`/matches/${id}`}>読み直す</a>
+        </>
+      )}
+    </p>
   );
 }

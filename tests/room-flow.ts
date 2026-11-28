@@ -1,6 +1,6 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { login, signUpAndVerify } from "./account";
-import { expect } from "./fixtures";
+import { expect, test } from "./fixtures";
 
 // 新しくサインアップしたプレイヤー（アバターを 1 体作る）で部屋を作り、詳細を開く。
 // 部屋は作った人にしか見えないが、数が絡む一覧の確認のため、テストごとに新しいプレイヤーを使う
@@ -35,15 +35,6 @@ export async function reloadUntilVisible(page: Page, target: Locator) {
     await page.reload();
     await expect(target).toBeVisible({ timeout: 1000 });
   }).toPass();
-}
-
-// 準備完了で対戦が始まると、対戦の画面（/matches/[id]）に移る。操作と結果の確かめは、参加者の詳しい欄とイベントの欄がある
-// デバッグの画面（/matches/[id]/debug）で行う（対戦の画面は記録を出さない。game#117）
-export async function openDebugScreen(page: Page) {
-  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}$/);
-  await expect(page.getByTestId("match-screen")).toBeVisible();
-  await page.goto(`${new URL(page.url()).pathname}/debug`);
-  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}\/debug$/);
 }
 
 // 新しいプレイヤーの部屋で、席・対戦ルール・席の選択を決めて公開し、準備完了で対戦を始めて、対戦の画面の URL を返す
@@ -126,50 +117,170 @@ export async function decideNpcSeat(page: Page, index = 1) {
   await expect(seatItem(page, index)).toContainText("思考パターン: 侵略型");
 }
 
-export function matchOperations(page: Page) {
-  const draw = page.getByRole("button", { name: "カードを引く" });
-  const discard = page.getByRole("button", { name: /を捨てる$/ });
-  const roll = page.getByRole("button", { name: "サイコロを振る" });
-  const choose = page.getByRole("button", { name: /へ進む$/ });
-  const end = page.getByRole("button", { name: "ターンを終える" });
-  const payToll = page.getByRole("button", { name: "通行料を払う" });
-  const attack = page.getByRole("button", {
-    name: "アイテムを出さずに攻める",
-  });
-  const defend = page.getByRole("button", {
-    name: "アイテムを出さずに戦闘に進む",
-  });
-  return draw
-    .or(discard)
-    .or(roll)
-    .or(choose)
-    .or(end)
-    .or(payToll)
-    .or(attack)
-    .or(defend);
+// 対戦の画面の、自分の番の操作の部品（game#153。旧デバッグの画面の文字のボタンで進めていたのを、対戦の画面の操作に移した）
+export function matchControls(page: Page) {
+  return {
+    screen: page.getByTestId("match-screen"),
+    // ターンの最初に引く（中央に出す）
+    draw: page
+      .getByTestId("draw-call")
+      .getByRole("button", { name: "カードを引く" }),
+    // 振る・止まった後のメニューカード
+    action: (name: string) =>
+      page
+        .getByRole("list", { name: "行動" })
+        .getByRole("button", { name, exact: true }),
+    // 戦闘のアイテム選び（番号で選ぶ）
+    picker: page.getByRole("region", { name: "アイテムを選ぶ" }),
+    // 中央の確認（何をするか・決める・やめる）
+    confirm: page.getByTestId("target-confirm"),
+    // 盤面で光っているマス（行き先・対象）
+    selectableTile: page.locator("[data-selectable='true']"),
+    // 光っている手札（捨てる・配置・侵略・スペル）
+    selectableHand: (name?: string) =>
+      page
+        .getByRole("list", { name: "手札" })
+        .locator("li[data-state='selectable']")
+        .getByRole(
+          "button",
+          name ? { name: new RegExp(`^${name} コスト`) } : {},
+        ),
+    bubble: page.getByTestId("match-bubble"),
+    outcome: page.getByTestId("match-outcome"),
+  };
 }
 
-// 対戦の画面で、結果が出るまで自分の番の操作を押し続ける（順番は core が決める。NPC の番は core のポリシーが進める）
-export async function playMatchToEnd(page: Page) {
-  const outcome = page.getByTestId("match-outcome");
-  const operations = matchOperations(page);
-  // 上限 1 ラウンドなので数回で終わる
-  for (let step = 0; step < 30; step++) {
-    // 描画は 1 イベントずつ間を置くため、NPC の番が長いと既定の 5 秒では足りない
-    await expect(operations.or(outcome).first()).toBeVisible({
-      timeout: 20_000,
-    });
-    if (await outcome.isVisible()) {
-      return;
-    }
-    const revision = await page
-      .getByTestId("match-frame")
-      .getAttribute("data-revision");
-    await operations.first().click();
-    // 押したあとは再生で revision が進む。進む前に次を押すと、古い revision で送ってしまう
-    await expect(page.getByTestId("match-frame")).not.toHaveAttribute(
-      "data-revision",
-      revision ?? "",
-    );
+// 自分の番もほかの人の番も演出を省く（動かさずに終わりの形へすぐ移す。見ている人のブラウザに残る）。演出は E2E で確かめないので、
+// 長く遊ぶテストの時間と負荷を減らす。演出の速さのまま再生を確かめるテストでは使わない
+export async function skipMotion(page: Page) {
+  for (const label of ["自分の番", "ほかの人の番"]) {
+    await page
+      .getByRole("combobox", { name: label, exact: true })
+      .selectOption({ label: "演出を省く" });
   }
+}
+
+// 自分の番の操作を待ちきれなかったときに、開いている対戦（URL）と再生の進み（画面の枠の data-*。当てた版・次に当てる版・
+// 受け取った一番新しい版・通った操作で送った版・追いついたか）を結果に添付する（再生が進まなかったのか、core が進めなかったのかを、
+// 落ちたときの記録と DB の写しで突き合わせるため。2026-11-28 に、受け取った出来事を当てる途中で進まなくなったことがある。game#153）
+async function attachPlayback(page: Page) {
+  const body = JSON.stringify({
+    url: page.url(),
+    playback: await matchControls(page)
+      .screen.evaluate((element) => ({ ...element.dataset }))
+      .catch(() => null),
+  });
+  console.log(`match playback: ${body}`);
+  await test.info().attach("match-playback", {
+    body,
+    contentType: "application/json",
+  });
+}
+
+// 押したら core に送る操作の後は、再生でその版が当たるまで待つ（当たる前に次を押すと、古い版で送ってしまう）
+export async function sendAndWait(page: Page, button: Locator) {
+  const { screen } = matchControls(page);
+  const before = await screen.getAttribute("data-played-revision");
+  await button.click();
+  await expect(screen).not.toHaveAttribute(
+    "data-played-revision",
+    before ?? "",
+    { timeout: 20_000 },
+  );
+}
+
+// 対戦を先へ進める、いちばん小さい自分の番の操作を 1 つ行う（引く・振る・行き先・何もしない・通行料を払う・手札を捨てる・
+// アイテムを使わない）。配置・侵略・スペル・領地コマンドはしない（NPC の領地にだけ止まるようにし、テストの場面を作るため）
+export async function stepMatch(page: Page, until?: Locator) {
+  const c = matchControls(page);
+  const roll = c.action("サイコロを振る");
+  const pass = c.action("何もしない");
+  const payToll = c.action("通行料を払う");
+  const discarding = c.bubble.filter({ hasText: "手札を上限まで捨てる" });
+  const choosingTile = c.bubble.filter({ hasText: /マスを選ぶ/ });
+  // 描画は 1 イベントずつ間を置くため、NPC の番が長いと既定の 5 秒では足りない
+  const controls = c.confirm
+    .or(c.draw)
+    .or(c.picker)
+    .or(roll)
+    .or(pass)
+    .or(payToll)
+    .or(choosingTile)
+    .or(discarding);
+  await expect((until ? controls.or(until) : controls).first())
+    .toBeVisible({ timeout: 20_000 })
+    .catch(async (error) => {
+      await attachPlayback(page);
+      throw error;
+    });
+  // 待っている間に探しているもの（侵略する・配置等のメニュー）が出たら、ほかの操作を押さずに返す（同じ場面に「通行料を払う」等も
+  // 並ぶため、先に押すと場面を逃す）
+  if (until && (await until.first().isVisible())) return;
+  if (await c.confirm.isVisible()) {
+    // 出ている確認は、前の段で選んだもの（何もしない・通行料・行き先・捨てる）を決めるだけ
+    await sendAndWait(page, c.confirm.getByRole("button").first());
+  } else if (await c.draw.isVisible()) {
+    await sendAndWait(page, c.draw);
+  } else if (await c.picker.isVisible()) {
+    await sendAndWait(
+      page,
+      c.picker.getByRole("button", { name: /使わない$/ }),
+    );
+  } else if (await roll.isVisible()) {
+    await sendAndWait(page, roll);
+  } else if (await pass.isVisible()) {
+    await pass.click();
+    await expect(c.confirm).toBeVisible();
+  } else if (await payToll.isVisible()) {
+    await payToll.click();
+    await expect(c.confirm).toBeVisible();
+  } else if (await choosingTile.isVisible()) {
+    // 止まるマス → 通るマスの順に、光っているマスを押して狭めると、1 コースになったところで確認が出る
+    await c.selectableTile.first().click();
+    await expect(c.confirm.or(c.selectableTile.first()).first()).toBeVisible();
+  } else {
+    await c.selectableHand().first().click();
+    await expect(c.confirm).toBeVisible();
+  }
+}
+
+// target が出るまで、自分の番を進める（NPC の番は core のポリシーが進め、Subscription で描画される）
+export async function advanceMatchUntil(
+  page: Page,
+  target: Locator,
+  maxSteps = 60,
+) {
+  for (let step = 0; step < maxSteps; step++) {
+    if (await target.first().isVisible()) return;
+    await stepMatch(page, target).catch(async (error) => {
+      // 次の操作を待つ間に target が出たら、それで終わる
+      if (await target.first().isVisible()) return;
+      throw error;
+    });
+  }
+  await expect(target.first()).toBeVisible();
+}
+
+// 対戦の画面で、勝ち負けの発表が出るまで自分の番を進める（順番は core が決める。NPC の番は core のポリシーが進める）
+export async function playMatchToEnd(page: Page) {
+  // 上限 1 ラウンドなので数回で終わる
+  await advanceMatchUntil(page, matchControls(page).outcome, 30);
+}
+
+// 対戦の画面のデバッグのダイアログを開く（再生が止まる。ログは新しい順に 50 件ずつ読み込む。game#135）
+export async function openDebugDialog(page: Page) {
+  await page.getByRole("button", { name: "デバッグ", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "デバッグ" });
+  await expect(dialog).toBeVisible();
+  return {
+    dialog,
+    events: dialog.getByTestId("match-debug-events").getByRole("button"),
+  };
+}
+
+// デバッグのダイアログを閉じて、普段の再生に戻る
+export async function closeDebugDialog(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "デバッグ" });
+  await dialog.getByRole("button", { name: "最新に戻る" }).click();
+  await expect(page.getByTestId("match-debug-bar")).toHaveCount(0);
 }

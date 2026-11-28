@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  choicesAt,
   initialTargeting,
   pressAction,
   pressHand,
@@ -626,5 +627,21 @@ describe("territory_targeting", () => {
     );
     assert.equal(view.confirm?.title, "ウルフを動かす");
     assert.deepEqual(view.selectedTiles, [{ x: 7, y: 0 }]);
+  });
+});
+
+describe("choicesAt", () => {
+  it("選んだ領地の選択肢だけを返す", () => {
+    const A = { x: 1, y: 0 };
+    const B = { x: 2, y: 0 };
+    const levels = [
+      { ...A, level: 2 },
+      { ...A, level: 3 },
+      { ...B, level: 2 },
+    ];
+    assert.deepEqual(
+      choicesAt(levels, A).map((choice) => choice.level),
+      [2, 3],
+    );
   });
 });

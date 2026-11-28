@@ -19,12 +19,8 @@ import {
   stateTag,
 } from "./battle-stage";
 import styles from "./battle-stage.module.css";
-import type {
-  FrameBattle,
-  FrameBattleSide,
-  FrameCard,
-} from "./debug/match-frame";
 import { useMatchAction } from "./match-action";
+import type { FrameBattle, FrameBattleSide, FrameCard } from "./match-frame";
 import { frameCardInput } from "./match-screen";
 
 export type BattleCards = {

@@ -782,12 +782,12 @@ export type PlayerDecksQuery = { me:
     | { __typename: 'PlayerNotRegisteredError' }
    };
 
-export type MatchDebugQueryVariables = Exact<{
+export type MatchScreenQueryVariables = Exact<{
   id: string;
 }>;
 
 
-export type MatchDebugQuery = { match:
+export type MatchScreenQuery = { match:
     | { __typename: 'Match', id: string, roomId: string | null, number: number | null, revision: number, round: number, phase: MatchPhase, actionChoices: Array<MatchAction>, dice: number | null, remainingSteps: number, placeChoices: Array<number>, invadeChoices: Array<number>, itemChoices: Array<number>, creatureAsItemChoices: Array<number>, currentParticipant: number | null, awaitingParticipant: number | null, pathChoices: Array<{ x: number, y: number }>, pathStops: Array<{ x: number, y: number }>, spellChoices: Array<{ handIndex: number, targets: Array<number>, targetPositions: Array<{ x: number, y: number }> }>, relinquishChoices: Array<{ x: number, y: number }>, moveChoices: Array<{ from: { x: number, y: number }, to: { x: number, y: number } }>, lands: Array<{ level: number, element: BoardTileElement, position: { x: number, y: number } }>, levelUpChoices: Array<{ level: number, magic: number, position: { x: number, y: number } }>, exchangeChoices: Array<{ handIndex: number, magic: number, position: { x: number, y: number } }>, elementChangeChoices: Array<{ element: BoardTileElement, magic: number, position: { x: number, y: number } }>, invasion: { hitPoints: number, position: { x: number, y: number }, card: { __typename: 'CreatureCardInfo', id: string, name: string, cost: number, rarity: CardRarity, elements: Array<CreatureElement>, attack: number, hitPoints: number } } | null, territories: Array<{ owner: number, chainCount: number, value: number, toll: number, relinquishMagic: number, position: { x: number, y: number }, creature: { id: number, hitPoints: number, card: { __typename: 'CreatureCardInfo', id: string, name: string, cost: number, rarity: CardRarity, elements: Array<CreatureElement>, attack: number, hitPoints: number, itemRestrictions: Array<ItemCategory>, placementRestrictions: Array<BoardTileElement>, effects: Array<
               | { __typename: 'AttackModifierEffect', value: number, kind: EffectKind }
               | { __typename: 'AttackMultiplierEffect', percent: number, kind: EffectKind, constraints: Array<{ elements: Array<CreatureElement>, kind: EffectConstraintKind }> }
@@ -875,13 +875,13 @@ export type MatchDebugQuery = { match:
     | { __typename: 'PlayerNotRegisteredError' }
    };
 
-export type MatchDebugEventsQueryVariables = Exact<{
+export type MatchEventsQueryVariables = Exact<{
   id: string;
   after: number;
 }>;
 
 
-export type MatchDebugEventsQuery = { matchEvents:
+export type MatchEventsQuery = { matchEvents:
     | { __typename: 'MatchEventList', events: Array<
         | { __typename: 'MatchAllRewardsReceivedEvent', revision: number, changes: { phase: MatchPhase | null, totalMagics: Array<{ participant: number, totalMagic: number }>, territoryValues: Array<{ value: number, toll: number, level: number, chainCount: number, previousChainCount: number | null, position: { x: number, y: number } }> } }
         | { __typename: 'MatchBattleCreatureEffectActivatedEvent', side: MatchBattleSide, revision: number, card:
@@ -3171,8 +3171,8 @@ export const PlayerDecksDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<PlayerDecksQuery, PlayerDecksQueryVariables>;
-export const MatchDebugDocument = new TypedDocumentString(`
-    query MatchDebug($id: UUID!) {
+export const MatchScreenDocument = new TypedDocumentString(`
+    query MatchScreen($id: UUID!) {
   match(id: $id) {
     __typename
     ... on Match {
@@ -3571,9 +3571,9 @@ export const MatchDebugDocument = new TypedDocumentString(`
     }
   }
 }
-    `) as unknown as TypedDocumentString<MatchDebugQuery, MatchDebugQueryVariables>;
-export const MatchDebugEventsDocument = new TypedDocumentString(`
-    query MatchDebugEvents($id: UUID!, $after: Int!) {
+    `) as unknown as TypedDocumentString<MatchScreenQuery, MatchScreenQueryVariables>;
+export const MatchEventsDocument = new TypedDocumentString(`
+    query MatchEvents($id: UUID!, $after: Int!) {
   matchEvents(id: $id, after: $after) {
     __typename
     ... on MatchEventList {
@@ -6707,7 +6707,7 @@ export const MatchDebugEventsDocument = new TypedDocumentString(`
     }
   }
 }
-    `) as unknown as TypedDocumentString<MatchDebugEventsQuery, MatchDebugEventsQueryVariables>;
+    `) as unknown as TypedDocumentString<MatchEventsQuery, MatchEventsQueryVariables>;
 export const DrawMatchCardDocument = new TypedDocumentString(`
     mutation DrawMatchCard($input: DrawMatchCardInput!) {
   drawMatchCard(input: $input) {

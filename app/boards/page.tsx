@@ -14,51 +14,13 @@ import type { BoardsQuery } from "@/graphql/graphql";
 import { type CoreResult, callCore } from "@/lib/core";
 import { currentPlayer } from "@/lib/player";
 import { first } from "@/lib/search-params";
-import { RULE_LABELS, type RuleField } from "../messages";
+import { RULE_GROUPS, RULE_LABELS } from "../messages";
 import { ErrorText, PageShell, TextLink } from "../ui";
 import styles from "./board.module.css";
 import { tileLabel } from "./board-layout";
 import { LEGEND } from "./board-paint";
 import { TileSample } from "./tile-sample";
 
-// 一覧の既定のルールの見出しは 2 段にし、上の段にまとまり、下の段に短い名前を置く（1 段に正式な名前を並べると、
-// 狭い列で縦に長く折れて読みにくいため。2026-11-21 オーナー）。項目が 1 つのまとまりは 2 段をまたぐ。
-// 正式な名前（RULE_LABELS）は、マウスを乗せたとき（title）と読み上げ（aria-label。短い名前を含む）で出す
-const RULE_GROUPS: {
-  label: string;
-  fields: { field: RuleField; short: string }[];
-}[] = [
-  {
-    label: "魔力",
-    fields: [
-      { field: "targetMagic", short: "目標" },
-      { field: "startingMagic", short: "開始時" },
-    ],
-  },
-  {
-    label: "ボーナス",
-    fields: [
-      { field: "lapBonus", short: "周回" },
-      { field: "lapBonusPerTerritory", short: "領地\n1 つあたり" },
-      { field: "checkpointBonus", short: "チェック\nポイント" },
-    ],
-  },
-  {
-    label: "ラウンドの\n上限",
-    fields: [{ field: "roundLimit", short: "" }],
-  },
-  {
-    label: "サイコロの目",
-    fields: [
-      { field: "diceMin", short: "最小" },
-      { field: "diceMax", short: "最大" },
-    ],
-  },
-  {
-    label: "土地の\n基本の値",
-    fields: [{ field: "baseLandValue", short: "" }],
-  },
-];
 const RULE_FIELDS = RULE_GROUPS.flatMap((group) =>
   group.fields.map(({ field }) => field),
 );

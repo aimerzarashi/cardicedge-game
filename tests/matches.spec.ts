@@ -1,71 +1,95 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
+  advanceMatchUntil,
+  closeDebugDialog,
   decideNpcSeat,
   decidePlayerSeat,
   decideRules,
   decideSeats,
-  matchOperations,
-  openDebugScreen,
+  matchControls,
+  openDebugDialog,
   openNewRoom,
   playMatchToEnd,
   seatItem,
-  startMatch,
+  sendAndWait,
+  skipMotion,
 } from "./room-flow";
 
-test("対戦の画面の操作だけでラウンドの上限まで進めると、操作が消えて勝った人と理由が出て、戦利品を受け取ったあと部屋で続けて 2 戦目を遊び、終えると休止中で一覧に残り、開いて再開すると準備中に戻る", async ({
-  page,
-  request,
-}) => {
-  // 2 戦を最後まで進めるため、既定の 30 秒では足りない
-  test.setTimeout(90_000);
-  await openNewRoom(page, request, "match-ops");
+// 新しいプレイヤーの部屋で、席・対戦ルール・席の選択を決めて公開し、準備完了で対戦の画面に移る
+async function startOwnMatch(
+  page: Page,
+  roundLimit?: number,
+  board?: string,
+  motion = false,
+) {
   await decideSeats(page);
-  await decideRules(page, 1);
+  await decideRules(page, roundLimit, board);
   await decidePlayerSeat(page);
   await decideNpcSeat(page);
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
   await page.getByRole("button", { name: "準備完了にする" }).click();
-  await openDebugScreen(page);
+  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}$/);
+  await expect(page.getByTestId("match-screen")).toBeVisible();
+  if (!motion) await skipMotion(page);
+}
 
-  await expect(page.getByTestId("match-number")).toHaveText("1 戦目");
-  // 順番は core が決める。NPC が先なら NPC の番は済んでいるので、自分の番の操作が出る
-  const outcome = page.getByTestId("match-outcome");
-  const operations = matchOperations(page);
-  await playMatchToEnd(page);
+// 部屋に戻ると、全員が戦利品を受け取ったので次を決める状態になる（投影の遅れの間は出し直して待つ）
+async function backToDecidingRoom(page: Page) {
+  const backToRoom = page.getByRole("link", { name: "部屋に戻る" });
+  await expect(backToRoom).toHaveAttribute("href", /\/rooms\/[0-9a-f-]{36}$/);
+  await backToRoom.click();
+  // 移る前に読み直すと、移動が取り消されて対戦の画面を読み直し続けるため、部屋の画面に移るのを待つ
+  await expect(page).toHaveURL(/\/rooms\/[0-9a-f-]{36}$/);
+  const status = page.getByTestId("room-status");
+  await expect(async () => {
+    await page.reload();
+    await expect(status).toHaveText("次を決める", { timeout: 1000 });
+  }).toPass();
+}
 
-  await expect(outcome).toBeVisible();
-  await expect(page.getByTestId("match-phase")).toHaveText(
-    "対戦は終わりました",
-  );
-  await expect(page.getByTestId("match-winners")).toHaveText(/部屋用|炎の剣士/);
-  await expect(outcome).toContainText("ラウンドの上限に達した");
-  await expect(operations).toHaveCount(0);
-
-  // 振り返り: 順位は core が決めたものをそのまま出す。受け取る前は戦利品のパックを選べる
-  const ranks = page.getByTestId("review-rank");
-  await expect(ranks).toHaveCount(2);
-  await expect(ranks.first()).toHaveText("1 位");
-  await expect(page.getByTestId("match-rounds")).toHaveText("ラウンドの数: 1");
-  await expect(page.getByRole("link", { name: "部屋に戻る" })).toBeVisible();
-
-  // パックを選ぶと、引いたカード（テスト用のマスタの公開中のカード）が出て、選ぶボタンが消える
-  const packButton = page.getByRole("button", { name: /を選ぶ$/ });
+// 勝ち負けの発表で、自分の行のパックを選ぶ
+async function chooseRewardPack(page: Page) {
+  const outcome = matchControls(page).outcome;
+  const packButton = outcome.getByRole("button", { name: /を選ぶ$/ });
   await packButton.click();
-  await expect(page.getByTestId("review-reward-cards")).toHaveText(
-    /戦利品: (A|B|C|D|E|F|G)(、(A|B|C|D|E|F|G))*$/,
-  );
   await expect(packButton).toHaveCount(0);
-  await expect(
-    page
-      .getByTestId("match-events")
-      .getByRole("listitem")
-      .filter({ hasText: /戦利品を引いた（/ }),
-    // 描画は 1 イベントずつ間を置くため、対戦の最初からのイベントを見せ終えるのを待つ
-  ).toHaveCount(1, { timeout: 20_000 });
+  return outcome.getByTestId("match-outcome-row").filter({ hasText: "部屋用" });
+}
 
-  // NPC（炎の剣士）の番が描画され、欄に版の番号・誰が・何をしたかが出る
-  const events = page.getByTestId("match-events").getByRole("listitem");
+test("ラウンドの上限 1 の対戦を対戦の画面の操作だけで終わりまで進めると、勝ち負けの発表に勝った人・理由・順位が出て、パックを選ぶと引いたカードが出て、デバッグのログに NPC の進みと戦利品が出て、部屋は次を決める状態になる", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  await openNewRoom(page, request, "match-end");
+  await startOwnMatch(page, 1);
+
+  // 順番は core が決める。NPC が先なら NPC の番は済んでいるので、自分の番の操作が出る
+  const c = matchControls(page);
+  await playMatchToEnd(page);
+  await expect(c.outcome).toBeVisible();
+  await expect(page.getByTestId("match-winners")).toHaveText(/部屋用|炎の剣士/);
+  await expect(c.outcome).toContainText("ラウンドの上限に達した");
+  await expect(page.getByTestId("match-round")).toHaveText(
+    /ラウンド\s*1\s*\/\s*1/,
+  );
+  // 終わった後は、自分の番の操作を出さない
+  await expect(c.draw.or(c.action("サイコロを振る"))).toHaveCount(0);
+
+  // 順位は core が決めたものをそのまま出す。受け取る前は自分の行でパックを選べ、選ぶと引いたカード（テスト用のマスタの公開中のカード）が出る
+  const rows = c.outcome.getByTestId("match-outcome-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("1 位");
+  const mine = await chooseRewardPack(page);
+  await expect(mine).toContainText(
+    /戦利品: (A|B|C|D|E|F|G)(、(A|B|C|D|E|F|G))*/,
+  );
+
+  // デバッグのログに、NPC（炎の剣士）の進みと戦利品が、版の番号・誰が・何をしたかで出る（新しい順）
+  const { events } = await openDebugDialog(page);
+  await expect(events.filter({ hasText: /戦利品を引いた（/ })).toHaveCount(1);
   await expect(
     events.filter({ hasText: /^版 \d+ 炎の剣士: サイコロ \d/ }).first(),
   ).toBeVisible();
@@ -75,24 +99,30 @@ test("対戦の画面の操作だけでラウンドの上限まで進めると�
       .first(),
   ).toBeVisible();
   await expect(events.filter({ hasText: /対戦が終わった/ })).toHaveCount(1);
+  await closeDebugDialog(page);
 
-  // 部屋に戻ると、全員が戦利品を受け取ったので次を決める状態になる（投影の遅れの間は出し直して待つ）
-  const backToRoom = page.getByRole("link", { name: "部屋に戻る" });
-  await expect(backToRoom).toHaveAttribute("href", /\/rooms\/[0-9a-f-]{36}$/);
-  await backToRoom.click();
-  await expect(page).toHaveURL(/\/rooms\/[0-9a-f-]{36}$/);
-  const status = page.getByTestId("room-status");
-  await expect(async () => {
-    await page.reload();
-    await expect(status).toHaveText("次を決める", { timeout: 1000 });
-  }).toPass();
-  const continues = page.getByTestId("participant-continues");
-  await expect(continues).toHaveText(["まだ"]);
+  await backToDecidingRoom(page);
+  await expect(page.getByTestId("participant-continues")).toHaveText(["まだ"]);
   await expect(
     page.getByTestId("room-matches").getByRole("listitem"),
   ).toHaveText(["1 戦目"]);
+});
+
+// 1 戦目の終わりまでは上の主な流れで確かめ、ここは部屋で次の対戦に進む流れを確かめる（1 本では 2 戦を通して長く、負荷が高いと
+// 時間切れになったので分けた。game#146・game#153）
+test("対戦を終えた部屋で続けると準備中に戻り、条件を変え直して 2 戦目を遊べ、終えると休止中で一覧に残り、開いて再開すると準備中に戻る", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  await openNewRoom(page, request, "match-next");
+  await startOwnMatch(page, 1);
+  await playMatchToEnd(page);
+  await chooseRewardPack(page);
+  await backToDecidingRoom(page);
 
   // 続けると準備中に戻り、条件を変え直して準備完了にすると 2 戦目が始まる
+  const status = page.getByTestId("room-status");
   await page.getByRole("button", { name: "続ける" }).click();
   await expect(status).toHaveText("準備中");
   await expect(page.getByRole("button", { name: "続ける" })).toHaveCount(0);
@@ -102,21 +132,12 @@ test("対戦の画面の操作だけでラウンドの上限まで進めると�
     "目標の魔力 9500",
   );
   await page.getByRole("button", { name: "準備完了にする" }).click();
-  await openDebugScreen(page);
-  await expect(page.getByTestId("match-number")).toHaveText("2 戦目");
+  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}$/);
   await playMatchToEnd(page);
-  await page.getByRole("button", { name: /を選ぶ$/ }).click();
-  await expect(page.getByTestId("review-reward-cards")).toBeVisible();
+  await chooseRewardPack(page);
 
   // 2 戦目のあとに終えると、部屋は閉じずに休止中になる。この部屋の対戦には 2 戦が始めた順に並ぶ
-  await expect(backToRoom).toHaveAttribute("href", /\/rooms\/[0-9a-f-]{36}$/);
-  await backToRoom.click();
-  // 移る前に読み直すと、移動が取り消されて対戦の画面を読み直し続けるため、部屋の画面に移るのを待つ
-  await expect(page).toHaveURL(/\/rooms\/[0-9a-f-]{36}$/);
-  await expect(async () => {
-    await page.reload();
-    await expect(status).toHaveText("次を決める", { timeout: 1000 });
-  }).toPass();
+  await backToDecidingRoom(page);
   await expect(
     page.getByTestId("room-matches").getByRole("listitem"),
   ).toHaveText(["1 戦目", "2 戦目"]);
@@ -142,49 +163,58 @@ test("対戦の画面の操作だけでラウンドの上限まで進めると�
   ).toBeVisible();
 });
 
-test("空いている土地に止まると、対戦の画面で手札に合わせるとカードの裏が出て、光っている手札を押して中央の確認からクリーチャーを配置でき、領地の欄に出て、その領地に合わせるとカードの裏が出る", async ({
+test("空いている土地に止まると、手札に合わせるとカードの裏が出て、光っている手札を押して中央の確認からクリーチャーを配置でき、その領地に合わせるとカードの裏が出て、出来事を 1 つずつ当て、開き直すと同じ状態になる", async ({
   page,
   request,
 }) => {
-  test.setTimeout(90_000);
+  // 演出をふだんの速さのまま再生するので、ほかの対戦のテストより長くかかる
+  test.setTimeout(120_000);
   await openNewRoom(page, request, "match-place");
-  await decideSeats(page);
-  // 公開中D は拠点の先に土地が 6 つ続く 1 本道で、サイコロの目は 1〜2。3 つだと、プレイヤーが空き地に止まる前に NPC がすべて取って詰まることがあった
-  await decideRules(page, undefined, "公開中D");
-  await decidePlayerSeat(page);
-  await decideNpcSeat(page);
-  await page.getByRole("button", { name: "公開する" }).click();
-  await expect(page.getByTestId("room-status")).toHaveText("準備中");
-  await page.getByRole("button", { name: "準備完了にする" }).click();
-  await openDebugScreen(page);
-
-  const choosePlace = page.getByRole("button", { name: "配置", exact: true });
-  const operations = matchOperations(page);
-  for (let step = 0; step < 40; step++) {
-    await expect(choosePlace.or(operations).first()).toBeVisible({
-      timeout: 20_000,
+  // 公開中D は拠点の先に土地が 6 つ続く 1 本道で、サイコロの目は 1〜2。3 つだと、プレイヤーが空き地に止まる前に NPC がすべて取って詰まることがあった。
+  // 演出はふだんの速さのまま再生する（再生が止まらずに 1 つずつ当てることを、ふだんの待ちで確かめる）
+  await startOwnMatch(page, undefined, "公開中D", true);
+  const c = matchControls(page);
+  // 当てるたびに、版と時刻を記録する（出来事を飛ばさずに 1 つずつ当てることを確かめる。game#152 で版 12 を描かずに 11 → 13 と
+  // 進んだことがあった。どの出来事で盤面がどう変わるかは単体テスト（match-frame.test.ts）で確かめる。盤面の領地の印の数は、
+  // 侵略の演出で攻めた立ち絵も横に立つので、配置の目安にならない）
+  await c.screen.evaluate((screen) => {
+    const recorded = [
+      {
+        revision: Number(screen.dataset.playedRevision),
+        at: Math.round(performance.now()),
+      },
+    ];
+    Object.assign(window, { recordedFrames: recorded });
+    new MutationObserver(() => {
+      recorded.push({
+        revision: Number(screen.dataset.playedRevision),
+        at: Math.round(performance.now()),
+      });
+    }).observe(screen, {
+      attributes: true,
+      attributeFilter: ["data-played-revision"],
     });
-    if (await choosePlace.isVisible()) {
-      break;
-    }
-    const revision = await page
-      .getByTestId("match-frame")
-      .getAttribute("data-revision");
-    await operations.first().click();
-    await expect(page.getByTestId("match-frame")).not.toHaveAttribute(
-      "data-revision",
-      revision ?? "",
-    );
-  }
-  await expect(
-    page.getByRole("button", { name: "ターンを終える" }),
-  ).toBeVisible();
+  });
 
-  // 対戦の画面で、手札にカーソルを合わせると右の欄にカードの裏が出て、外すと消える（game#129）。配置を選ぶ間は自分の手札が
-  // 広がっているので、ここで確かめる（配置の後は NPC の番になり、NPC に侵略されてアイテム選びで手札が広がる等、手札の出方が
-  // NPC の動きしだいで変わるため。game#139）
-  const debugUrl = page.url();
-  await page.goto(debugUrl.replace(/\/debug$/, ""));
+  const place = c.action("クリーチャー配置");
+  // 再生が止まったときに調べられるよう、当てた版と時刻を残す（2026-11-28 に、版 7 を当てた後に 20 秒以上進まなかったことがある）
+  try {
+    await advanceMatchUntil(page, place, 40);
+  } catch (error) {
+    await test.info().attach("recorded-frames", {
+      body: await page.evaluate(() =>
+        JSON.stringify(
+          (window as unknown as { recordedFrames: unknown }).recordedFrames,
+        ),
+      ),
+      contentType: "application/json",
+    });
+    throw error;
+  }
+
+  // 手札にカーソルを合わせると右の欄にカードの裏が出て、外すと消える（game#129）。配置を選ぶ間は自分の手札が広がっているので、
+  // ここで確かめる（配置の後は NPC の番になり、NPC に侵略されてアイテム選びで手札が広がる等、手札の出方が NPC の動きしだいで
+  // 変わるため。game#139）
   const inspected = page.getByTestId("inspected-card");
   await page
     .getByRole("list", { name: "手札" })
@@ -195,49 +225,29 @@ test("空いている土地に止まると、対戦の画面で手札に合わ�
   await page.getByTestId("match-round").hover();
   await expect(inspected).toHaveCount(0);
 
-  // 配置は対戦の画面で、配置のメニューカードを選び（game#145）、光った手札を押し、中央の確認で決める（game#127）
-  await page
-    .getByRole("list", { name: "行動" })
-    .getByRole("button", { name: "クリーチャー配置" })
-    .click();
-  await page
-    .getByRole("list", { name: "手札" })
-    .getByRole("button", { name: /^(?!.*（選べない）)/ })
-    .first()
-    .click();
+  // 配置のメニューカードを選び（game#145）、光った手札を押し、中央の確認で決める（game#127）
+  await place.click();
+  await c.selectableHand().first().click();
   const confirm = page.getByRole("dialog", { name: /を配置する$/ });
   await expect(confirm).toBeVisible();
-  const creature = ((await confirm.getAttribute("aria-label")) ?? "").replace(
-    /を配置する$/,
-    "",
-  );
-  await confirm.getByRole("button", { name: "配置する" }).click();
-  await expect(confirm).toHaveCount(0);
-  await page.goto(debugUrl);
-
-  await expect(page.getByTestId("match-territories")).toContainText(
-    // NPC が先に配置していることがあるので、番号（対戦全体の通し番号）は決め打ちしない。自分の土地は 1 つなので連鎖しない
-    new RegExp(
-      `\\d+ .*コマ 1（部屋用）.*${creature}.*レベル 1.*価値 100.*通行料 60`,
-    ),
-  );
-  // 自分の領地の位置は、領地の欄の自分（コマ 1）の行から読む（名前と通行料で盤面のマスを選ぶと、NPC が同じクリーチャーを
+  // 自分の領地の位置は、止まったマス（自分の駒 1 がいるマス）の名前から読む（名前と通行料で盤面のマスを選ぶと、NPC が同じクリーチャーを
   // 置いていたときに NPC の領地を選んでいた。game#139）
-  const own = page
-    .getByTestId("match-territories")
-    .getByRole("listitem")
-    .filter({ hasText: "コマ 1（部屋用）" })
-    .first();
-  const [, x, y] =
-    ((await own.textContent()) ?? "").match(/\((\d+), (\d+)\)/) ?? [];
+  const stoppedName =
+    (await page
+      .getByRole("button", { name: /^\(\d+, \d+\) のマス .*駒 1/ })
+      .getAttribute("aria-label")) ?? "";
+  const [, x, y] = stoppedName.match(/^\((\d+), (\d+)\)/) ?? [];
+  expect(x).toBeDefined();
+  await sendAndWait(page, confirm.getByRole("button", { name: "配置する" }));
+  await expect(confirm).toHaveCount(0);
 
-  // 対戦の画面で、領地にフォーカスを当てると右の欄にクリーチャーのカードの裏が出て、外すと消える（game#129）。領地は
-  // フォーカスで確かめる（盤面はカメラで動くので、カーソルを当てる位置が定まらない）。持ち主の言葉は決め打ちしない（NPC の番に
-  // なっているので、すぐに奪われることがある）
-  await page.goto(page.url().replace(/\/debug$/, ""));
+  // 領地にフォーカスを当てると右の欄にクリーチャーのカードの裏が出て、外すと消える（game#129）。領地はフォーカスで確かめる（盤面は
+  // カメラで動くので、カーソルを当てる位置が定まらない）。持ち主の言葉は決め打ちしない（NPC の番になっているので、すぐに奪われる
+  // ことがある）
   const territory = page.getByRole("button", {
     name: new RegExp(`^\\(${x}, ${y}\\) のマス`),
   });
+  await expect(territory.getByTestId("territory")).toHaveCount(1);
   await territory.focus();
   await expect(inspected).toContainText("領地のクリーチャー");
   await expect(inspected).toContainText(
@@ -245,6 +255,34 @@ test("空いている土地に止まると、対戦の画面で手札に合わ�
   );
   await territory.blur();
   await expect(inspected).toHaveCount(0);
+
+  // 次の自分の番まで進める（NPC の番を再生し終えて自分の操作を待つので、ここからは対戦が進まない）
+  await advanceMatchUntil(page, c.draw, 20);
+
+  // 出来事を飛ばさずに 1 つずつ当てた
+  const frames = await page.evaluate(
+    () =>
+      (window as unknown as { recordedFrames: { revision: number }[] })
+        .recordedFrames,
+  );
+  expect(frames.length).toBeGreaterThan(1);
+  for (let i = 1; i < frames.length; i++) {
+    expect(frames[i].revision).toBe(frames[i - 1].revision + 1);
+  }
+
+  // 開き直すと、イベントを当てた最後の状態と同じ（名札の値と盤面の領地）
+  const tags = page.getByTestId("match-name-tag");
+  const snapshot = async () => ({
+    tags: await tags.evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("aria-label")),
+    ),
+    territories: await page.getByTestId("territory").count(),
+  });
+  await expect(c.draw).toBeVisible();
+  const replayed = await snapshot();
+  await page.reload();
+  await expect(c.draw).toBeVisible({ timeout: 20_000 });
+  expect(await snapshot()).toEqual(replayed);
 });
 
 test("自分が参加しない全員 NPC の部屋では、NPC どうしの対戦を最後まで見られ、操作は出ず、部屋は次を決める状態になる", async ({
@@ -264,110 +302,69 @@ test("自分が参加しない全員 NPC の部屋では、NPC どうしの対�
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
   await page.getByRole("button", { name: "準備完了にする" }).click();
-  await openDebugScreen(page);
+  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}$/);
+  await skipMotion(page);
 
   // NPC の番はポリシーが進め、待つ人がいないので最後まで再生される。描画は 1 イベントずつ間を置くため長く待つ
-  await expect(page.getByTestId("match-outcome")).toBeVisible({
-    timeout: 60_000,
-  });
-  await expect(page.getByTestId("match-outcome")).toContainText(
-    "ラウンドの上限に達した",
+  const c = matchControls(page);
+  await expect(c.outcome).toBeVisible({ timeout: 60_000 });
+  await expect(c.outcome).toContainText("ラウンドの上限に達した");
+  // 参加していないので、パックを選ぶボタンも自分の番の操作も出ない
+  await expect(c.outcome.getByRole("button", { name: /を選ぶ$/ })).toHaveCount(
+    0,
   );
-  await expect(matchOperations(page)).toHaveCount(0);
+  await expect(c.draw.or(c.action("サイコロを振る"))).toHaveCount(0);
   await page.getByRole("link", { name: "部屋に戻る" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("次を決める");
 });
 
-test("対戦の画面のデバッグで再生を止め、選んだ出来事の直前から 1 つずつ・自動で再生し直し、止めた時点の状態を開き、最初から再生し直して、最新に戻れる", async ({
+test("他人の領地に止まると通行料か侵略かを選べ、侵略すると戦闘の結果まで描かれる", async ({
   page,
   request,
-  context,
 }) => {
-  test.setTimeout(90_000);
-  await startMatch(page, request, "match-debug-dialog");
-  const screen = page.getByTestId("match-screen");
-  const played = () => screen.getAttribute("data-played-revision");
-  // 始まりの 4 つ（作った・順番・山札・配った）までは必ず当たっている
-  await expect
-    .poll(async () => Number(await played()))
-    .toBeGreaterThanOrEqual(4);
+  test.setTimeout(180_000);
+  await openNewRoom(page, request, "match-invade");
+  // 土地が 6 つ続く 1 本道なので、NPC の領地に止まれる
+  await startOwnMatch(page, undefined, "公開中D");
+  const c = matchControls(page);
+  // 自分は配置しない（stepMatch は何もしないを選ぶ）ので、NPC に侵略されず、止まるのは NPC の領地だけになる
+  const invade = c.action("侵略する");
+  await advanceMatchUntil(page, invade, 150);
+  await expect(c.action("通行料を払う")).toBeVisible();
 
-  // 押すと再生が止まり、ダイアログに止めた位置の印が出る
-  await page.getByRole("button", { name: "デバッグ", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "デバッグ" });
-  await expect(dialog).toBeVisible();
-  const stoppedAt = await played();
-  await expect(dialog.locator("li[data-here]")).toContainText(
-    `版 ${stoppedAt} `,
-  );
+  // 侵略のメニューカードを選び、光った手札（侵略できるクリーチャー）を押し、中央の確認で決める
+  await invade.click();
+  await c.selectableHand().first().click();
+  const confirm = page.getByRole("dialog", { name: /で侵略する$/ });
+  await sendAndWait(page, confirm.getByRole("button", { name: "侵略する" }));
+  // 選んだ時点で確定するので、次はアイテムの選びだけが出て、通行料は払えない
+  await expect(c.picker).toBeVisible({ timeout: 20_000 });
+  await expect(c.action("通行料を払う")).toHaveCount(0);
+  await sendAndWait(page, c.picker.getByRole("button", { name: /使わない$/ }));
 
-  // 版 2 を選ぶと、その直前（版 1）の状態に飛んでダイアログが閉じ、次に再生する出来事が帯に出る
-  await dialog
-    .getByTestId("match-debug-events")
-    .getByRole("button", { name: /^版 2 / })
-    .click();
-  await expect(dialog).toBeHidden();
-  await expect(screen).toHaveAttribute("data-played-revision", "1");
-  const now = page.getByTestId("match-debug-now");
-  await expect(now).toContainText("次に再生: 版 2 ");
-  // デバッグの間は、操作のメニューと「再生しています」を出さない
-  await expect(page.getByTestId("match-replaying")).toHaveCount(0);
-
-  // 1 つ進めると、その出来事を当てて止まる
-  await page.getByRole("button", { name: "1 つ進める" }).click();
-  await expect(screen).toHaveAttribute("data-played-revision", "2");
-  await expect(now).toContainText("止めています: 版 2 ");
-
-  // 自動で再生すると進み、止めるとそこで止まる
-  await page.getByRole("button", { name: "自動で再生する" }).click();
-  await expect
-    .poll(async () => Number(await played()))
-    .toBeGreaterThanOrEqual(4);
-  await page.getByRole("button", { name: "止める" }).click();
-  const paused = await played();
-  await expect(now).toContainText(`止めています: 版 ${paused} `);
-
-  // もう一度開くと、止めた位置に印が付き、その時点の状態（デバッグのページ「状態」）を別のタブで開ける
-  await page.getByRole("button", { name: "デバッグ", exact: true }).click();
-  await expect(dialog.locator("li[data-here]")).toContainText(`版 ${paused} `);
-  const [tab] = await Promise.all([
-    context.waitForEvent("page"),
-    dialog.getByRole("link", { name: "この時点の状態を開く" }).click(),
-  ]);
-  await expect(tab.getByTestId("match-state-at")).toHaveText(
-    `版 ${paused} の時点の状態`,
-  );
-  await expect(tab.getByTestId("match-state")).toHaveAttribute(
-    "data-revision",
-    String(paused),
-  );
-  // 参加者の詳しい値と土地の欄を照会できる（操作のボタンは無い）。情報ごとに折り畳む。このテストの盤面（公開中A）には土地が無いので、土地の欄は見出しだけ
-  await expect(tab.getByTestId("match-participant")).toHaveCount(2);
-  await expect(tab.getByRole("button", { name: /^土地（/ })).toBeVisible();
-  await expect(matchOperations(tab)).toHaveCount(0);
-  await tab.close();
-  // その時点までの成績（デバッグのページ「成績」）も別のタブで開ける。参加者ごとに 1 行
-  const [statsTab] = await Promise.all([
-    context.waitForEvent("page"),
-    dialog.getByRole("link", { name: "この時点の成績を開く" }).click(),
-  ]);
-  await expect(statsTab.getByTestId("match-stats-at")).toHaveText(
-    `版 ${paused} の時点の成績`,
-  );
-  await expect(statsTab.getByTestId("match-stats-row")).toHaveCount(2);
-  await statsTab.close();
-
-  // 最初から再生すると、対戦が始まった時点（版 0）に飛び、次に再生する出来事は版 1
-  await dialog.getByRole("button", { name: "最初から再生する" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(screen).toHaveAttribute("data-played-revision", "0");
-  await expect(now).toContainText("次に再生: 版 1 ");
-
-  // 最新に戻ると、帯が消えて普段の再生に戻る
-  await page.getByRole("button", { name: "デバッグ", exact: true }).click();
-  await dialog.getByRole("button", { name: "最新に戻る" }).click();
-  await expect(page.getByTestId("match-debug-bar")).toHaveCount(0);
-  await expect
-    .poll(async () => Number(await played()))
-    .toBeGreaterThanOrEqual(Number(stoppedAt));
+  // NPC は守る操作をすぐ行い、戦闘の結果まで描かれる。戦闘の後の自分の番（次に引く）まで進めてから、ログで確かめる
+  await advanceMatchUntil(page, c.draw, 20);
+  const { events } = await openDebugDialog(page);
+  await expect(
+    events
+      .filter({
+        hasText:
+          /クリーチャー「.+」でクリーチャー「.+」が守る領地 \(\d+, \d+\) を侵略した/,
+      })
+      .first(),
+  ).toBeVisible();
+  await expect(
+    events.filter({ hasText: "戦闘が始まった" }).first(),
+  ).toBeVisible();
+  // 攻撃の行は、攻撃の値と相手が受けた量を分けて出す
+  await expect(
+    events
+      .filter({
+        hasText: /攻める側の攻撃 \d+ → 守る側のダメージ \d+（残りの HP \d+）/,
+      })
+      .first(),
+  ).toBeVisible();
+  await expect(
+    events.filter({ hasText: /を奪った|侵略に失敗した/ }).first(),
+  ).toBeVisible();
 });

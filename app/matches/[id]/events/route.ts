@@ -1,5 +1,5 @@
 import { callCore } from "@/lib/core";
-import { matchDebugEventsQuery } from "../debug/operations";
+import { matchEventsQuery } from "../operations";
 
 // 再生が読む差分のイベント（after より後の版）。読むだけなので Server Action にしない（read-route.ts。操作の Server Action の後ろで
 // 待たされ、振ってからサイコロが出るまで遅れていた。game#149）。core はこれまでどおりサーバーから呼ぶ（core の宛先と JWT を
@@ -13,7 +13,7 @@ export async function GET(
   if (!Number.isInteger(after) || after < 0) {
     return Response.json({ ok: false }, { status: 400, headers: NO_STORE });
   }
-  const result = await callCore(matchDebugEventsQuery, { id, after });
+  const result = await callCore(matchEventsQuery, { id, after });
   if (!result.ok) {
     return Response.json({ ok: false }, { status: 503, headers: NO_STORE });
   }

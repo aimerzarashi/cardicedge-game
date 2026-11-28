@@ -52,6 +52,46 @@ export const RULE_LABELS = {
 } as const;
 export type RuleField = keyof typeof RULE_LABELS;
 
+// ルールの表の見出しは 2 段にし、上の段にまとまり、下の段に短い名前を置く（1 段に正式な名前を並べると、
+// 狭い列で縦に長く折れて読みにくいため。2026-11-21 オーナー）。項目が 1 つのまとまりは 2 段をまたぐ。
+// 正式な名前（RULE_LABELS）は、マウスを乗せたとき（title）と読み上げ（aria-label。短い名前を含む）で出す。ボードの一覧と、対戦の
+// デバッグのページ「状態」のルールの表で使う（2026-11-28 オーナー。game#153）
+export const RULE_GROUPS: {
+  label: string;
+  fields: { field: RuleField; short: string }[];
+}[] = [
+  {
+    label: "魔力",
+    fields: [
+      { field: "targetMagic", short: "目標" },
+      { field: "startingMagic", short: "開始時" },
+    ],
+  },
+  {
+    label: "ボーナス",
+    fields: [
+      { field: "lapBonus", short: "周回" },
+      { field: "lapBonusPerTerritory", short: "領地\n1 つあたり" },
+      { field: "checkpointBonus", short: "チェック\nポイント" },
+    ],
+  },
+  {
+    label: "ラウンドの\n上限",
+    fields: [{ field: "roundLimit", short: "" }],
+  },
+  {
+    label: "サイコロの目",
+    fields: [
+      { field: "diceMin", short: "最小" },
+      { field: "diceMax", short: "最大" },
+    ],
+  },
+  {
+    label: "土地の\n基本の値",
+    fields: [{ field: "baseLandValue", short: "" }],
+  },
+];
+
 // 魔力の 100 刻みは入力のしやすさのための表示の都合の値で、core の決まりではない（studio の ruleStep と同じ）。魔力でない項目は 1 刻み。
 // 領地 1 つあたりの額は、領地の数を掛ける小さい額なので 10 刻み
 export function ruleStep(field: RuleField): number {
@@ -586,7 +626,7 @@ function battleStatChange(change: string, attack: number, hitPoints: number) {
   return `${change} → AT ${attack}・HP ${hitPoints}${hitPoints === 0 ? "（破壊された）" : ""}`;
 }
 
-// 戦闘の描画（デバッグの画面。game#98）
+// 戦闘の場面の言葉（game#98）
 export const BATTLE_SCENE_LABELS = {
   attackerItem: "攻める側のアイテム選択",
   defenderItem: "守る側のアイテム選択",

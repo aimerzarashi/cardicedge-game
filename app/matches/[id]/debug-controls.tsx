@@ -4,8 +4,8 @@ import { Modal } from "@mantine/core";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { chainChangesOf, eventLine } from "../match-events";
-import type { MatchFrame, PlayEvent } from "./debug/match-frame";
 import styles from "./debug-controls.module.css";
+import type { MatchFrame, PlayEvent } from "./match-frame";
 import {
   debugLogRows,
   olderDebugLogCursor,

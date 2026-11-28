@@ -14,8 +14,8 @@ import {
 } from "@mantine/core";
 import type { BoardTileElement } from "@/graphql/graphql";
 import { participantRows } from "../../../match-view";
+import type { MatchFrame } from "../../match-frame";
 import tableStyles from "../debug-table.module.css";
-import type { MatchFrame } from "../match-frame";
 import { type ParticipantStats, total } from "../state/match-stats";
 import { ColorMark, ElementMark } from "../state/state-sections";
 

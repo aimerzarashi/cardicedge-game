@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import type { ComponentProps } from "react";
 import type { BoardTileElement } from "@/graphql/graphql";
+import boardStyles from "../../../../boards/board.module.css";
 import { ELEMENT_LABELS } from "../../../../boards/board-layout";
 import { participantColor } from "../../../../boards/board-paint";
 import { TileSample } from "../../../../boards/tile-sample";
@@ -35,14 +36,13 @@ import {
   roundText,
   winnerNames,
 } from "../../../match-view";
+import type { FrameCard, MatchFrame } from "../../match-frame";
 import styles from "../../match-screen.module.css";
 import { CheckpointFlagIcon, DeckIcon, HandIcon } from "../../plate-icons";
 import tableStyles from "../debug-table.module.css";
-import type { FrameCard, MatchFrame } from "../match-frame";
 
 // デバッグのページ「状態」の欄（game#135）。情報ごとに折り畳み、表で並べる（2026-11-27 オーナー）。カードの表は、デッキ・所持カードの
-// 一覧と同じ列にする。今のデバッグの画面の欄（../state-view.tsx の FrameView）は、その画面を廃止する（game#153）までそのまま残す
-// （あちらの E2E が中を確かめているため、形を変えない）
+// 一覧と同じ列にする
 
 type CardSpec = ComponentProps<typeof CardSpecCells>["card"];
 
@@ -501,5 +501,84 @@ export function StateSections({
         </Accordion.Item>
       </Accordion>
     </>
+  );
+}
+
+// 対戦を始めたときに写したルールのまとまり（上の段）と項目（下の段。label は正式な名前、short は見出しに出す短い名前）
+export type RuleGroup = {
+  label: string;
+  fields: { label: string; short: string; value: string | number }[];
+};
+
+// ルールの表。ボードの一覧の既定のルールと同じく、見出しを 2 段（上の段にまとまり、下の段に短い名前）にする（1 段に正式な名前を
+// 並べると横に長くなり、表がはみ出して隠れたため。2026-11-28 オーナー）。項目が 1 つのまとまりは 2 段をまたぐ。正式な名前は
+// マウスを乗せたとき（title）と読み上げ（aria-label）で出す
+export function RulesTable({ groups }: { groups: RuleGroup[] }) {
+  return (
+    <TableScrollContainer minWidth={480}>
+      <Table
+        className={tableStyles.table}
+        data-testid="match-rules"
+        withTableBorder
+        withColumnBorders
+      >
+        <TableThead>
+          <TableTr>
+            {groups.map((group) =>
+              group.fields.length === 1 ? (
+                <TableTh
+                  key={group.label}
+                  rowSpan={2}
+                  className={boardStyles.ruleHead}
+                  title={group.fields[0].label}
+                  aria-label={group.fields[0].label}
+                >
+                  {group.label}
+                </TableTh>
+              ) : (
+                <TableTh
+                  key={group.label}
+                  colSpan={group.fields.length}
+                  scope="colgroup"
+                  className={boardStyles.ruleHead}
+                >
+                  {group.label}
+                </TableTh>
+              ),
+            )}
+          </TableTr>
+          <TableTr>
+            {groups
+              .filter((group) => group.fields.length > 1)
+              .flatMap((group) => group.fields)
+              .map((field) => (
+                <TableTh
+                  key={field.label}
+                  className={boardStyles.ruleHead}
+                  title={field.label}
+                  aria-label={field.label}
+                >
+                  {field.short}
+                </TableTh>
+              ))}
+          </TableTr>
+        </TableThead>
+        <TableTbody>
+          <TableTr>
+            {groups
+              .flatMap((group) => group.fields)
+              .map((field) => (
+                <TableTd
+                  key={field.label}
+                  className={boardStyles.ruleValue}
+                  title={field.label}
+                >
+                  {field.value}
+                </TableTd>
+              ))}
+          </TableTr>
+        </TableTbody>
+      </Table>
+    </TableScrollContainer>
   );
 }

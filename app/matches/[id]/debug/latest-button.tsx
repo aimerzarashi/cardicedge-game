@@ -1,8 +1,8 @@
 "use client";
 
 import { Button } from "@mantine/core";
+import type { MatchFrame } from "../match-frame";
 import type { useMatchPlayback } from "../use-match-playback";
-import type { MatchFrame } from "./match-frame";
 
 type PlaybackDebug = ReturnType<typeof useMatchPlayback>["debug"];
 
