@@ -8,7 +8,7 @@ import type {
   MatchParticipantKind,
   MatchPhase,
 } from "@/graphql/graphql";
-import type { SpellEffectView } from "../../../messages.ts";
+import type { SpellEffectView } from "../../messages.ts";
 
 type Position = { x: number; y: number };
 

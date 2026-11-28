@@ -2,9 +2,9 @@
 
 import { Group, Stack, Text } from "@mantine/core";
 import { useMemo } from "react";
+import type { MatchFrame } from "../../match-frame";
 import { useMatchPlayback } from "../../use-match-playback";
 import { LatestButton } from "../latest-button";
-import type { MatchFrame } from "../match-frame";
 import { matchStatsAt } from "../state/match-stats";
 import { StatsTable } from "./stats-table";
 

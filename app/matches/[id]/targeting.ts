@@ -1,12 +1,27 @@
 import type { BoardTileElement, MatchAction } from "@/graphql/graphql";
 import { ELEMENT_LABELS } from "../../boards/board-layout.ts";
-import { choicesAt, type TerritoryCommand } from "./debug/stop-selection.ts";
 
 // 対戦の画面で、盤面のマス・手札を押して対象を選び、中央の確認で決める（2026-11-22 オーナー。game#127）。
-// デバッグの画面は右の欄の文字のボタンで選ぶまま（stop-selection.ts）にし、E2E の操作の道もそちらに残す。
 // 選んでいる途中のことは見るための状態なのでイベントにせず、版が進んだら捨てる
 
 type Position = { x: number; y: number };
+
+// 領地コマンドの種類（どれを使えるかは core が領地ごとに返す）
+export type TerritoryCommand =
+  | "levelUp"
+  | "exchange"
+  | "elementChange"
+  | "move";
+
+// 選んだ領地の選択肢だけに絞る（手札・レベルを選ぶ順番で並べる）
+export function choicesAt<T extends Position>(
+  choices: T[],
+  position: Position,
+): T[] {
+  return choices.filter(
+    (choice) => choice.x === position.x && choice.y === position.y,
+  );
+}
 
 export type Targeting =
   // 手札のカードを選んだ（配置・侵略・捨てる・対象の要らないスペル）

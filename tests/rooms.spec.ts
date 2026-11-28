@@ -5,7 +5,6 @@ import {
   decidePlayerSeat,
   decideRules,
   decideSeats,
-  openDebugScreen,
   openNewRoom,
   reloadUntilVisible,
   seatItem,
@@ -73,57 +72,62 @@ test("部屋を作り、席・対戦ルール・席の選択を決めて公開�
   ]);
 });
 
-// 始まった対戦の始めの状態は、参加者の詳しい欄があるデバッグの画面で確かめる（部屋の流れと分けたのは、1 本では手順が多く、
-// 負荷が高いときにテストの上限を超えたため。game#140）
-test("準備完了で始まった対戦は、始めの状態がデバッグの画面に出て、無い対戦は見つからない", async ({
+// 始まった対戦の始めの状態は、参加者の詳しい値があるデバッグのページ「状態」で確かめる（部屋の流れと分けたのは、1 本では手順が
+// 多く、負荷が高いときにテストの上限を超えたため。game#140）
+test("準備完了で始まった対戦は、始めの状態が対戦の画面とデバッグのページ「状態」に出て、無い対戦は見つからない", async ({
   page,
   request,
 }) => {
-  await startMatch(page, request, "room-match");
-  await openDebugScreen(page);
-  await expect(page.getByTestId("match-round")).toHaveText("ラウンド 1 / 30");
+  const url = await startMatch(page, request, "room-match");
+  // プレイヤーは拠点にいるので、拠点のマスに駒 1 が出る
+  await expect(
+    page.getByRole("button", { name: "(0, 0) のマス 拠点 駒 1" }),
+  ).toBeVisible();
+
+  await page.goto(`${new URL(url).pathname}/debug/state`);
+  const summary = page.getByTestId("match-state-summary");
+  await expect(summary).toContainText("ラウンド 1 / 30");
   // 順番は core が決めるため、今の番は 2 人のどちらか、参加者の一覧（順番に並ぶ）は 2 人そろい今の番の印が 1 つあることだけを確かめる
-  await expect(page.getByTestId("match-current")).toHaveText(/部屋用|炎の剣士/);
+  await expect(summary).toContainText(/部屋用|炎の剣士/);
   const participants = page.getByTestId("match-participant");
   await expect(participants).toHaveCount(2);
-  await expect(page.getByTestId("match-current-mark")).toHaveCount(1);
+  await expect(participants.filter({ hasText: "（今の番）" })).toHaveCount(1);
   await expect(
     participants.filter({ hasText: "プレイヤー・部屋用" }),
   ).toHaveCount(1);
   await expect(participants.filter({ hasText: "NPC・炎の剣士" })).toHaveCount(
     1,
   );
-  // NPC が先の順番なら、開いた時点で NPC の番が済んでいる。始めの状態を確かめられるのは、まだ番が来ていないプレイヤーだけ
-  const player = participants.filter({ hasText: "プレイヤー" });
-  await expect(player.getByTestId("participant-magic")).toHaveText("600");
-  await expect(player.getByTestId("participant-position")).toHaveText("(0, 0)");
-  await expect(
-    player.getByTestId("participant-hand").getByRole("listitem"),
-  ).toHaveCount(5);
-  // 手札は、対戦を始めたときに写した性能を出す（火のデッキは A（コスト 10・N・火・AT 10・HP 10）と B（コスト 20・S・水・AT 20・HP 30））
-  await expect(
-    player.getByTestId("participant-hand").getByRole("listitem").first(),
-  ).toHaveText(/（コスト (10・N・火・AT 10・HP 10|20・S・水・AT 20・HP 30)）/);
+  // NPC が先の順番なら、開いた時点で NPC の番が済んでいる。始めの状態を確かめられるのは、まだ番が来ていないプレイヤーだけ。
   // 山札の残りは、デッキの枚数から配った 5 枚を引いた数（火のデッキは 7 枚）
-  await expect(player.getByTestId("participant-draw-pile")).toHaveText("2");
-  await expect(page.getByTestId("match-rules")).toContainText("目標の魔力9000");
-  await expect(page.getByTestId("match-rules")).toContainText("手札の上限6");
-  await expect(page.getByTestId("match-rules")).toContainText("配る枚数5");
-  await expect(page.getByTestId("match-rules")).toContainText(
-    "通行料の割合60%",
-  );
-  await expect(page.getByTestId("match-rules")).toContainText(
-    "手放すときの割合80%",
-  );
-  // プレイヤーは拠点にいるので、拠点のマスに駒 1 が出る
-  await expect(
-    page.getByRole("button", { name: "(0, 0) のマス 拠点 駒 1" }),
-  ).toBeVisible();
+  const player = participants.filter({ hasText: "プレイヤー" });
+  const stats = player.getByTestId("participant-stats");
+  await expect(stats).toContainText("魔力600");
+  await expect(stats).toContainText("手札5");
+  await expect(stats).toContainText("山札2");
+  await expect(stats).toContainText("(0, 0)");
+  // 手札は、対戦を始めたときに写した性能を出す（火のデッキは A（コスト 10・N）と B（コスト 20・S））
+  await player.getByRole("button", { name: /^コマ \d・プレイヤー/ }).click();
+  const hand = player.getByTestId("participant-hand").locator("tbody tr");
+  await expect(hand).toHaveCount(5);
+  const cells = await hand.first().getByRole("cell").allTextContents();
+  expect([
+    ["A", "10", "N"],
+    ["B", "20", "S"],
+  ]).toContainEqual([cells[0], cells[2], cells[3]]);
+  // 対戦を始めたときに写したルール（部屋で決めた値と、全体のルールの値）。値の欄は正式な名前を title に持つ
+  const rule = (label: string) =>
+    page.getByTestId("match-rules").locator(`td[title="${label}"]`);
+  await expect(rule("目標の魔力")).toHaveText("9000");
+  await expect(rule("手札の上限")).toHaveText("6");
+  await expect(rule("配る枚数")).toHaveText("5");
+  await expect(rule("通行料の割合")).toHaveText("60%");
+  await expect(rule("手放すときの割合")).toHaveText("80%");
 
   // 無い対戦は「見つからない」になる。形の違う ID も同じ（参加していないプレイヤーも読めることは match-debug.spec.ts。core#214）
-  await page.goto("/matches/00000000-0000-4000-8000-000000000000/debug");
+  await page.goto("/matches/00000000-0000-4000-8000-000000000000");
   await expect(page.getByText("この対戦は見つかりません")).toBeVisible();
-  await page.goto("/matches/not-a-uuid/debug");
+  await page.goto("/matches/not-a-uuid/debug/state");
   await expect(page.getByText("この対戦は見つかりません")).toBeVisible();
 });
 
@@ -150,10 +154,8 @@ test("公開前に決めなかったものは準備中に決められ、決め�
   ).toBeVisible();
   await page.getByRole("button", { name: "準備完了にする" }).click();
 
-  await openDebugScreen(page);
-  // 準備完了のあとは、決めたものを選び直せない
-  // デバッグの画面 → 対戦の画面 → 部屋の順に戻る（準備完了の後は対戦の画面に移り、そこからデバッグの画面を開いているため）
-  await page.goBack();
+  await expect(page).toHaveURL(/\/matches\/[0-9a-f-]{36}$/);
+  // 準備完了のあとは、決めたものを選び直せない（対戦の画面から部屋に戻って確かめる）
   await page.goBack();
   await expect(page.getByTestId("participants")).toContainText("準備完了");
   await expect(page.getByRole("button", { name: /を決める$/ })).toHaveCount(0);

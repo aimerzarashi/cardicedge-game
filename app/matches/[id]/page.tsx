@@ -3,9 +3,9 @@ import { matchDebugScreenEnabled } from "@/lib/match-debug";
 import { currentPlayer } from "@/lib/player";
 import { first } from "@/lib/search-params";
 import { ErrorText, PageShell, TextLink } from "../../ui";
-import { matchDebugQuery } from "./debug/operations";
 import { matchScreenData } from "./match-screen-data";
 import { MatchScreenView } from "./match-screen-view";
+import { matchScreenQuery } from "./operations";
 
 // 形の違う ID を core に渡すと GraphQL の誤りになり、想定外として扱われるため、形だけを確かめる
 const UUID_PATTERN =
@@ -22,7 +22,7 @@ function Message({ children }: { children: string }) {
   );
 }
 
-// 対戦の画面（game#117）。読むものはデバッグの画面と同じ match(id) で、表示はイベントの再生で作る（match-screen-view.tsx）
+// 対戦の画面（game#117）。読むものは開いた時点の match(id) で、表示はイベントの再生で作る（match-screen-view.tsx）
 export default async function MatchPage({
   params,
   searchParams,
@@ -34,7 +34,7 @@ export default async function MatchPage({
     return <Message>この対戦は見つかりません</Message>;
   }
   const player = await currentPlayer();
-  const result = player.ok ? await callCore(matchDebugQuery, { id }) : player;
+  const result = player.ok ? await callCore(matchScreenQuery, { id }) : player;
   if (!result.ok) {
     return (
       <Message>

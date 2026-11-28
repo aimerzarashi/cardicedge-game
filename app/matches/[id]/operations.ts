@@ -1,8 +1,8 @@
-// デバッグの画面が読む query。操作の mutation は ../../operations.ts
+// 対戦の画面とデバッグのページが読む query。操作の mutation は ../operations.ts
 import { graphql } from "@/graphql";
 
-export const matchDebugQuery = graphql(`
-  query MatchDebug($id: UUID!) {
+export const matchScreenQuery = graphql(`
+  query MatchScreen($id: UUID!) {
     match(id: $id) {
       __typename
       ... on Match {
@@ -404,8 +404,8 @@ export const matchDebugQuery = graphql(`
   }
 `);
 
-export const matchDebugEventsQuery = graphql(`
-  query MatchDebugEvents($id: UUID!, $after: Int!) {
+export const matchEventsQuery = graphql(`
+  query MatchEvents($id: UUID!, $after: Int!) {
     matchEvents(id: $id, after: $after) {
       __typename
       ... on MatchEventList {

@@ -1,10 +1,7 @@
 // 戦闘の画面（game#118）の、戦闘の値から表示を決める純粋な関数。.tsx は Node が読めず単体テストにできないため、ここに出す
 import type { EffectKind } from "@/graphql/graphql";
 import { BATTLE_VIEW_MESSAGES, EFFECT_LABELS } from "../../messages.ts";
-import type {
-  FrameBattleModifier,
-  FrameBattleSide,
-} from "./debug/match-frame.ts";
+import type { FrameBattleModifier, FrameBattleSide } from "./match-frame.ts";
 
 const signed = (value: number) =>
   value > 0 ? `＋${value}` : `−${Math.abs(value)}`;
@@ -18,7 +15,7 @@ export function modifierTag(modifier: FrameBattleModifier): string {
       case "support":
         return "支援効果";
       case "item":
-        // 1 つのアイテムが増減と強打のように 2 つ効くと、名前だけでは同じ札が並ぶので、デバッグの画面と同じく効果を添える（game#125）
+        // 1 つのアイテムが増減と強打のように 2 つ効くと、名前だけでは同じ札が並ぶので、効果を添える（game#125）
         return BATTLE_VIEW_MESSAGES.itemSource(
           modifier.source.name,
           modifier.source.effect,

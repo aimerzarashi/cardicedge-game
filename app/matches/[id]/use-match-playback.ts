@@ -8,10 +8,10 @@ import {
   eventDurationMs,
   type MatchFrame,
   type PlayEvent,
-} from "./debug/match-frame";
-import { watchProgress } from "./debug/watch-progress";
+} from "./match-frame";
 import { frameAtRevision } from "./match-screen";
 import { readRoute } from "./read-route";
+import { watchProgress } from "./watch-progress";
 
 const LOAD_RETRY_MS = 2000;
 
@@ -28,7 +28,7 @@ async function loadEvents(
 }
 
 // 対戦の再生。開いた時点の match(id) を最初のフレームにして、matchEvents のイベントを 1 つずつ当てる（game#58）。
-// デバッグの画面と対戦の画面（game#117）で、再生の作りを 1 つにするため、画面から出した
+// 対戦の画面とデバッグのページ（状態・成績）で、再生の作りを 1 つにするため、画面から出した
 export function useMatchPlayback({
   id,
   latest,
@@ -42,7 +42,7 @@ export function useMatchPlayback({
   id: string;
   latest: MatchFrame;
   base: { x: number; y: number };
-  // 1 歩の待ち。対戦の画面は戦闘の場面を長く見せるため、デバッグの画面と変える
+  // 1 歩の待ち（対戦の画面が演出の段の表から渡す。渡さなければ eventDurationMs）
   // 当てる前のフレームも渡す（戦闘の結果を見せている間は、次の出来事を待たせるため）。直前に当てた出来事も渡す（その動きを
   // 見せ終えて、寄ったカメラが引いてから次を当てるため）。hold（直前の出来事を見せる間）は直前を当てた時刻から、lead（当てる
   // 前の間）はその後から数える
@@ -57,7 +57,7 @@ export function useMatchPlayback({
   paused?: boolean;
   // 対戦が始まった時点のフレーム（デバッグで開いた時点より前の版へ飛ぶときに、ここから当て直す。game#135）
   origin?: MatchFrame | null;
-  // 開いたらこの版の状態へ飛んで止める（デバッグの画面を、止めた時点の版で開いたとき。game#135）
+  // 開いたらこの版の状態へ飛んで止める（デバッグのページを、止めた時点の版で開いたとき。game#135）
   seekTo?: number | null;
 }) {
   const router = useRouter();
@@ -149,12 +149,19 @@ export function useMatchPlayback({
     const timer = setTimeout(
       () => {
         appliedAt.current = performance.now();
-        setQueue((current) => current.slice(1));
+        // 待ち行列とフレームは、当てる出来事の版で確かめて書き換える（先頭を外すだけ・必ず当てるだと、描き直しが重なって同じ
+        // 出来事のタイマーが 2 回動いたときに、2 回目が次の出来事を外して同じ出来事を当て直し、まとめて届いた最後の出来事を
+        // 落として再生が止まった。2026-11-28 に 4 回。game#153）
+        setQueue((current) =>
+          current.filter((event) => event.revision > head.revision),
+        );
         setPrevious(frame);
         setFrame((current) =>
-          resync && head.revision === resync.revision
-            ? resync
-            : applyEvent(current, head, base),
+          current.revision >= head.revision
+            ? current
+            : resync && head.revision === resync.revision
+              ? resync
+              : applyEvent(current, head, base),
         );
         setLast(head);
         setShown((current) => mergeShown(current, [head]));
@@ -208,7 +215,7 @@ export function useMatchPlayback({
     setDebugPaused(true);
     setStepping(false);
   };
-  // デバッグの画面を止めた時点の版で開いたときは、その版まで受け取ってから飛ぶ（1 回だけ）
+  // デバッグのページを止めた時点の版で開いたときは、その版まで受け取ってから飛ぶ（1 回だけ）
   const sought = useRef(false);
   useEffect(() => {
     if (seekTo === null || sought.current || fetched < seekTo) return;
@@ -237,6 +244,9 @@ export function useMatchPlayback({
     ),
     accepted: (revision: number) =>
       setAccepted((current) => Math.max(current, revision)),
+    // 通った操作で送った版（それより後のイベントが届くまでは追いついていないとする）。画面の枠に出して、再生が進まないときに
+    // どこで止まっているかを外から読めるようにする（game#153）
+    acceptedRevision: accepted,
     last,
     next: queue[0] ?? null,
     debug: {

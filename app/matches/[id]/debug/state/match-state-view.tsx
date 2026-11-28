@@ -1,10 +1,10 @@
 "use client";
 
 import { Group, Stack, Text } from "@mantine/core";
+import type { MatchFrame } from "../../match-frame";
 import { useMatchPlayback } from "../../use-match-playback";
 import { LatestButton } from "../latest-button";
-import type { MatchFrame } from "../match-frame";
-import { StateSections } from "./state-sections";
+import { type RuleGroup, RulesTable, StateSections } from "./state-sections";
 
 // 指定した版まで当てた状態を出す。出来事を受け取ってから、その版へ飛んで止める（対戦の画面のデバッグと同じ作り。game#135）
 export function MatchStateView({
@@ -14,6 +14,7 @@ export function MatchStateView({
   origin,
   at,
   roundLimit,
+  rules,
 }: {
   id: string;
   latest: MatchFrame;
@@ -21,6 +22,7 @@ export function MatchStateView({
   origin: MatchFrame;
   at: number;
   roundLimit: number;
+  rules: RuleGroup[];
 }) {
   const { frame, debug } = useMatchPlayback({
     id,
@@ -41,6 +43,8 @@ export function MatchStateView({
         </Text>
         <LatestButton frame={frame} debug={debug} />
       </Group>
+      {/* 対戦を始めたときに写したルールは版によらないので、折り畳まずに一番上に置く（2026-11-28 オーナー） */}
+      <RulesTable groups={rules} />
       <StateSections frame={frame} roundLimit={roundLimit} />
     </Stack>
   );

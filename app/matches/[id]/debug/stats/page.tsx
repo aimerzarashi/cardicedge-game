@@ -4,7 +4,7 @@ import { currentPlayer } from "@/lib/player";
 import { first } from "@/lib/search-params";
 import { ErrorText, PageShell, TextLink } from "../../../../ui";
 import { matchScreenData } from "../../match-screen-data";
-import { matchDebugQuery } from "../operations";
+import { matchScreenQuery } from "../../operations";
 import { MatchStatsView } from "./match-stats-view";
 
 const UUID_PATTERN =
@@ -34,7 +34,7 @@ export default async function MatchStatsPage({
   // 形の違う版は付いていないのと同じにし、開いた時点の版を出す
   const at = Number(first((await searchParams).at));
   const player = await currentPlayer();
-  const result = player.ok ? await callCore(matchDebugQuery, { id }) : player;
+  const result = player.ok ? await callCore(matchScreenQuery, { id }) : player;
   if (!result.ok) {
     return (
       <Message>

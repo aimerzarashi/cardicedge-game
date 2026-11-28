@@ -7,7 +7,7 @@ import {
   landLevelAt,
   type MatchFrame,
   type PlayEvent,
-} from "../match-frame.ts";
+} from "../../match-frame.ts";
 
 export type ParticipantStats = {
   // クリーチャーを配置した回数

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { MatchFrame, PlayEvent } from "../match-frame.ts";
+import type { MatchFrame, PlayEvent } from "../../match-frame.ts";
 import { elementChangeKey, matchStatsAt, total } from "./match-stats.ts";
 
 function participant() {

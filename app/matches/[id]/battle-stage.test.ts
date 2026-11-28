@@ -7,7 +7,7 @@ import {
   modifierTag,
   resultTag,
 } from "./battle-stage.ts";
-import type { FrameBattleSide } from "./debug/match-frame.ts";
+import type { FrameBattleSide } from "./match-frame.ts";
 
 const side = (over: Partial<FrameBattleSide> = {}): FrameBattleSide => ({
   name: "ウルフ",
