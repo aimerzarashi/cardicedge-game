@@ -37,14 +37,13 @@ body {
   }
 }
 
-/* Mantine の Title を使わない見出しの既定（Title はテーマの headings が同じ値を当てる）。
-   Yusei Magic は 400 しか無いので、太字にしない（疑似の太字を出さない） */
+/* Mantine の Title を使わない見出しの既定（Title はテーマの headings が同じ値を当てる） */
 @layer reset {
   h1,
   h2,
   h3 {
     font-family: var(--font-display);
-    font-weight: 400;
+    font-weight: var(--text-title-weight);
   }
 
   h1 {

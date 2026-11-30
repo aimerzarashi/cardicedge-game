@@ -3,12 +3,14 @@ import { expect, test } from "./fixtures";
 import {
   advanceMatchUntil,
   closeDebugDialog,
+  closeEditor,
   decideNpcSeat,
   decidePlayerSeat,
   decideRules,
   decideSeats,
   matchControls,
   openDebugDialog,
+  openEditor,
   openNewRoom,
   playMatchToEnd,
   seatItem,
@@ -127,8 +129,11 @@ test("対戦を終えた部屋で続けると準備中に戻り、条件を変�
   await page.getByRole("button", { name: "続ける" }).click();
   await expect(status).toHaveText("準備中");
   await expect(page.getByRole("button", { name: "続ける" })).toHaveCount(0);
-  await page.getByLabel("目標の魔力").fill("9500");
-  await page.getByRole("button", { name: "対戦ルールを決める" }).click();
+  const rules = await openEditor(page, "対戦ルールを編集する", (d) =>
+    d.getByLabel("目標の魔力"),
+  );
+  await rules.getByLabel("目標の魔力").fill("9500");
+  await rules.getByRole("button", { name: "対戦ルールを決める" }).click();
   await expect(page.getByTestId("match-rules")).toContainText(
     "目標の魔力 9500",
   );
@@ -299,11 +304,15 @@ test("自分が参加しない全員 NPC の部屋では、NPC どうしの対�
 }) => {
   test.setTimeout(90_000);
   await openNewRoom(page, request, "match-watch");
-  await page.getByLabel(/自分も参加する/).uncheck();
-  await page.getByLabel(/席の数/).selectOption("2");
-  await page.getByRole("button", { name: "席を決める" }).click();
+  const seats = await openEditor(page, "席を編集する", (d) =>
+    d.getByLabel(/席の数/),
+  );
+  await seats.getByLabel(/自分も参加する/).uncheck();
+  await seats.getByLabel(/席の数/).selectOption("2");
+  await seats.getByRole("button", { name: "席を決める" }).click();
   await expect(seatItem(page, 0)).toContainText("NPC");
   await expect(seatItem(page, 1)).toContainText("NPC");
+  await closeEditor(seats);
   await decideRules(page, 1);
   await decideNpcSeat(page, 0);
   await decideNpcSeat(page, 1);

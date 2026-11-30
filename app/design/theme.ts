@@ -52,10 +52,10 @@ export const theme = createTheme({
   luminanceThreshold: 0.45,
   fontFamily: "var(--font-sans)",
   fontFamilyMonospace: "ui-monospace, monospace",
-  // Yusei Magic は 400 しか無く、太字を指定するとブラウザが疑似の太字を作るため
+  // 見出しは本文と同じ書体の太字（トークンの display。2026-11-30 オーナー。それまでの手書きの Yusei Magic をやめた）
   headings: {
     fontFamily: "var(--font-display)",
-    fontWeight: "400",
+    fontWeight: "var(--text-title-weight)",
     sizes: {
       h1: {
         fontSize: "var(--text-heading-1-size)",

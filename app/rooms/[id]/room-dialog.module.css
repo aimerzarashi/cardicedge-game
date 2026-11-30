@@ -1,0 +1,55 @@
+/* 部屋の詳細の編集のダイアログ（game#130）。入力欄は縦と横の線でそろえる（2026-11-30 オーナー） */
+
+/* 席のダイアログ: 席の並びの欄と席ごとの選びの行を、同じ列（席・アバター・デッキ・思考パターン・決めるボタン）にそろえる。
+   プレイヤーの席は思考パターンの列を空ける */
+.seatRow {
+  display: grid;
+  grid-template-columns: 8.5em repeat(3, minmax(0, 1fr)) 9em;
+  gap: var(--space-3);
+  align-items: end;
+}
+.seatRow > .fullRow {
+  grid-column: 1 / -1;
+}
+.seatRow > .restOfRow {
+  grid-column: 2 / -1;
+}
+.seatRow > .spanTwo {
+  grid-column: span 2;
+  align-self: center;
+}
+.seatLabel {
+  align-self: center;
+  font-weight: 700;
+}
+.seatRows {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 部屋の詳細の対戦ルールの表示。編集のダイアログと同じ 4 列・同じ順に並べ、列の幅をラベルの長さに合わせて、どのラベルも 1 行に
+   収める（折り返すと行の線がずれた。2026-11-30 オーナー） */
+.rulesView {
+  display: grid;
+  grid-template-columns: repeat(4, max-content);
+  gap: var(--space-2) var(--space-4);
+}
+.rulesView p {
+  white-space: nowrap;
+}
+
+/* 部屋の詳細の 2 列。右の対戦ルールの 4 列が収まるよう、右を広くする（席の行は短いので左は細くてよい） */
+.detailColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--space-8);
+  align-items: start;
+}
+@media (max-width: 62em) {
+  .detailColumns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

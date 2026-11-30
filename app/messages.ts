@@ -48,7 +48,7 @@ export const RULE_LABELS = {
   roundLimit: "ラウンドの上限",
   diceMin: "サイコロの目（最小）",
   diceMax: "サイコロの目（最大）",
-  baseLandValue: "土地の基本の値",
+  baseLandValue: "土地の価値の基準",
   lapBonusPerTerritory: "周回のボーナス（領地 1 つあたり）",
 } as const;
 export type RuleField = keyof typeof RULE_LABELS;

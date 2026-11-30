@@ -2,8 +2,8 @@
 
 import {
   Button,
+  Group,
   NativeSelect,
-  Paper,
   SimpleGrid,
   Stack,
   Text,
@@ -13,6 +13,7 @@ import { useActionState, useState } from "react";
 import { RULE_LABELS, type RuleField, ruleStep } from "../../messages";
 import { ErrorText } from "../../ui";
 import { changeMatchRules, type RoomActionState } from "./actions";
+import { useCloseOnSaved } from "./edit-dialog";
 
 type Rules = Record<RuleField, number>;
 export type BoardOption = { id: string; name: string; defaultRules: Rules };
@@ -44,6 +45,7 @@ export function MatchRulesForm({
     RoomActionState,
     FormData
   >(changeMatchRules, {});
+  useCloseOnSaved(state);
   const initialBoardId = current?.boardId ?? boards[0]?.id;
   const initial = current ?? boards[0]?.defaultRules;
   // 欄の初めの値。count はボードを選び直した回数で、値の欄を作り直して、選んだボードの既定のルールから始める
@@ -61,25 +63,27 @@ export function MatchRulesForm({
   const values = draft.values ?? toInputs(initial);
 
   return (
-    <Paper p="md">
-      <form
-        action={formAction}
-        // 送った後、React は制御しない欄を初めの値に戻すため、誤りのときに打った値が残るよう、送る値を初めの値にしておく
-        onSubmit={(event) => {
-          const form = new FormData(event.currentTarget);
-          setDraft({
-            count: draft.count,
-            boardId: String(form.get("boardId")),
-            values: Object.fromEntries(
-              FIELDS.map((field) => [field, String(form.get(field) ?? "")]),
-            ) as RuleInputs,
-          });
-        }}
-      >
-        <input type="hidden" name="id" value={id} />
-        <input type="hidden" name="revision" value={revision} />
-        <Stack gap="sm">
-          {state.error && <ErrorText>{state.error}</ErrorText>}
+    <form
+      action={formAction}
+      // 送った後、React は制御しない欄を初めの値に戻すため、誤りのときに打った値が残るよう、送る値を初めの値にしておく
+      onSubmit={(event) => {
+        const form = new FormData(event.currentTarget);
+        setDraft({
+          count: draft.count,
+          boardId: String(form.get("boardId")),
+          values: Object.fromEntries(
+            FIELDS.map((field) => [field, String(form.get(field) ?? "")]),
+          ) as RuleInputs,
+        });
+      }}
+    >
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="revision" value={revision} />
+      <Stack gap="sm">
+        {state.error && <ErrorText>{state.error}</ErrorText>}
+        {/* ボードと 9 つの値を同じ格子に並べ、縦と横の線をそろえる（2026-11-30 オーナー）。ラベルが 1 行に収まる幅のダイアログにし、
+            狭い画面で折り返しても欄は下の線でそろえる */}
+        <SimpleGrid cols={{ base: 2, sm: 4 }} style={{ alignItems: "end" }}>
           <NativeSelect
             label="ボード"
             name="boardId"
@@ -102,26 +106,24 @@ export function MatchRulesForm({
               </option>
             ))}
           </NativeSelect>
-          <SimpleGrid cols={{ base: 1, xs: 2, sm: 3 }}>
-            {FIELDS.map((field) => (
-              <TextInput
-                key={`${field}-${draft.count}`}
-                label={RULE_LABELS[field]}
-                name={field}
-                type="number"
-                step={ruleStep(field)}
-                required
-                defaultValue={values[field]}
-              />
-            ))}
-          </SimpleGrid>
-          <div>
-            <Button type="submit" variant="default" loading={isPending}>
-              対戦ルールを決める
-            </Button>
-          </div>
-        </Stack>
-      </form>
-    </Paper>
+          {FIELDS.map((field) => (
+            <TextInput
+              key={`${field}-${draft.count}`}
+              label={RULE_LABELS[field]}
+              name={field}
+              type="number"
+              step={ruleStep(field)}
+              required
+              defaultValue={values[field]}
+            />
+          ))}
+        </SimpleGrid>
+        <Group justify="flex-end">
+          <Button type="submit" variant="default" loading={isPending}>
+            対戦ルールを決める
+          </Button>
+        </Group>
+      </Stack>
+    </form>
   );
 }

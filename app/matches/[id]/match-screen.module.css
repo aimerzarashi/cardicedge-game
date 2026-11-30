@@ -61,6 +61,7 @@
 }
 .roundValue {
   font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
   font-size: 22px;
   line-height: 1;
 }
@@ -303,7 +304,7 @@
 .panelTitle {
   margin: 0 0 var(--space-2);
   font-family: var(--font-display);
-  font-weight: 400;
+  font-weight: var(--text-title-weight);
   font-size: 16px;
 }
 .panelTitle small {
@@ -499,7 +500,7 @@
 .dialogTitle {
   margin: 0 0 var(--space-3);
   font-family: var(--font-display);
-  font-weight: 400;
+  font-weight: var(--text-title-weight);
   font-size: var(--text-title-size);
   line-height: var(--text-title-line-height);
   text-align: center;
@@ -968,6 +969,7 @@
 }
 .lapTitle {
   font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
   font-size: var(--text-heading-1-size);
   white-space: nowrap;
 }
@@ -1045,6 +1047,7 @@
 .introTitle {
   margin: 0 0 var(--space-3);
   font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
   font-size: 40px;
   line-height: 1.1;
   animation: drop 520ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
@@ -1292,7 +1295,7 @@
 .confirmTitle {
   margin: 0 0 var(--space-2);
   font-family: var(--font-display);
-  font-weight: 400;
+  font-weight: var(--text-title-weight);
   font-size: 20px;
 }
 .confirmNote {

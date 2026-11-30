@@ -4,6 +4,7 @@ import { Button, Group, Stack, TextInput } from "@mantine/core";
 import { useActionState } from "react";
 import { ErrorText } from "../../ui";
 import { type RoomActionState, renameRoom } from "./actions";
+import { useCloseOnSaved } from "./edit-dialog";
 
 export function RenameForm({
   id,
@@ -18,6 +19,7 @@ export function RenameForm({
     RoomActionState,
     FormData
   >(renameRoom, {});
+  useCloseOnSaved(state);
 
   return (
     <form action={formAction}>

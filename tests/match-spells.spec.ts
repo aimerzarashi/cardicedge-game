@@ -3,13 +3,15 @@ import { expect, test } from "./fixtures";
 import {
   advanceMatchUntil,
   closeDebugDialog,
+  closeEditor,
   decideNpcSeat,
   decideRules,
   decideSeats,
   matchControls,
   openDebugDialog,
+  openEditor,
   openNewRoom,
-  reloadUntilVisible,
+  seatEditor,
   seatItem,
   sendAndWait,
   skipMotion,
@@ -22,12 +24,15 @@ import {
 async function startWaterMatch(page: Page, board?: string) {
   await decideSeats(page);
   await decideRules(page, undefined, board);
-  await reloadUntilVisible(page, seatItem(page, 0).getByLabel("デッキ"));
-  await seatItem(page, 0).getByLabel("デッキ").selectOption({ label: "水" });
-  await seatItem(page, 0)
+  const seats = await openEditor(page, "席を編集する", (d) =>
+    seatEditor(d, 0).getByLabel("デッキ"),
+  );
+  await seatEditor(seats, 0).getByLabel("デッキ").selectOption({ label: "水" });
+  await seatEditor(seats, 0)
     .getByRole("button", { name: "席 1 を決める" })
     .click();
   await expect(seatItem(page, 0)).toContainText("デッキ: 水");
+  await closeEditor(seats);
   await decideNpcSeat(page);
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
