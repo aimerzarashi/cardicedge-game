@@ -22,11 +22,12 @@ async function startOwnMatch(
   roundLimit?: number,
   board?: string,
   motion = false,
+  npcDeck?: string,
 ) {
   await decideSeats(page);
   await decideRules(page, roundLimit, board);
   await decidePlayerSeat(page);
-  await decideNpcSeat(page);
+  await decideNpcSeat(page, 1, npcDeck);
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(page.getByTestId("room-status")).toHaveText("準備中");
   await page.getByRole("button", { name: "準備完了にする" }).click();
@@ -170,9 +171,16 @@ test("空いている土地に止まると、手札に合わせるとカード�
   // 演出をふだんの速さのまま再生するので、ほかの対戦のテストより長くかかる
   test.setTimeout(120_000);
   await openNewRoom(page, request, "match-place");
-  // 公開中D は拠点の先に土地が 6 つ続く 1 本道で、サイコロの目は 1〜2。3 つだと、プレイヤーが空き地に止まる前に NPC がすべて取って詰まることがあった。
+  // 公開中D は拠点の先に土地が 6 つ続く 1 本道で、サイコロの目は 1〜2。NPC はアイテムだけのデッキにして、空き地を埋めないようにする
+  // （NPC が先に土地を取ると、プレイヤーが空き地に止まれずに詰まった。土地を 3 つから 6 つに増やしても起きた。game#152）。
   // 演出はふだんの速さのまま再生する（再生が止まらずに 1 つずつ当てることを、ふだんの待ちで確かめる）
-  await startOwnMatch(page, undefined, "公開中D", true);
+  await startOwnMatch(
+    page,
+    undefined,
+    "公開中D",
+    true,
+    "アイテムの NPC デッキ",
+  );
   const c = matchControls(page);
   // 当てるたびに、版と時刻を記録する（出来事を飛ばさずに 1 つずつ当てることを確かめる。game#152 で版 12 を描かずに 11 → 13 と
   // 進んだことがあった。どの出来事で盤面がどう変わるかは単体テスト（match-frame.test.ts）で確かめる。盤面の領地の印の数は、

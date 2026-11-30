@@ -278,7 +278,13 @@ export function CardSleeve({
   );
 }
 
-export type HandCardState = "none" | "selectable" | "selected" | "disabled";
+// leaving は捨てる手札（落ちて消える。game#152）
+export type HandCardState =
+  | "none"
+  | "selectable"
+  | "selected"
+  | "disabled"
+  | "leaving";
 
 // 行動カードの記号（インクの線。viewBox 0 0 100 80）
 const ACTION_ICONS = {

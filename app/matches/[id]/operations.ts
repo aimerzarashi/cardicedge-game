@@ -35,6 +35,30 @@ export const matchScreenQuery = graphql(`
         invadeChoices
         itemChoices
         creatureAsItemChoices
+        placeUnselectables {
+          handIndex
+          reasons
+        }
+        invadeUnselectables {
+          handIndex
+          reasons
+        }
+        spellUnselectables {
+          handIndex
+          reasons
+        }
+        itemUnselectables {
+          handIndex
+          reasons
+        }
+        exchangeUnselectables {
+          position {
+            x
+            y
+          }
+          handIndex
+          reasons
+        }
         relinquishChoices {
           x
           y
@@ -434,6 +458,7 @@ export const matchEventsQuery = graphql(`
             cards
             hands {
               participant
+              drawPileCount
               cards {
                   __typename
                   id
@@ -717,6 +742,10 @@ export const matchEventsQuery = graphql(`
             spellChoices {
               handIndex
             }
+            spellUnselectables {
+              handIndex
+              reasons
+            }
             handIndex
             cost
             card {
@@ -878,6 +907,10 @@ export const matchEventsQuery = graphql(`
           ... on MatchCreaturePlacedEvent {
             participant
             placeChoices
+            placeUnselectables {
+              handIndex
+              reasons
+            }
             handIndex
             card {
               __typename
@@ -1024,6 +1057,10 @@ export const matchEventsQuery = graphql(`
           ... on MatchTerritoryInvadedEvent {
             participant
             invadeChoices
+            invadeUnselectables {
+              handIndex
+              reasons
+            }
             handIndex
             card {
               __typename
@@ -3094,6 +3131,14 @@ export const matchEventsQuery = graphql(`
             exchangeChoices {
               handIndex
             }
+            exchangeUnselectables {
+              position {
+                x
+                y
+              }
+              handIndex
+              reasons
+            }
             position {
               x
               y
@@ -3434,6 +3479,7 @@ export const matchEventsQuery = graphql(`
           }
           ... on MatchBoardCreatureDestroyedEvent {
             participant
+            owner
             position {
               x
               y
@@ -3462,6 +3508,7 @@ export const matchEventsQuery = graphql(`
           }
           ... on MatchDefendingCreatureDestroyedEvent {
             participant
+            owner
             position {
               x
               y

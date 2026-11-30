@@ -2,6 +2,7 @@ import "./design/layers.css";
 import "@mantine/core/styles.layer.css";
 import "./design/tokens.css";
 import "./design/ds.css";
+import "./design/motion.css";
 import "./globals.css";
 import { mantineHtmlProps } from "@mantine/core";
 import type { Metadata } from "next";

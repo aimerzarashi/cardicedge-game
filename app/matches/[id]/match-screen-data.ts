@@ -2,12 +2,18 @@ import type {
   BoardTileElement,
   MatchAction,
   MatchScreenQuery,
+  MatchUnselectableReason,
 } from "@/graphql/graphql";
 import { isMyTurn, isWatching } from "../match-view";
 import type { MatchFrame } from "./match-frame";
 import { startFrame } from "./match-screen";
 
 // 操作は描画ではなく入力なので、再生が追いついたときの match(id) の値で出す
+export type UnselectableHand = {
+  handIndex: number;
+  reasons: MatchUnselectableReason[];
+};
+
 export type MatchOperations = {
   mine: boolean;
   // 参加していないで見ているだけ（全員 NPC の部屋を作った人）
@@ -31,6 +37,12 @@ export type MatchOperations = {
   itemChoices: number[];
   // アイテムの代わりに出せる手札のクリーチャー（援護。core の creatureAsItemChoices）
   creatureAsItemChoices: number[];
+  // 選べない手札と理由（場面ごと。core が当たる理由をすべて返す。core#213）
+  placeUnselectables: UnselectableHand[];
+  invadeUnselectables: UnselectableHand[];
+  spellUnselectables: UnselectableHand[];
+  itemUnselectables: UnselectableHand[];
+  exchangeUnselectables: (UnselectableHand & { x: number; y: number })[];
   relinquishChoices: { x: number; y: number; name: string; magic: number }[];
   levelUpChoices: {
     x: number;
@@ -98,6 +110,13 @@ export function matchScreenData(match: LoadedMatch, playerId: string) {
     invadeChoices: match.invadeChoices,
     itemChoices: match.itemChoices,
     creatureAsItemChoices: match.creatureAsItemChoices,
+    placeUnselectables: match.placeUnselectables,
+    invadeUnselectables: match.invadeUnselectables,
+    spellUnselectables: match.spellUnselectables,
+    itemUnselectables: match.itemUnselectables,
+    exchangeUnselectables: match.exchangeUnselectables.map(
+      ({ position, ...rest }) => ({ ...rest, ...position }),
+    ),
     pathChoices: match.pathChoices,
     pathStops: match.pathStops,
     spellChoices: match.spellChoices.map((choice) => ({

@@ -10,6 +10,9 @@
 
 /* 木の卓に、table-edge の木の縁で囲んだ地図の紙を広げる */
 .viewport {
+  /* 立ち絵の倍率（盤面が渡す既定の値。演出の一覧の立ち位置のページが --creature-scale・--piece-scale で上書きする） */
+  --creature-k: var(--creature-scale, var(--creature-scale-default, 1));
+  --piece-k: var(--piece-scale, var(--piece-scale-default, 1));
   position: relative;
   height: 28rem;
   /* はみ出しはスクロールではなく隠す。clip は、フォーカスの移動でも勝手にスクロールされない */
@@ -72,6 +75,7 @@
   border-radius: inherit;
   pointer-events: none;
   animation: chosenGlow 1.4s ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
 }
 @keyframes chosenGlow {
   0%,
@@ -110,6 +114,7 @@
   pointer-events: none;
   /* 手札・メニューカードの選べるものと同じく点滅させる（光る＝選べるものを示す。2026-11-23 オーナー。game#145） */
   animation: glow 1.4s ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
 }
 /* 光ったときは、選んだマス（shadow-selected。交換で止まったマス等）と同じく外へも広げる（内側の光だけでは、候補の多い領地コマンドで
    見分けにくかった。2026-11-23 オーナー。game#145） */
@@ -184,6 +189,15 @@
   display: block;
   overflow: visible;
 }
+/* 立ち絵の大きさ（ふだんは svg の width・height のまま。演出の一覧の立ち位置のページが倍率を変えて見比べる） */
+.standee[data-standee="creature"] {
+  width: calc(var(--creature-w) * var(--creature-k));
+  height: calc(var(--creature-h) * var(--creature-k));
+}
+.standee[data-standee="piece"] {
+  width: calc(var(--piece-w) * var(--piece-k));
+  height: calc(var(--piece-h) * var(--piece-k));
+}
 .standee .card {
   stroke: var(--ink);
   stroke-width: 1.6;
@@ -203,12 +217,17 @@
   stroke: var(--honey);
   stroke-width: 4;
 }
-.pieces {
-  display: flex;
-  align-items: flex-end;
+/* コマ 1 体ずつの置き場所。番が替わって立ち位置が変わったら、その間を動く */
+.pieceSlot {
+  transition:
+    top 400ms ease-in-out,
+    left 400ms ease-in-out,
+    margin 400ms ease-in-out;
 }
-.pieces > * + * {
-  margin-left: -8px;
+@media (prefers-reduced-motion: reduce) {
+  .pieceSlot {
+    transition: none;
+  }
 }
 .toll {
   padding: 1px 5px;
@@ -288,7 +307,7 @@
     transform: translateY(0);
   }
   45% {
-    transform: translateY(-6px);
+    transform: translateY(calc(-6px * var(--piece-k)));
   }
   70% {
     transform: translateY(0) scale(1.08, 0.88);
@@ -315,6 +334,7 @@
 /* 自分の番で操作を待っている駒は、ときどき跳ねて居場所を知らせる（2026-11-20 オーナー） */
 .fillFieldset .pieces > svg[data-beckon="true"] {
   animation: beckon 1.8s cubic-bezier(0.45, 0, 0.35, 1) infinite;
+  animation-play-state: var(--ambient-state, running);
 }
 @keyframes beckon {
   0%,
@@ -323,7 +343,7 @@
     transform: none;
   }
   72% {
-    transform: translateY(-9px);
+    transform: translateY(calc(-9px * var(--piece-k)));
   }
   84% {
     transform: translateY(0) scale(1.08, 0.88);
@@ -368,8 +388,8 @@
 }
 .coin {
   position: absolute;
-  top: 30%;
-  left: 50%;
+  top: var(--coin-from-top);
+  left: var(--coin-from-left);
   width: 16px;
   height: 16px;
   box-sizing: border-box;
@@ -381,30 +401,32 @@
   animation: coinFly 620ms cubic-bezier(0.45, 0, 0.35, 1) both;
 }
 @keyframes coinFly {
+  /* コマの頭の上から、弧を描いてクリーチャーの頭の上へ（立ち位置は足元なので、立ち絵の高さの半分と少しだけ上へ） */
   0% {
-    top: 30%;
-    left: 50%;
+    top: var(--coin-from-top);
+    left: var(--coin-from-left);
     opacity: 0;
-    transform: translate(-50%, -50%) rotate(-45deg) scaleY(2) translateY(-22px)
-      scale(0.6);
+    transform: translate(-50%, -50%) rotate(-45deg) scaleY(2)
+      translateY(calc(var(--piece-h) * var(--piece-k) * -0.75)) scale(0.6);
   }
   15% {
     opacity: 1;
   }
   55% {
-    top: 42%;
-    left: 38%;
-    transform: translate(-50%, -50%) rotate(-45deg) scaleY(2) translateY(-36px);
+    top: calc((var(--coin-from-top) + var(--coin-to-top)) / 2);
+    left: calc((var(--coin-from-left) + var(--coin-to-left)) / 2);
+    transform: translate(-50%, -50%) rotate(-45deg) scaleY(2)
+      translateY(calc(var(--creature-h) * var(--creature-k) * -1.1));
   }
   90% {
     opacity: 1;
   }
   100% {
-    top: 50%;
-    left: 30%;
+    top: var(--coin-to-top);
+    left: var(--coin-to-left);
     opacity: 0;
-    transform: translate(-50%, -50%) rotate(-45deg) scaleY(2) translateY(-18px)
-      scale(0.5);
+    transform: translate(-50%, -50%) rotate(-45deg) scaleY(2)
+      translateY(calc(var(--creature-h) * var(--creature-k) * -0.6)) scale(0.5);
   }
 }
 .take {
@@ -473,6 +495,123 @@
 
 /* ダメージのスペルが当たった立ち絵: 赤く光って大きく揺れる。マスは閃光で光り、光の輪が広がる。減った HP の数は大きく弾んで
    浮かんで消える（2026-11-22 オーナー「もうちょっと派手に」。game#131） */
+/* 通行料の倍率（game#152）: 通行料の札の上に、朱の印を押すように大きく出して縮めて止める */
+.multiplierStamp {
+  padding: 1px 6px;
+  font-weight: 900;
+  font-size: 18px;
+  color: var(--paper-raised);
+  background: var(--danger);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  translate: 0 -120%;
+  animation: stamp 420ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes stamp {
+  0% {
+    scale: 2.2;
+    opacity: 0;
+  }
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .multiplierStamp {
+    animation: none;
+  }
+}
+/* 周回回復（game#152）: 立ち絵が緑に光って少し浮き、戻る。ダメージ（hit）と対の見せ方 */
+.heal {
+  transform-origin: 50% 100%;
+  animation: heal 700ms ease-out;
+}
+@keyframes heal {
+  0%,
+  100% {
+    transform: none;
+    filter: none;
+  }
+  40% {
+    transform: translateY(calc(-4px * var(--creature-k)));
+    filter: drop-shadow(0 0 8px var(--land-earth)) brightness(1.25);
+  }
+}
+/* ダメージの数（.damage）の浮かび方のまま、色だけ緑にする（.damage より後に書いても効くよう、両方のクラスで指す） */
+/* 立ち絵の頭の上の「HP +10」。立ち絵と一緒に描き、ふわっと出て少し上がって消える */
+.healLabel {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+  font-weight: 800;
+  font-size: calc(13px * var(--creature-k));
+  color: var(--land-earth);
+  text-shadow:
+    0 0 3px var(--paper-raised),
+    0 0 3px var(--paper-raised),
+    0 0 6px var(--paper-raised);
+  pointer-events: none;
+  animation: healLabel 900ms ease-out both;
+}
+@keyframes healLabel {
+  0% {
+    opacity: 0;
+    translate: -50% 6px;
+  }
+  25%,
+  75% {
+    opacity: 1;
+    translate: -50% 0;
+  }
+  100% {
+    opacity: 0;
+    translate: -50% -8px;
+  }
+}
+/* 回復の間の札: 緑に光らせ、HP を回復前の値から回復後の値へ数え上げる（登録した整数の --hp を動かし、counter で出す） */
+@property --hp {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+.healStats {
+  border-radius: inherit;
+  box-shadow: 0 0 10px 4px
+    color-mix(in srgb, var(--land-earth) 70%, transparent);
+}
+.healCount {
+  counter-reset: hp var(--hp);
+  animation: healCount 450ms ease-out 100ms both;
+}
+.healCount::after {
+  content: counter(hp);
+  color: var(--land-earth);
+}
+@keyframes healCount {
+  from {
+    --hp: var(--hp-from);
+  }
+  to {
+    --hp: var(--hp-to);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .healLabel,
+  .healCount {
+    animation: none;
+  }
+  .healCount {
+    --hp: var(--hp-to);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .heal {
+    animation: none;
+  }
+}
 .hit {
   transform-origin: 50% 100%;
   animation: hit 560ms ease-out;
@@ -484,18 +623,19 @@
     filter: none;
   }
   10% {
-    transform: translateX(-6px) rotate(-14deg) scale(1.08);
+    transform: translateX(calc(-6px * var(--creature-k))) rotate(-14deg)
+      scale(1.08);
     filter: drop-shadow(0 0 6px var(--danger)) brightness(1.8);
   }
   30% {
-    transform: translateX(6px) rotate(11deg);
+    transform: translateX(calc(6px * var(--creature-k))) rotate(11deg);
     filter: drop-shadow(0 0 4px var(--danger)) brightness(1.4);
   }
   50% {
-    transform: translateX(-4px) rotate(-7deg);
+    transform: translateX(calc(-4px * var(--creature-k))) rotate(-7deg);
   }
   70% {
-    transform: translateX(2px) rotate(3deg);
+    transform: translateX(calc(2px * var(--creature-k))) rotate(3deg);
   }
 }
 .impact {
@@ -542,7 +682,7 @@
 }
 @keyframes damageFloat {
   0% {
-    translate: 0 8px;
+    translate: 0 calc(8px * var(--creature-k));
     scale: 0.4;
     opacity: 0;
   }
@@ -555,7 +695,7 @@
     scale: 1;
   }
   100% {
-    translate: 0 -22px;
+    translate: 0 calc(-22px * var(--creature-k));
     opacity: 0;
   }
 }
@@ -579,10 +719,11 @@
   border-radius: inherit;
   pointer-events: none;
   background: radial-gradient(
-    circle at 30% 60%,
+    circle at var(--claim-x, 50%) var(--claim-y, 50%),
     color-mix(in srgb, var(--claim-color) 85%, transparent) 0 30%,
     color-mix(in srgb, var(--claim-color) 0%, transparent) 60%
   );
+  transform-origin: var(--claim-x, 50%) var(--claim-y, 50%);
   animation: claim 500ms ease-out both;
 }
 @keyframes claim {
@@ -673,6 +814,8 @@
   animation: knockAway var(--knock-ms, 450ms) cubic-bezier(0.25, 0.55, 0.45, 1)
     both;
 }
+/* マスをまたぐ動きの距離はマスの大きさ（--tile）の割合、立ち絵に付く動き（弾む・揺れる・数が浮く・コインが飛ぶ）は立ち絵の倍率
+   （--creature-k・--piece-k）を掛けた値で書く（マスや立ち絵の大きさを変えても、動きがそろって変わるように。game#152） */
 @keyframes knockAway {
   from {
     translate: 0 0;
@@ -682,7 +825,7 @@
     opacity: 1;
   }
   to {
-    translate: -64px -14px;
+    translate: calc(var(--tile) * -1.333) calc(var(--tile) * -0.292);
     opacity: 0;
   }
 }
@@ -692,7 +835,8 @@
 }
 @keyframes knockSpin {
   to {
-    transform: translateY(-14px) rotate(-420deg) scale(0.75);
+    transform: translateY(calc(-14px * var(--creature-k))) rotate(-420deg)
+      scale(0.75);
   }
 }
 /* 奪った立ち絵が弾む */
@@ -705,7 +849,7 @@
     transform: none;
   }
   40% {
-    transform: translateY(-9px) scale(0.95, 1.08);
+    transform: translateY(calc(-9px * var(--creature-k))) scale(0.95, 1.08);
   }
   70% {
     transform: translateY(0) scale(1.1, 0.9);
@@ -721,7 +865,7 @@
 }
 @keyframes landBeside {
   0% {
-    transform: translateY(-16px) scale(0.6);
+    transform: translateY(calc(-16px * var(--creature-k))) scale(0.6);
     opacity: 0;
   }
   50% {
@@ -743,17 +887,17 @@
     filter: brightness(1.6);
   }
   25% {
-    transform: translateX(6px) rotate(16deg);
+    transform: translateX(calc(6px * var(--creature-k))) rotate(16deg);
     filter: none;
   }
   55% {
-    transform: translateX(4px) rotate(-6deg);
+    transform: translateX(calc(4px * var(--creature-k))) rotate(-6deg);
   }
   80% {
-    transform: translateX(5px) rotate(4deg);
+    transform: translateX(calc(5px * var(--creature-k))) rotate(4deg);
   }
   100% {
-    transform: translateX(4px);
+    transform: translateX(calc(4px * var(--creature-k)));
   }
 }
 /* 守った側が勝ったとき（game#140）: 守る立ち絵が攻めた側へ踏み込み、ぶつかった攻めた立ち絵が白く光って傾き、倒されたなら守る
@@ -792,7 +936,7 @@
     opacity: 1;
   }
   to {
-    translate: 50px -46px;
+    translate: calc(var(--tile) * 1.042) calc(var(--tile) * -0.958);
     opacity: 0;
   }
 }
@@ -802,7 +946,8 @@
 }
 @keyframes knockSpinBack {
   to {
-    transform: translateY(-14px) rotate(420deg) scale(0.75);
+    transform: translateY(calc(-14px * var(--creature-k))) rotate(420deg)
+      scale(0.75);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -852,11 +997,11 @@
     opacity: 1;
   }
   85% {
-    transform: rotate(82deg) translateY(2px);
+    transform: rotate(82deg) translateY(calc(2px * var(--creature-k)));
     opacity: 0.9;
   }
   100% {
-    transform: rotate(90deg) translateY(4px);
+    transform: rotate(90deg) translateY(calc(4px * var(--creature-k)));
     opacity: 0;
   }
 }
@@ -911,6 +1056,7 @@
 }
 .fillFieldset .heading {
   animation: headingNudge 900ms ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
 }
 @keyframes headingNudge {
   0%,
@@ -988,6 +1134,7 @@
   box-shadow: 0 0 16px 4px color-mix(in srgb, var(--honey) 65%, transparent);
   pointer-events: none;
   animation: stopPulse 1.4s ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
 }
 @keyframes stopPulse {
   0%,
@@ -1032,10 +1179,12 @@
   filter: drop-shadow(0 0 2px var(--paper-raised))
     drop-shadow(0 2px 0 color-mix(in srgb, var(--ink) 45%, transparent));
   animation: routeGlow 1.6s ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
   animation-delay: calc(var(--step) * 0.14s);
 }
 .routeGap .routeArrow svg {
   animation: routeNudge 1.6s ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
   animation-delay: inherit;
 }
 .routeArrow path {
@@ -1126,15 +1275,6 @@
     opacity: 0.3;
   }
 }
-/* 受け取った魔力の数（ダメージの数と同じ浮かび方で、名札の増える札と同じ honey にする。honey の文字は紙の地で読めないので、
-   インクの文字を honey で縁取る） */
-.gain {
-  color: var(--ink);
-  text-shadow:
-    0 0 2px var(--honey),
-    0 0 3px var(--honey),
-    0 0 8px var(--honey);
-}
 @media (prefers-reduced-motion: reduce) {
   .sink {
     animation: none;
@@ -1188,6 +1328,47 @@
   .leapIn,
   .leapOut,
   .leapArc {
+    animation: none;
+  }
+}
+
+/* 領地の札の通行料と AT・HP の切り替え（game#125）。JS のタイマーで中身を差し替えず、盤面に 1 つだけ置いた数（--stats-phase）を
+   CSS のアニメーションで 0 と 1 に切り替え、札はその数で片方だけ見せる（2026-11-30 オーナー）。数を盤面の 1 か所に置くのは、札ごとに
+   アニメーションを付けると、札が出た時刻ごとに切り替えがずれるため。数は @property で登録しないと、アニメーションで段に変わらない */
+@property --stats-phase {
+  syntax: "<integer>";
+  inherits: true;
+  initial-value: 0;
+}
+.fillFieldset[data-cycles-stats="true"] {
+  animation: statsCycle 6s step-end infinite;
+  animation-play-state: var(--ambient-state, running);
+}
+@keyframes statsCycle {
+  0% {
+    --stats-phase: 0;
+  }
+  50% {
+    --stats-phase: 1;
+  }
+}
+.tollCycle {
+  display: inline-grid;
+}
+.tollValue,
+.statsValue {
+  grid-area: 1 / 1;
+  justify-self: center;
+}
+.tollValue {
+  opacity: calc(1 - var(--stats-phase));
+}
+.statsValue {
+  opacity: var(--stats-phase);
+}
+@media (prefers-reduced-motion: reduce) {
+  /* 動きを減らす設定では切り替えず、通行料だけを出す */
+  .fillFieldset[data-cycles-stats="true"] {
     animation: none;
   }
 }

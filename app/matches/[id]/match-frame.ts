@@ -7,6 +7,7 @@ import type {
   MatchEndReason,
   MatchParticipantKind,
   MatchPhase,
+  MatchUnselectableReason,
 } from "@/graphql/graphql";
 import type { SpellEffectView } from "../../messages.ts";
 
@@ -109,10 +110,22 @@ export type FrameBattleModifier = {
   source:
     | { kind: "support" }
     | { kind: "terrain" }
-    | { kind: "item"; name: string; effect: EffectKind }
+    // percent は倍率の効果のときの倍率（百分率。札に「1.5 倍」と出す）
+    | { kind: "item"; name: string; effect: EffectKind; percent?: number }
     | { kind: "creature"; effect: EffectKind };
   attackDelta: number;
   hitPointsDelta: number;
+  // 当てた後の値（上書きは増減でなく、上書きした値で見せるため）
+  after: FrameBattleStats;
+  // 片方の側の中で当たった順（増減と得た状態を通した 0 からの番号。画面は札をこの順に並べて番号を付ける）
+  order: number;
+};
+
+// 戦闘の中で状態を得た発動 1 つ（先制・後手・攻撃無効・相手の地形効果を無効にする）。出どころはクリーチャーの効果かアイテム
+export type FrameBattleState = {
+  effect: EffectKind;
+  source: { kind: "creature" } | { kind: "item"; name: string };
+  order: number;
 };
 
 // 戦闘の中の片方。core の戦闘の中の値の層（戦闘の前・効果ごとの増減・得た状態・受けたダメージ）と同じ形で持ち、
@@ -123,12 +136,16 @@ export type FrameBattleSide = {
   item: string | null | undefined;
   initial: FrameBattleStats;
   modifiers: FrameBattleModifier[];
-  // 発動で得た状態（先制・後手・攻撃無効。効果の種類で持つ）
-  states: EffectKind[];
+  // 発動で得た状態（先制・後手・攻撃無効・相手の地形効果を無効にする）
+  states: FrameBattleState[];
   // 攻撃で受けたダメージ（受けた順）
   damages: number[];
-  // 相手の効果「地形効果を無視する」で、地形効果の分を数えなくなったか（core の BattleCreature.TerrainEffectIgnored。core#177）
-  terrainIgnored: boolean;
+  // 相手の効果「相手の地形効果を無効にする」で、地形効果の分を数えなくなったか（core の BattleCreature.TerrainEffectNullified。core#177）
+  terrainNullified: boolean;
+  // 出したアイテムを表に返したか。攻める側は戦闘が始まった時点で、守る側は守る側の最初の出来事（効果・攻撃）で返す
+  // （revealsDefenderItem。core は攻める側の効果をすべて当ててから守る側を当てるので、側ごとに「返す → 発動 → 反映」の順に
+  // 見せる。両方を同時に返すと流れが追えなかった。2026-11-28 オーナー。game#152）
+  revealed: boolean;
   current: FrameBattleStats;
 };
 
@@ -139,17 +156,25 @@ export type FrameBattleHighlight =
       part: "modifier" | "damage" | "state";
       index: number;
     }
-  | { side: "ATTACKER" | "DEFENDER"; part: "terrainIgnored" }
   | { side: "ATTACKER" | "DEFENDER"; part: "item" }
   | { part: "result" };
 
 // 戦闘が始まってから、次の侵略が始まるまで（結果を確かめられるよう、奪う・退けた後も、ターンが終わった後も残す。
 // 再生は 1 歩が短く、ターンの終わりで消すと開いたときには見えないため。2026-11-14 オーナー。game#98）
+// 戦闘の間に届いた「破壊されたとき」の効果（発動した効果・手札に戻ったカード・受け取った魔力）。戦闘の画面を開いている間に
+// 届くので、画面は侵略の結果の後の盤面の段（奪う・押し返す）の後に、倒れたマスから見せる（2026-11-29 オーナー。game#152）
+export type FrameAftermath =
+  | { kind: "effect"; owner: number; effect: EffectKind }
+  | { kind: "returned"; owner: number; card: FrameCard }
+  | { kind: "magic"; owner: number; magic: number };
+
 export type FrameBattle = {
   attacker: FrameBattleSide;
   defender: FrameBattleSide;
-  // 先に攻撃した側（まだ攻撃が無ければ null）と、攻撃の回数
+  aftermath: FrameAftermath[];
+  // 先に攻撃した側・直前に攻撃した側（まだ攻撃が無ければ null）と、攻撃の回数
   firstStriker: "ATTACKER" | "DEFENDER" | null;
+  lastStriker: "ATTACKER" | "DEFENDER" | null;
   strikes: number;
   result: "conquered" | "repelled" | null;
   highlight: FrameBattleHighlight | null;
@@ -177,6 +202,8 @@ export type MatchFrame = {
     ranks: number[];
     reason: MatchEndReason;
   } | null;
+  // 盤面で最後にクリーチャーが破壊されたマス（ダメージのスペル）。続く「破壊されたとき」の効果を、そのマスで見せるため（game#152）
+  boardDestroyedAt?: Position;
 };
 
 // このイベントで変わった、core の決まりで決まる値。計算せずに当てる。段階のほかは変わった分だけ届く
@@ -191,6 +218,11 @@ export type MatchEventChanges = {
     chainCount: number;
     previousChainCount?: number | null;
   }[];
+};
+
+export type EventUnselectableHand = {
+  handIndex: number;
+  reasons: MatchUnselectableReason[];
 };
 
 // core の MatchEvent の種類ごとの型を、再生に要る項目だけの形で受ける（__typename で見分ける）
@@ -211,6 +243,15 @@ export type PlayEvent = {
   exchangeChoices?: { handIndex: number }[];
   itemChoices?: number[];
   creatureAsItemChoices?: number[];
+  // 通行料の倍率が発動した出来事の倍率（%）と、倍率を掛ける前・後の通行料
+  percent?: number;
+  toll?: number;
+  multipliedToll?: number;
+  // 同じ時点で選べなかった手札と理由（Match の同じ名前の項目。ほかの人の番でも理由の札を出す。core#213）
+  placeUnselectables?: EventUnselectableHand[];
+  invadeUnselectables?: EventUnselectableHand[];
+  spellUnselectables?: EventUnselectableHand[];
+  exchangeUnselectables?: (EventUnselectableHand & { position: Position })[];
   creature?: number;
   checkpoint?: Position;
   magic?: number;
@@ -223,7 +264,7 @@ export type PlayEvent = {
   position?: Position;
   cards?: number;
   // 配った出来事の、参加者ごとに配ったカード（core#202）
-  hands?: { participant: number; cards: FrameCard[] }[];
+  hands?: { participant: number; drawPileCount: number; cards: FrameCard[] }[];
   order?: number[];
   winners?: number[];
   ranks?: number[];
@@ -250,7 +291,7 @@ export type PlayEvent = {
   side?: "ATTACKER" | "DEFENDER";
   // クリーチャー・アイテムの効果の発動で、発動したカードの効果
   activatedEffect?: FrameEffect;
-  // 地形効果を無視するの、相手の増減と当てた後の値
+  // 相手の地形効果を無効にするの、相手の増減と当てた後の値
   opponentChange?: {
     attackDelta: number;
     hitPointsDelta: number;
@@ -274,7 +315,7 @@ export type PlayEvent = {
 
 // 1 歩の演出にかける時間。演出を足すときは、種類ごとにここを変える
 const DEFAULT_DURATION_MS = 300;
-const NO_DRAWING_EVENTS = new Set([
+export const NO_DRAWING_EVENTS = new Set([
   "MatchCreatedEvent",
   "MatchDrawPilesShuffledEvent",
   "MatchAllRewardsReceivedEvent",
@@ -282,7 +323,7 @@ const NO_DRAWING_EVENTS = new Set([
 
 // 戦闘の出来事は、効果の積み上げと攻撃を目で追えるよう長く見せる（2026-11-14 オーナー。game#98）
 const BATTLE_DURATION_MS = 1200;
-const BATTLE_EVENTS = new Set([
+export const BATTLE_EVENTS = new Set([
   "MatchBattleStartedEvent",
   "MatchBattleSupportEffectActivatedEvent",
   "MatchBattleTerrainEffectActivatedEvent",
@@ -546,11 +587,39 @@ function withBattleModifier(
           source,
           attackDelta: change.attackDelta,
           hitPointsDelta: change.hitPointsDelta,
+          after: { attack: change.attack, hitPoints: change.hitPoints },
+          order: current.modifiers.length + current.states.length,
         },
       ],
       current: { attack: change.attack, hitPoints: change.hitPoints },
     })),
     { side, part: "modifier", index },
+  );
+}
+
+function withBattleState(
+  frame: MatchFrame,
+  side: "ATTACKER" | "DEFENDER",
+  effect: EffectKind,
+  source: FrameBattleState["source"],
+): MatchFrame {
+  const index = frame.battle
+    ? (side === "DEFENDER" ? frame.battle.defender : frame.battle.attacker)
+        .states.length
+    : 0;
+  return withHighlight(
+    updateBattleSide(frame, side, (current) => ({
+      ...current,
+      states: [
+        ...current.states,
+        {
+          effect,
+          source,
+          order: current.modifiers.length + current.states.length,
+        },
+      ],
+    })),
+    { side, part: "state", index },
   );
 }
 
@@ -580,7 +649,16 @@ function applyFact(
         ...frame,
         participants: frame.participants.map((participant, index) => {
           const dealt = hands.find((hand) => hand.participant === index);
-          return dealt ? { ...participant, hand: dealt.cards } : participant;
+          // 山札の残りも、配った後の枚数から数え始める（始まりから再生するときの出発点。開いた時点の残りのままだと、引くたびに
+          // 減らして負になった。core#213）
+          return dealt
+            ? {
+                ...participant,
+                hand: dealt.cards,
+                // 演出の見本の記録（この項目を足す前の core から写したもの）には無いので、無ければ今の値のまま
+                drawPileCount: dealt.drawPileCount ?? participant.drawPileCount,
+              }
+            : participant;
         }),
       };
     }
@@ -725,7 +803,10 @@ function applyFact(
       };
     }
     case "MatchBoardCreatureDestroyedEvent":
-      return territoryCreatureDestroyed(frame, event.position);
+      return {
+        ...territoryCreatureDestroyed(frame, event.position),
+        boardDestroyedAt: event.position,
+      };
     case "MatchSpellEffectEndedEvent":
       return updateParticipant(frame, seat, (participant) => ({
         ...participant,
@@ -803,7 +884,8 @@ function applyFact(
         modifiers: [],
         states: [],
         damages: [],
-        terrainIgnored: false,
+        terrainNullified: false,
+        revealed: false,
         current: initial,
       });
       return {
@@ -815,20 +897,21 @@ function applyFact(
           defenderItem: defenderItem?.name ?? null,
         },
         battle: {
-          attacker: side(
-            invasion.card.name,
-            attackerItem?.name ?? null,
-            attacker,
-          ),
+          attacker: {
+            ...side(invasion.card.name, attackerItem?.name ?? null, attacker),
+            revealed: true,
+          },
           defender: side(
             territoryAt(frame, invasion.position)?.creature.card.name ?? "",
             defenderItem?.name ?? null,
             defender,
           ),
           firstStriker: null,
+          lastStriker: null,
           strikes: 0,
           result: null,
           highlight: null,
+          aftermath: [],
         },
       };
     }
@@ -845,28 +928,37 @@ function applyFact(
       const effect = event.activatedEffect;
       if (!effect) return frame;
       const owner = event.side ?? "ATTACKER";
-      if (effect.kind === "IGNORE_TERRAIN_EFFECT") {
-        // 無視されるのは相手の地形効果なので、相手の側を変える。今の値は core の値のまま
+      if (effect.kind === "NULLIFY_OPPONENT_TERRAIN_EFFECT") {
+        // 無効にされるのは相手の地形効果なので、相手の側を変える。今の値は core の値のまま。出した側にも得た状態として
+        // 積み、ほかの効果と同じ並びで札を出す（何も出ず、発動したことが見えなかった。2026-11-28 オーナー。game#152）
         const opponent = owner === "DEFENDER" ? "ATTACKER" : "DEFENDER";
         const { opponentChange } = event;
-        return withHighlight(
-          updateBattleSide(frame, opponent, (side) => ({
-            ...side,
-            terrainIgnored: true,
-            current: opponentChange
-              ? {
-                  attack: opponentChange.attack,
-                  hitPoints: opponentChange.hitPoints,
-                }
-              : side.current,
-          })),
-          { side: opponent, part: "terrainIgnored" },
-        );
+        const nullified = updateBattleSide(frame, opponent, (side) => ({
+          ...side,
+          terrainNullified: true,
+          current: opponentChange
+            ? {
+                attack: opponentChange.attack,
+                hitPoints: opponentChange.hitPoints,
+              }
+            : side.current,
+        }));
+        return withBattleState(nullified, owner, effect.kind, {
+          kind: "item",
+          name: event.card?.name ?? "",
+        });
       }
       return withBattleModifier(
         frame,
         owner,
-        { kind: "item", name: event.card?.name ?? "", effect: effect.kind },
+        {
+          kind: "item",
+          name: event.card?.name ?? "",
+          effect: effect.kind,
+          ...("percent" in effect && typeof effect.percent === "number"
+            ? { percent: effect.percent }
+            : {}),
+        },
         event,
       );
     }
@@ -881,18 +973,9 @@ function applyFact(
           event,
         );
       }
-      const owner = event.side ?? "ATTACKER";
-      const index = frame.battle
-        ? (owner === "DEFENDER" ? frame.battle.defender : frame.battle.attacker)
-            .states.length
-        : 0;
-      return withHighlight(
-        updateBattleSide(frame, owner, (side) => ({
-          ...side,
-          states: [...side.states, effect],
-        })),
-        { side: owner, part: "state", index },
-      );
+      return withBattleState(frame, event.side ?? "ATTACKER", effect, {
+        kind: "creature",
+      });
     }
     case "MatchCreatureStruckEvent": {
       const { battle } = frame;
@@ -916,6 +999,7 @@ function applyFact(
         battle: {
           ...struck.battle,
           firstStriker: battle.firstStriker ?? striker,
+          lastStriker: striker,
           strikes: battle.strikes + 1,
           highlight: { side: receiver, part: "damage", index: damageIndex },
         },
@@ -1162,12 +1246,66 @@ export function applyEvent(
   event: PlayEvent,
   base: Position,
 ): MatchFrame {
+  const applied = withAftermath(
+    applyFact(withoutHighlight(frame), event, base),
+    event,
+  );
   return {
     ...withChanges(
-      applyFact(withoutHighlight(frame), event, base),
+      revealsDefenderItem(event, frame)
+        ? updateBattleSide(applied, "DEFENDER", (side) => ({
+            ...side,
+            revealed: true,
+          }))
+        : applied,
       event.changes,
     ),
     revision: event.revision,
+  };
+}
+
+// 守る側の出したアイテムを表に返す出来事（守る側の最初の効果の発動か、最初の攻撃・破壊・侵略の結果。アイテムを出した・援護に
+// 出した出来事は魔力を払うだけで、戦闘が始まった直後に両方の分が続けて届くので数えない）
+export function revealsDefenderItem(
+  event: PlayEvent,
+  frame: MatchFrame | undefined,
+): boolean {
+  const battle = frame?.battle;
+  if (!battle || battle.defender.revealed) return false;
+  switch (event.__typename) {
+    case "MatchBattleSupportEffectActivatedEvent":
+    case "MatchBattleItemEffectActivatedEvent":
+    case "MatchBattleCreatureEffectActivatedEvent":
+      return event.side === "DEFENDER";
+    case "MatchBattleTerrainEffectActivatedEvent":
+    case "MatchCreatureStruckEvent":
+    case "MatchInvadingCreatureDestroyedEvent":
+    case "MatchDefendingCreatureDestroyedEvent":
+    case "MatchInvasionSucceededEvent":
+    case "MatchInvasionFailedEvent":
+      return true;
+    default:
+      return false;
+  }
+}
+
+// 戦闘の間に届いた「破壊されたとき」の効果を、戦闘に控える（侵略の結果の後に盤面で見せるため）
+function withAftermath(frame: MatchFrame, event: PlayEvent): MatchFrame {
+  if (!frame.battle) return frame;
+  const owner = event.owner ?? event.participant ?? 0;
+  const entry: FrameAftermath | null =
+    event.__typename === "MatchDestructionCreatureEffectActivatedEvent" &&
+    event.activatedEffect
+      ? { kind: "effect", owner, effect: event.activatedEffect.kind }
+      : event.__typename === "MatchCardReturnedToHandEvent" && event.card
+        ? { kind: "returned", owner, card: event.card }
+        : event.__typename === "MatchMagicReceivedEvent"
+          ? { kind: "magic", owner, magic: event.magic ?? 0 }
+          : null;
+  if (!entry) return frame;
+  return {
+    ...frame,
+    battle: { ...frame.battle, aftermath: [...frame.battle.aftermath, entry] },
   };
 }
 
@@ -1217,7 +1355,9 @@ export function battleOnView(frame: MatchFrame): FrameBattle | null {
     modifiers: [],
     states: [],
     damages: [],
-    terrainIgnored: false,
+    terrainNullified: false,
+    // 戦闘が始まる前は伏せたまま
+    revealed: false,
     current: initial,
   });
   return {
@@ -1230,8 +1370,10 @@ export function battleOnView(frame: MatchFrame): FrameBattle | null {
       hitPoints: defending?.creature.hitPoints ?? 0,
     }),
     firstStriker: null,
+    lastStriker: null,
     strikes: 0,
     result: null,
+    aftermath: [],
     highlight: invasion.chosenBy
       ? { side: invasion.chosenBy, part: "item" }
       : null,

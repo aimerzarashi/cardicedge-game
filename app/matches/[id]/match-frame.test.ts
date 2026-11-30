@@ -13,6 +13,7 @@ import {
   type FrameTerritory,
   type MatchFrame,
   type PlayEvent,
+  revealsDefenderItem,
 } from "./match-frame.ts";
 
 const BASE = { x: 0, y: 0 };
@@ -117,7 +118,8 @@ function battleSide(
     modifiers: [],
     states: [],
     damages: [],
-    terrainIgnored: false,
+    terrainNullified: false,
+    revealed: true,
     current: { attack, hitPoints },
   };
 }
@@ -126,12 +128,35 @@ const BATTLE: FrameBattle = {
   attacker: battleSide("ナイト", 40, 20),
   defender: battleSide("ドラゴン", 30, 25),
   firstStriker: null,
+  lastStriker: null,
+  aftermath: [],
   strikes: 0,
   result: null,
   highlight: null,
 };
 
 describe("applyEvent", () => {
+  it("戦闘の間に届いた破壊されたときの効果を、侵略の結果の後に盤面で見せるため戦闘に控える", () => {
+    const inBattle = frame({ battle: BATTLE });
+    const activated = applyEvent(
+      inBattle,
+      event("MatchDestructionCreatureEffectActivatedEvent", {
+        owner: 0,
+        activatedEffect: { kind: "GAIN_MAGIC_ON_DESTRUCTION" },
+      }),
+      BASE,
+    );
+    const received = applyEvent(
+      activated,
+      event("MatchMagicReceivedEvent", { owner: 0, magic: 200 }),
+      BASE,
+    );
+    assert.deepEqual(received.battle?.aftermath, [
+      { kind: "effect", owner: 0, effect: "GAIN_MAGIC_ON_DESTRUCTION" },
+      { kind: "magic", owner: 0, magic: 200 },
+    ]);
+  });
+
   it("侵略すると手札から抜けて魔力が減り、領地に入らず侵略の欄に出る", () => {
     const next = applyEvent(
       frame({ territories: [TERRITORY] }),
@@ -245,10 +270,35 @@ describe("applyEvent", () => {
       }),
       BASE,
     );
+    // 攻める側のアイテムは戦闘が始まった時点で表に返し、守る側は守る側の最初の出来事まで伏せたまま
     assert.deepEqual(next.battle, {
       ...BATTLE,
-      attacker: { ...BATTLE.attacker, item: "剣" },
+      attacker: { ...BATTLE.attacker, item: "剣", revealed: true },
+      defender: { ...BATTLE.defender, revealed: false },
     });
+  });
+
+  it("守る側のアイテムは、守る側の最初の効果の発動か攻撃で表に返す", () => {
+    const started = frame({
+      invasion: INVASION,
+      battle: { ...BATTLE, defender: { ...BATTLE.defender, revealed: false } },
+    });
+    const attackerEffect = event("MatchBattleSupportEffectActivatedEvent", {
+      side: "ATTACKER",
+      change: { attackDelta: 10, hitPointsDelta: 0, attack: 50, hitPoints: 20 },
+    });
+    assert.equal(revealsDefenderItem(attackerEffect, started), false);
+    const after = applyEvent(started, attackerEffect, BASE);
+    assert.equal(after.battle?.defender.revealed, false);
+    const terrain = event("MatchBattleTerrainEffectActivatedEvent", {
+      side: "DEFENDER",
+      change: { attackDelta: 0, hitPointsDelta: 10, attack: 30, hitPoints: 35 },
+    });
+    assert.equal(revealsDefenderItem(terrain, after), true);
+    assert.equal(
+      applyEvent(after, terrain, BASE).battle?.defender.revealed,
+      true,
+    );
   });
 
   it("発動の増減は出どころつきで積み上がり、今の AT・HP は core の値になり、その発動に色が付く", () => {
@@ -288,21 +338,43 @@ describe("applyEvent", () => {
       next = applyEvent(next, activated, BASE);
     }
     assert.deepEqual(next.battle?.attacker.modifiers, [
-      { source: { kind: "support" }, attackDelta: 20, hitPointsDelta: 0 },
+      {
+        source: { kind: "support" },
+        attackDelta: 20,
+        hitPointsDelta: 0,
+        after: { attack: 60, hitPoints: 20 },
+        order: 0,
+      },
       {
         source: { kind: "item", name: "剣", effect: "ATTACK_MODIFIER" },
         attackDelta: 25,
         hitPointsDelta: 0,
+        after: { attack: 85, hitPoints: 20 },
+        order: 1,
       },
     ]);
     assert.deepEqual(next.battle?.defender.modifiers, [
-      { source: { kind: "terrain" }, attackDelta: 0, hitPointsDelta: 10 },
+      {
+        source: { kind: "terrain" },
+        attackDelta: 0,
+        hitPointsDelta: 10,
+        after: { attack: 30, hitPoints: 35 },
+        order: 0,
+      },
       {
         source: { kind: "creature", effect: "HIT_POINTS_MODIFIER" },
         attackDelta: 0,
         hitPointsDelta: 20,
+        after: { attack: 30, hitPoints: 55 },
+        order: 1,
       },
-      { source: { kind: "support" }, attackDelta: 10, hitPointsDelta: 0 },
+      {
+        source: { kind: "support" },
+        attackDelta: 10,
+        hitPointsDelta: 0,
+        after: { attack: 40, hitPoints: 55 },
+        order: 2,
+      },
     ]);
     assert.deepEqual(next.battle?.attacker.current, {
       attack: 85,
@@ -319,7 +391,7 @@ describe("applyEvent", () => {
     });
   });
 
-  it("地形効果を無視するは、相手の地形効果の分を数えなくなった印を立て、相手の今の値を core の値にし、その印に色が付く", () => {
+  it("相手の地形効果を無効にするは、相手の地形効果の分を数えなくなった印を立てて相手の今の値を core の値にし、出した側の得た状態に積んで色を付ける", () => {
     const terrained = applyEvent(
       frame({ invasion: INVASION, battle: BATTLE }),
       event("MatchBattleTerrainEffectActivatedEvent", {
@@ -338,7 +410,7 @@ describe("applyEvent", () => {
       event("MatchBattleItemEffectActivatedEvent", {
         side: "ATTACKER",
         card: { ...DRAGON, id: "i2", name: "巻物" },
-        activatedEffect: { kind: "IGNORE_TERRAIN_EFFECT" },
+        activatedEffect: { kind: "NULLIFY_OPPONENT_TERRAIN_EFFECT" },
         change: null,
         opponentChange: {
           attackDelta: 0,
@@ -349,15 +421,26 @@ describe("applyEvent", () => {
       }),
       BASE,
     );
-    assert.equal(next.battle?.defender.terrainIgnored, true);
+    assert.equal(next.battle?.defender.terrainNullified, true);
     assert.deepEqual(next.battle?.defender.current, {
       attack: 30,
       hitPoints: 25,
     });
-    assert.deepEqual(next.battle?.attacker, terrained.battle?.attacker);
+    assert.deepEqual(next.battle?.attacker.states, [
+      {
+        effect: "NULLIFY_OPPONENT_TERRAIN_EFFECT",
+        source: { kind: "item", name: "巻物" },
+        order: 0,
+      },
+    ]);
+    assert.deepEqual(
+      next.battle?.attacker.current,
+      terrained.battle?.attacker.current,
+    );
     assert.deepEqual(next.battle?.highlight, {
-      side: "DEFENDER",
-      part: "terrainIgnored",
+      side: "ATTACKER",
+      part: "state",
+      index: 0,
     });
   });
 
@@ -371,7 +454,9 @@ describe("applyEvent", () => {
       }),
       BASE,
     );
-    assert.deepEqual(next.battle?.defender.states, ["STRIKE_FIRST"]);
+    assert.deepEqual(next.battle?.defender.states, [
+      { effect: "STRIKE_FIRST", source: { kind: "creature" }, order: 0 },
+    ]);
     assert.deepEqual(next.battle?.defender.modifiers, []);
     assert.deepEqual(next.battle?.highlight, {
       side: "DEFENDER",
@@ -415,6 +500,7 @@ describe("applyEvent", () => {
     );
     assert.equal(countered.battle?.attacker.current.hitPoints, 12);
     assert.equal(countered.battle?.firstStriker, "ATTACKER");
+    assert.equal(countered.battle?.lastStriker, "DEFENDER");
     assert.equal(countered.battle?.strikes, 2);
     assert.equal(countered.territories[0].creature.hitPoints, 20);
   });
@@ -790,23 +876,35 @@ describe("applyEvent", () => {
     );
   });
 
-  it("配った出来事で、参加者ごとの手札が配ったカードになる", () => {
+  it("配った出来事で、参加者ごとの手札が配ったカードに、山札の残りが配った後の枚数になる", () => {
     const next = applyEvent(
       frame(),
       event("MatchHandsDealtEvent", {
         cards: 1,
         hands: [
-          { participant: 0, cards: [{ ...DRAGON, id: "d0" }] },
-          { participant: 1, cards: [{ ...DRAGON, id: "d1" }] },
+          {
+            participant: 0,
+            drawPileCount: 39,
+            cards: [{ ...DRAGON, id: "d0" }],
+          },
+          {
+            participant: 1,
+            drawPileCount: 38,
+            cards: [{ ...DRAGON, id: "d1" }],
+          },
         ],
       }),
       BASE,
     );
     assert.deepEqual(
-      next.participants.map((participant) =>
+      next.participants.map((participant) => [
         participant.hand.map((card) => card.id),
-      ),
-      [["d0"], ["d1"]],
+        participant.drawPileCount,
+      ]),
+      [
+        [["d0"], 39],
+        [["d1"], 38],
+      ],
     );
   });
 

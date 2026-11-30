@@ -1,17 +1,23 @@
 // 対戦の画面（game#117）の、フレームと選べる操作から表示を決める純粋な関数。.tsx は Node が読めず単体テストにできないため、ここに出す
-import type { MatchPhase } from "@/graphql/graphql";
+import type { MatchPhase, MatchUnselectableReason } from "@/graphql/graphql";
 import type { Tile } from "../../boards/board-layout.ts";
 import type { CardInput } from "../../cards/card-face.ts";
-import { MATCH_PHASE_LABELS } from "../../messages.ts";
+import {
+  MATCH_PHASE_LABELS,
+  UNSELECTABLE_REASON_LABELS,
+} from "../../messages.ts";
 import { initialLands } from "../match-view.ts";
 import {
   applyEvent,
+  type EventUnselectableHand,
   eventDurationMs,
   type FrameCard,
   landLevelAt,
   type MatchFrame,
   type PlayEvent,
+  revealsDefenderItem,
 } from "./match-frame.ts";
+import type { UnselectableHand } from "./match-screen-data.ts";
 
 // 再生のフレームのカード（core の CardInfo を写したもの）を、カードの部品の値にする
 export function frameCardInput(card: FrameCard): CardInput {
@@ -80,6 +86,9 @@ export const CAMERA_MOVE_MS = 600;
 //   leap: クリーチャーの立ち絵が元の領地から跳び、攻める領地の守る立ち絵の横に着地する
 //   perch: 着地したのを少し見せてから、戦闘の画面を開く
 // サイコロ（最初の 1 歩の前。diceWalkStages）も同じ段取りの形で進める
+// 魔力の枯渇（2026-11-28 オーナー。game#152。前は当てた瞬間にコマが拠点へ移っていた）
+//   depleted: 枯渇した人の名札が赤く点滅し、中央に「魔力が枯渇した」の札を出す
+//   recall: コマがいたマスから拠点へ弧を描いて飛ぶ。当てると魔力が開始時の値に戻る
 //   merge・merged: 複数振ったとき、2 つ目からを 1 つ目に重ねて合計にまとめ、まとめた目を見せる
 //   rise・risen: 「あと n マス」を出しながら上へ寄せ、寄せた形を見せる
 export type CardMotionPhase =
@@ -92,6 +101,14 @@ export type CardMotionPhase =
   | "spark"
   | "leap"
   | "perch"
+  | "depleted"
+  | "recall"
+  | "fade"
+  | "discard"
+  | "refill"
+  | "stow"
+  | "aftermath"
+  | "aftermathFly"
   | DiceWalkStage;
 export const CARD_RETURN_MS = 600;
 export const CARD_FLIGHT_MS = 500;
@@ -105,6 +122,16 @@ export const DAMAGE_SPARK_MS = 800;
 // 移動で侵略するクリーチャーが隣のマスへ跳ぶ間と、着地したのを見せる間（game#140）。侵略に失敗して元の領地へ跳んで戻るのも同じ跳び方
 export const CREATURE_LEAP_MS = 500;
 export const CREATURE_PERCH_MS = 600;
+export const DEPLETED_SHOWN_MS = 1400;
+// スペルの効果が切れるとき、名札の効果の印が薄れて消える間（game#152）
+export const SPELL_MARK_FADE_MS = 700;
+// 手札を捨てるとき、選んだカードが落ちて消える間（ほかの人の番は手札を広げて光らせた後。game#152）
+export const CARD_DISCARD_MS = 500;
+// 捨て札を混ぜて山札を作り直すとき（2026-11-29 オーナー。game#152）: 中央の空の山札に伏せたカードが 1 枚ずつ収まる間（refill）と、
+// 収まった山札がその人の名札の山札へ飛ぶ間（stow）。当てると名札の山札の数が増える
+export const DECK_REFILL_MS = 1300;
+export const DECK_STOW_MS = 500;
+export const PIECE_RECALL_MS = 900;
 
 const CARD_MOTION_PHASES: Record<
   string,
@@ -136,6 +163,16 @@ const CARD_MOTION_PHASES: Record<
     { phase: "fly", ms: CAMERA_MOVE_MS },
     { phase: "burst", ms: CARD_BURST_MS },
     { phase: "perch", ms: CREATURE_PERCH_MS },
+  ],
+  MatchSpellEffectEndedEvent: [{ phase: "fade", ms: SPELL_MARK_FADE_MS }],
+  MatchCardDiscardedEvent: [{ phase: "discard", ms: CARD_DISCARD_MS }],
+  MatchDiscardPileShuffledEvent: [
+    { phase: "refill", ms: DECK_REFILL_MS },
+    { phase: "stow", ms: DECK_STOW_MS },
+  ],
+  MatchMagicDepletedEvent: [
+    { phase: "depleted", ms: DEPLETED_SHOWN_MS },
+    { phase: "recall", ms: PIECE_RECALL_MS },
   ],
   MatchTerritoryInvadedByMoveEvent: [
     { phase: "zoom", ms: CAMERA_MOVE_MS },
@@ -185,18 +222,18 @@ export const CONQUEST_STAGE_MS = [
 ];
 
 // 領地を手放したとき、寄ったマスで見せる段取り（2026-11-26 オーナー。game#140）。
-// クリーチャーの立ち絵が沈んで消える → 土地のレベルの板が 1 枚ずつ外れる → マスの色が持ち主の色から抜ける → 受け取った魔力が
-// マスから浮かび、名札の数が動く → 引く。手放した後のフレームには領地もレベルも無いので、マスは当てる前のフレームの値で描く
+// クリーチャーの立ち絵が沈んで消える → 土地のレベルの板が 1 枚ずつ外れる → マスの色が持ち主の色から抜ける → 光の粒がマスから
+// 持ち主の名札へ飛ぶ（gain。スペルで魔力を得るのと同じ見せ方。2026-11-29 オーナー。前はマスから「+N」が浮かんでいた）→ 引きながら
+// 名札の数が動く。手放した後のフレームには領地もレベルも無いので、マスは当てる前のフレームの値で描く
 export const CREATURE_SINK_MS = 600;
 export const SLABS_REMOVE_MS = 500;
 export const SIDE_DRAIN_MS = 400;
-export const MAGIC_RISE_MS = 900;
 export const RELINQUISH_STAGES = ["sink", "unstack", "drain", "gain"] as const;
 export const RELINQUISH_STAGE_MS = [
   CREATURE_SINK_MS,
   SLABS_REMOVE_MS,
   SIDE_DRAIN_MS,
-  MAGIC_RISE_MS,
+  SPARK_MS,
 ];
 
 // 侵略に失敗したとき（守った側が勝ったとき）、結果の札の後に、盤面で見せる段（2026-11-26 オーナー。game#140）。的のマスへ寄る（攻めた
@@ -252,7 +289,7 @@ export function repelStages(repel: RepelShown): string[] {
   ];
 }
 
-function repelStageMs(repel: RepelShown): number[] {
+export function repelStageMs(repel: RepelShown): number[] {
   return [
     CAMERA_MOVE_MS,
     DEFENDER_COUNTER_MS,
@@ -298,6 +335,19 @@ export function cardMotionPhases(
       ({ stage, ms }) => ({ phase: stage, ms }),
     );
   }
+  // 盤面で破壊されたとき（ダメージのスペル）の効果は、破壊されたマスで当てる前に見せる。戦闘の中の破壊は、侵略の結果の後の
+  // 盤面の段で見せるので、ここでは足さない（withAftermathStages。game#152）
+  if (event && !frame?.battle && frame?.boardDestroyedAt) {
+    if (event.__typename === "MatchDestructionCreatureEffectActivatedEvent") {
+      return [{ phase: "aftermath", ms: AFTERMATH_SHOWN_MS }];
+    }
+    if (
+      event.__typename === "MatchCardReturnedToHandEvent" ||
+      event.__typename === "MatchMagicReceivedEvent"
+    ) {
+      return [{ phase: "aftermathFly", ms: AFTERMATH_FLY_MS }];
+    }
+  }
   const parts = event ? CARD_MOTION_PHASES[event.__typename] : undefined;
   if (!event || !parts) return [];
   const hand =
@@ -324,6 +374,13 @@ const LEAD_IN_MS: Record<string, number> = {
   MatchMagicGainedEvent: phasesMs("MatchMagicGainedEvent"),
   MatchSpellEffectStartedEvent: phasesMs("MatchSpellEffectStartedEvent"),
   MatchSpellCreatureDamagedEvent: phasesMs("MatchSpellCreatureDamagedEvent"),
+  // 枯渇: 名札の点滅と中央の札を見せてから、コマが拠点へ飛ぶ間（cardMotionPhases）
+  MatchMagicDepletedEvent: phasesMs("MatchMagicDepletedEvent"),
+  // スペルの効果が切れる: 名札の効果の印が薄れて消える間（cardMotionPhases）
+  MatchSpellEffectEndedEvent: phasesMs("MatchSpellEffectEndedEvent"),
+  // 手札を捨てる・山札を作り直す: カードが落ちる・山札の印が揺れる間（cardMotionPhases）
+  MatchCardDiscardedEvent: phasesMs("MatchCardDiscardedEvent"),
+  MatchDiscardPileShuffledEvent: phasesMs("MatchDiscardPileShuffledEvent"),
   // 止まってから、通行料が起きるまでの一呼吸
   MatchTollPaidEvent: 400,
   // 手放す・領地コマンド: 当てる前にカメラが的のマスへ寄る間（CAMERA_MOVE_MS ＋ 少し見せる）
@@ -355,13 +412,17 @@ const LEAD_IN_MS: Record<string, number> = {
 export const CHECKPOINT_SHOWN_MS = 1100;
 
 // 戦闘が始まったときに、伏せていたアイテムを前へ出して表に返し、光らせて戻す（使わなかったら「アイテムなし」を見せて落とす）
-// 動きの長さ（battle-stage.module.css の usedCard。画面が --item-reveal-ms で渡す）
-export const BATTLE_ITEM_REVEAL_MS = 1600;
+// 1 枚分の動きの長さ（battle-stage.module.css の usedCard。画面が --item-reveal-ms で渡す）。攻める側は戦闘が始まったとき、
+// 守る側は守る側の最初の出来事の前に返す（側ごとに「返す → 発動 → 反映」の順に見せる。2026-11-28 オーナー。game#152）
+export const BATTLE_ITEM_REVEAL_MS = 1400;
+// 最初の攻撃の前に、アイテムのカードをクリーチャーの裏へ重ねて片付ける間と、攻撃の場面へ寄る間（game#152）
+export const BATTLE_ITEM_MERGE_MS = 600;
+export const BATTLE_CLOSE_UP_MS = 500;
 
 // 当てた後に見せる間（当てたときに始まる動きの長さ ＋ 少し見せる）
 const HOLD_AFTER_MS: Record<string, number> = {
-  // 戦闘が始まった: アイテムを表に返し終えてから、次の戦闘の段へ進む（戦闘の段の 1.2 秒より長く、次の段に 0.4 秒〜1.6 秒
-  // 重なっていた。game#149）
+  // 戦闘が始まった: 攻める側のアイテムを表に返し終えてから、次の戦闘の段へ進む（戦闘の段の 1.2 秒より長く、次の段に 0.4 秒〜
+  // 1.6 秒重なっていた。game#149）。守る側は、守る側の最初の出来事を当てる前の段（beforeStages の reveal）で返す
   MatchBattleStartedEvent: BATTLE_ITEM_REVEAL_MS,
   // チェックポイント: 中央の札を見せ、名札の印が塗られて弾むのを見せる（game#132・game#142）
   MatchCheckpointPassedEvent: CHECKPOINT_SHOWN_MS,
@@ -385,6 +446,12 @@ const HOLD_AFTER_MS: Record<string, number> = {
   MatchSpellEffectStartedEvent: 700,
   // ダメージ: クリーチャーが揺れて減った HP の数が浮かぶのを見せる。倒されたら倒れて消えるのを見せる（game#131）
   MatchSpellCreatureDamagedEvent: 900,
+  // 通行料の倍率: 止まった領地の通行料の札に倍率の印を押して見せる間（game#152）
+  MatchTollCreatureEffectActivatedEvent: 900,
+  // 枯渇: 拠点に寄ったまま、名札の魔力が開始時の値に戻る（数え上げと増減の数）のを見せる間
+  MatchMagicDepletedEvent: 1200,
+  // 周回回復: 回復したマスで立ち絵が緑に光り、数が浮かぶ間（カメラは寄せない。領地ごとに続くため。game#152）
+  MatchLapCreatureHitPointsRecoveredEvent: 900,
   MatchBoardCreatureDestroyedEvent: DEFENDER_FALL_MS + 300,
 };
 
@@ -397,12 +464,18 @@ const PRE_CLOSE_UP_EVENTS = new Set([
   // ダメージのスペル: 対象のマスへ寄ってから当てる。続けて倒されたら、同じマスで倒れるのを見せる（game#131）
   "MatchSpellCreatureDamagedEvent",
   "MatchBoardCreatureDestroyedEvent",
+  // 周回回復・通行料の倍率: 対象のクリーチャーへ寄ってから見せる（2026-11-29 オーナー。game#152）
+  "MatchLapCreatureHitPointsRecoveredEvent",
+  "MatchTollCreatureEffectActivatedEvent",
 ]);
 
 // カメラが寄る出来事（配置・通行料・侵略・手放す・領地コマンド）。侵略は戦闘の画面がそのまま開くので、ここでは引かない（戦闘の最初の
 // 出来事で引く）。領地コマンドも的のマスに寄る（2026-11-20 オーナーのレビュー）
 export const CAMERA_CLOSE_UP_EVENTS = new Set([
   "MatchCreaturePlacedEvent",
+  // 枯渇: 拠点へ戻ったコマに寄ったまま、名札の魔力が開始時の値に戻るのを見せてから引く（当てる前は match-screen-view.tsx で
+  // コマ → 拠点へ追う。2026-11-29 オーナー）
+  "MatchMagicDepletedEvent",
   "MatchTollPaidEvent",
   "MatchTerritoryInvadedEvent",
   ...PRE_CLOSE_UP_EVENTS,
@@ -427,8 +500,21 @@ export function closeUpPosition(
 // 寄ったマスの動き（BoardGrid の tileEffect の種類）
 export function tileEffectKind(
   event: PlayEvent,
-): "toll" | "land" | "creature" | "hit" | "fall" | "relinquish" | null {
+):
+  | "toll"
+  | "land"
+  | "creature"
+  | "hit"
+  | "heal"
+  | "multiplier"
+  | "fall"
+  | "relinquish"
+  | null {
   switch (event.__typename) {
+    case "MatchTollCreatureEffectActivatedEvent":
+      return "multiplier";
+    case "MatchLapCreatureHitPointsRecoveredEvent":
+      return "heal";
     case "MatchTerritoryRelinquishedEvent":
       return "relinquish";
     case "MatchTollPaidEvent":
@@ -457,11 +543,42 @@ export function cameraReturnsAfter(event: PlayEvent | null): boolean {
   );
 }
 
+const BOARD_AFTERMATH_CHAIN = new Set([
+  "MatchBoardCreatureDestroyedEvent",
+  "MatchDestructionCreatureEffectActivatedEvent",
+  "MatchCardReturnedToHandEvent",
+  "MatchMagicReceivedEvent",
+]);
+
 // 寄ったまま次の出来事へ進むか。次も当てる前から同じマスへ寄る出来事なら、引いて寄り直さない（ダメージ → 倒される。game#131）
 export function cameraStaysFor(
   last: PlayEvent | null,
   next: PlayEvent | null,
 ): boolean {
+  // 周回回復が続くときは、引かずに次の回復のマスへそのまま移る（1 体ずつ引いて寄り直すと長かった）。通行料の倍率の後は、同じ
+  // 領地で続く通行料の支払いまで寄ったままにする（game#152）
+  if (
+    last?.__typename === "MatchLapCreatureHitPointsRecoveredEvent" &&
+    next?.__typename === "MatchLapCreatureHitPointsRecoveredEvent"
+  ) {
+    return true;
+  }
+  if (
+    last?.__typename === "MatchTollCreatureEffectActivatedEvent" &&
+    next?.__typename === "MatchTollPaidEvent"
+  ) {
+    return true;
+  }
+  // 盤面で破壊された後、続く「破壊されたとき」の効果までは、倒れたマスに寄ったままにする
+  if (
+    last &&
+    next &&
+    BOARD_AFTERMATH_CHAIN.has(last.__typename) &&
+    BOARD_AFTERMATH_CHAIN.has(next.__typename) &&
+    next.__typename !== "MatchBoardCreatureDestroyedEvent"
+  ) {
+    return true;
+  }
   if (!last || !next || !closesUpBefore(last) || !closesUpBefore(next)) {
     return false;
   }
@@ -567,6 +684,8 @@ export type OthersHandPick = {
   handIndex: number | null;
   // 選べた手札
   selectable: Set<number>;
+  // 選べなかった手札の理由の札（core が出来事に添えた理由。添えていない出来事は空で、札は「選べない」のまま）
+  reasons: Map<number, string>;
 };
 
 export function othersHandPick(
@@ -577,25 +696,49 @@ export function othersHandPick(
   if (!event || !frame) return null;
   const participant = event.participant;
   if (participant == null || participant === viewer) return null;
-  const pick = (handIndex: number | null | undefined, choices: number[]) => ({
+  const pick = (
+    handIndex: number | null | undefined,
+    choices: number[],
+    unselectables: EventUnselectableHand[] = [],
+  ) => ({
     participant,
     handIndex: handIndex ?? null,
     selectable: new Set(choices),
+    reasons: new Map(
+      unselectables
+        .filter((entry) => entry.reasons.length > 0)
+        .map((entry) => [entry.handIndex, reasonLabel(entry.reasons)]),
+    ),
   });
   switch (event.__typename) {
     case "MatchCreaturePlacedEvent":
-      return pick(event.handIndex, event.placeChoices ?? []);
+      return pick(
+        event.handIndex,
+        event.placeChoices ?? [],
+        event.placeUnselectables,
+      );
     case "MatchTerritoryInvadedEvent":
-      return pick(event.handIndex, event.invadeChoices ?? []);
+      return pick(
+        event.handIndex,
+        event.invadeChoices ?? [],
+        event.invadeUnselectables,
+      );
     case "MatchSpellUsedEvent":
       return pick(
         event.handIndex,
         (event.spellChoices ?? []).map((choice) => choice.handIndex),
+        event.spellUnselectables,
       );
     case "MatchCreatureExchangedEvent":
       return pick(
         event.handIndex,
         (event.exchangeChoices ?? []).map((choice) => choice.handIndex),
+        // 交換は領地ごとに理由が違うので、交換した領地のものだけ
+        (event.exchangeUnselectables ?? []).filter(
+          (entry) =>
+            entry.position.x === event.position?.x &&
+            entry.position.y === event.position?.y,
+        ),
       );
     case "MatchCardDiscardedEvent":
       // 捨てる場面は、手札のどれでも選べる（自分の番の targeting.ts の targetableHand と同じ）
@@ -631,15 +774,16 @@ export function afterStages(
 ): MotionStage[] {
   // 戦闘の結果の札を見せる。守るクリーチャーを倒したら、続けて盤面で倒れるのを見せる（寄る・引くを含むので見せる間の倍率）
   if (showsBattleResult(frame)) {
+    const board = conquestShown(last, frame)
+      ? CONQUEST_STAGES.map((name, index) => ({
+          name,
+          ms: CONQUEST_STAGE_MS[index] ?? 0,
+          scale: "hold" as const,
+        }))
+      : repelShownStages(last, frame);
     return [
       { name: "result", ms: RESULT_HOLD_MS, scale: "lead" },
-      ...(conquestShown(last, frame)
-        ? CONQUEST_STAGES.map((name, index) => ({
-            name,
-            ms: CONQUEST_STAGE_MS[index] ?? 0,
-            scale: "hold" as const,
-          }))
-        : repelShownStages(last, frame)),
+      ...withAftermathStages(board, frame),
     ];
   }
   if (last === null) return [];
@@ -670,6 +814,29 @@ export function afterStages(
       ? [{ name: "back", ms: CAMERA_MOVE_MS, scale: "hold" as const }]
       : []),
   ];
+}
+
+// 戦闘の間に届いた「破壊されたとき」の効果を、侵略の結果の後の盤面の段（奪う・押し返す）の引く前に見せる段（2026-11-29 オーナー。
+// 侵略した側が破壊されても、守る側が破壊されても同じ形）。aftermath: 倒れたマスが光り、効果の名前を出す。aftermathFly: 手札に戻る
+// カードが持ち主の手札（ほかの人は山札の所）へ、受け取った魔力の光の粒が名札へ飛ぶ
+export const AFTERMATH_SHOWN_MS = 900;
+export const AFTERMATH_FLY_MS = 700;
+function withAftermathStages(
+  board: MotionStage[],
+  frame: MatchFrame | undefined,
+): MotionStage[] {
+  const aftermath = frame?.battle?.aftermath ?? [];
+  if (aftermath.length === 0 || board.length === 0) return board;
+  const extra: MotionStage[] = [
+    { name: "aftermath", ms: AFTERMATH_SHOWN_MS, scale: "hold" },
+    ...(aftermath.some((entry) => entry.kind !== "effect")
+      ? [{ name: "aftermathFly", ms: AFTERMATH_FLY_MS, scale: "hold" as const }]
+      : []),
+  ];
+  const back = board.findIndex((stage) => stage.name === "back");
+  return back < 0
+    ? [...board, ...extra]
+    : [...board.slice(0, back), ...extra, ...board.slice(back)];
 }
 
 function repelShownStages(
@@ -705,6 +872,25 @@ export function beforeStages(
   const phases = cardMotionPhases(event, frame, viewer).map(
     ({ phase, ms }) => ({ name: phase, ms, scale: "lead" as const }),
   );
+  // 守る側のアイテムを表に返してから、守る側の最初の出来事を当てる（match-frame.ts の revealsDefenderItem）
+  const reveal = revealsDefenderItem(event, frame)
+    ? [{ name: "reveal", ms: BATTLE_ITEM_REVEAL_MS, scale: "lead" as const }]
+    : [];
+  // 最初の攻撃の前に、アイテムのカードをクリーチャーの裏へ重ねて片付け（merge）、攻撃の場面へ寄る（close）（2026-11-29 オーナー。
+  // game#152）。片付ける間はカードの大きさを保ち、寄るときに攻撃する側を手前・相手を奥へ動かす。反撃など、攻撃する側が替わる
+  // 攻撃の前にも寄り直す（2026-11-30 オーナー）。寄る段が無いと、当てた瞬間（ぶつかっている最中）にカメラが次の側へ切り替わった
+  const battle = frame?.battle;
+  const strikePrelude =
+    event.__typename !== "MatchCreatureStruckEvent" || !battle
+      ? []
+      : battle.strikes === 0
+        ? [
+            { name: "merge", ms: BATTLE_ITEM_MERGE_MS, scale: "lead" as const },
+            { name: "close", ms: BATTLE_CLOSE_UP_MS, scale: "lead" as const },
+          ]
+        : (event.striker ?? "ATTACKER") !== battle.lastStriker
+          ? [{ name: "close", ms: BATTLE_CLOSE_UP_MS, scale: "lead" as const }]
+          : [];
   const others = othersHandPick(event, frame, viewer);
   // 戦闘のアイテムの選びは、ほかの人には伏せて届く（選べた手札も届かない）ので、手札を広げない（core#185）
   const othersHand = others === null ? 0 : OTHERS_HAND_SHOWN_MS;
@@ -721,6 +907,8 @@ export function beforeStages(
     dice;
   const wait = lead - phases.reduce((sum, part) => sum + part.ms, 0);
   return [
+    ...reveal,
+    ...strikePrelude,
     ...phases,
     ...(wait > 0 ? [{ name: "wait", ms: wait, scale: "lead" as const }] : []),
   ];
@@ -835,6 +1023,34 @@ export function frameAtRevision(
     )
     .sort((a, b) => a.revision - b.revision)
     .reduce((frame, event) => applyEvent(frame, event, base), from);
+}
+
+// 今の戦闘が始まったイベント（revision までに当てたものの中で、最後の侵略より後のもの）。戦闘の途中から描き始めたとき
+// （戦闘の途中で開き直した・演出の見本）に、戦闘が始まったイベントが持つ出したアイテムのカードを、受け取ったイベントの履歴から
+// 取るため（取らないと、使ったアイテムのカードが中身の無いカードになった。game#152）
+export function battleStartedIn(
+  events: PlayEvent[],
+  revision: number,
+): PlayEvent | null {
+  let invaded = -1;
+  let started: PlayEvent | null = null;
+  for (const event of events) {
+    if (event.revision > revision) continue;
+    if (
+      (event.__typename === "MatchTerritoryInvadedEvent" ||
+        event.__typename === "MatchTerritoryInvadedByMoveEvent") &&
+      event.revision > invaded
+    ) {
+      invaded = event.revision;
+    }
+    if (
+      event.__typename === "MatchBattleStartedEvent" &&
+      (started === null || event.revision > started.revision)
+    ) {
+      started = event;
+    }
+  }
+  return started && started.revision > invaded ? started : null;
 }
 
 // デバッグのダイアログのイベントのログを一度に読み込む件数（game#135）。全部を一度に描くと、3,000 件を超える対戦で開くのに 12 秒
@@ -1111,4 +1327,40 @@ export function inspectedPanel(
     note: `${owner}の領地・レベル ${landLevelAt(frame, territory.position)}・HP ${territory.creature.hitPoints}${maximum === undefined ? "" : ` / ${maximum}`}・通行料 ${territory.toll}`,
     card: territory.creature.card,
   };
+}
+
+// 手札を選んでいる場面（選べない理由の並びを選ぶため）。交換は使える領地ごとに理由が違うので、選んだ領地を持つ
+export type HandScene =
+  | { kind: "place" | "invade" | "spell" | "item" }
+  | { kind: "exchange"; x: number; y: number };
+
+// その場面で選べない手札の札の言葉（core が返した理由をすべて「・」でつなぐ。理由が届いていなければ null。core#213・game#152）
+export function unselectableReason(
+  unselectables: {
+    placeUnselectables: UnselectableHand[];
+    invadeUnselectables: UnselectableHand[];
+    spellUnselectables: UnselectableHand[];
+    itemUnselectables: UnselectableHand[];
+    exchangeUnselectables: (UnselectableHand & { x: number; y: number })[];
+  },
+  scene: HandScene,
+  handIndex: number,
+): string | null {
+  const found =
+    scene.kind === "exchange"
+      ? unselectables.exchangeUnselectables.find(
+          (entry) =>
+            entry.x === scene.x &&
+            entry.y === scene.y &&
+            entry.handIndex === handIndex,
+        )
+      : unselectables[`${scene.kind}Unselectables`].find(
+          (entry) => entry.handIndex === handIndex,
+        );
+  if (!found || found.reasons.length === 0) return null;
+  return reasonLabel(found.reasons);
+}
+
+function reasonLabel(reasons: MatchUnselectableReason[]): string {
+  return reasons.map((reason) => UNSELECTABLE_REASON_LABELS[reason]).join("・");
 }

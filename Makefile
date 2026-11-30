@@ -89,6 +89,7 @@ lint:
 	docker compose exec game pnpm lint
 	docker compose exec game pnpm typecheck
 	docker compose exec game node scripts/gen-tokens.ts --check
+	docker compose exec game node scripts/check-ambient-motion.ts
 	scripts/check-migrations.sh $$(git merge-base origin/main HEAD)
 	docker compose exec game scripts/check-auth-schema.sh
 

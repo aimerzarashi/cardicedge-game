@@ -105,7 +105,7 @@ describe("effectsLabel (item)", () => {
         percent: 150,
         constraints: [{ elements: ["WATER"] }],
       },
-      { kind: "IGNORE_TERRAIN_EFFECT" },
+      { kind: "NULLIFY_OPPONENT_TERRAIN_EFFECT" },
       { kind: "HIT_POINTS_MODIFIER", value: -10 },
     ] as const;
     assert.equal(
@@ -120,7 +120,7 @@ describe("effectsLabel (item)", () => {
           }),
         ),
       ),
-      "AT を 30 に上書き・強打 150%（相手が水）・地形効果を無視する・HP -10",
+      "AT を 30 に上書き・強打 150%（相手が水）・相手の地形効果を無効にする・HP -10",
     );
     assert.equal(effectsLabel([]), "効果なし");
   });

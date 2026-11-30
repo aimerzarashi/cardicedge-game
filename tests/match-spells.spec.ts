@@ -44,7 +44,7 @@ test("振る前に手札のスペルを使うと、コストを払ってカー�
   await openNewRoom(page, request, "match-spell");
   await startWaterMatch(page);
   const c = matchControls(page);
-  // 振る前は、使えるスペルの手札が光る。デッキは 7 枚なので、2 ターン目までに E が手札に来る
+  // 振る前は、使えるスペルの手札が光る。E が手札に来るまで進める（水のデッキは 10 枚）
   const spell = c.selectableHand("E");
   await advanceMatchUntil(page, spell, 40);
   await expect(c.action("サイコロを振る")).toBeVisible();

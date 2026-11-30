@@ -56,6 +56,9 @@ export type MatchEventView = {
   returnedToHand?: boolean;
   attacker?: { attack: number; hitPoints: number };
   defender?: { attack: number; hitPoints: number };
+  // 戦闘が始まった出来事の、両者が出したもの（出さなかったら null。援護はクリーチャーのカード）
+  attackerItem?: { __typename: string; name: string } | null;
+  defenderItem?: { __typename: string; name: string } | null;
   side?: "ATTACKER" | "DEFENDER";
   percent?: number;
   toll?: number;
@@ -72,7 +75,7 @@ export type MatchEventView = {
     percent?: number;
     amount?: number;
   };
-  // 地形効果を無視するの、相手の増減と当てた後の値
+  // 相手の地形効果を無効にするの、相手の増減と当てた後の値
   opponentChange?: {
     attackDelta: number;
     hitPointsDelta: number;
@@ -144,14 +147,14 @@ function effectDetail(
     // 援護は、出したクリーチャーのカードの AT・HP を足す（どのカードを出したかは直前の「援護に出した」の行にある。core#114）
     case "USE_CREATURE_AS_ITEM":
       return m.battleStatChange(deltas, change.attack, change.hitPoints);
-    case "IGNORE_TERRAIN_EFFECT": {
+    case "NULLIFY_OPPONENT_TERRAIN_EFFECT": {
       const opponent = event.opponentChange ?? {
         attackDelta: 0,
         hitPointsDelta: 0,
         attack: 0,
         hitPoints: 0,
       };
-      return m.ignoreTerrainEffect(
+      return m.nullifyOpponentTerrainEffect(
         event.side === "DEFENDER" ? m.battleAttacker : m.battleDefender,
         itemModifiersLabel(opponent.attackDelta, opponent.hitPointsDelta),
         opponent.attack,
@@ -206,19 +209,18 @@ function body(event: MatchEventView, names: string[]): string {
     case "MatchCreatureUsedAsItemEvent":
       return m.creatureUsedAsItem(event.card?.name ?? "", event.cost ?? 0);
     case "MatchItemChosenEvent":
-      return m.itemChosen(event.card?.name ?? "");
     case "MatchCreatureAsItemChosenEvent":
-      return m.creatureAsItemChosen(event.card?.name ?? "");
     case "MatchItemChoiceConcealedEvent":
-      return m.itemChoiceConcealed;
     case "MatchItemSkippedEvent":
-      return m.itemSkipped;
+      return m.itemChoiceMade;
     case "MatchBattleStartedEvent":
       return m.battleStarted(
         event.attacker?.attack ?? 0,
         event.attacker?.hitPoints ?? 0,
+        m.battleItem(event.attackerItem),
         event.defender?.attack ?? 0,
         event.defender?.hitPoints ?? 0,
+        m.battleItem(event.defenderItem),
       );
     case "MatchBattleSupportEffectActivatedEvent":
       // 支援効果は守る側にも付く（core#178）
@@ -466,10 +468,15 @@ export function eventLine(
   chainChanges: ChainChange[] = [],
 ): string {
   const m = MATCH_EVENT_MESSAGES;
-  const actor =
-    event.participant === undefined
-      ? undefined
-      : nameOf(names, event.participant);
+  // 破壊の出来事は今の番の人だけを持つので、行の頭は破壊されたクリーチャーの持ち主にする（今の番の人の名前だと、攻めた人の
+  // クリーチャーが破壊されたように読めた。2026-11-27 オーナー。core#213）
+  const who =
+    (event.__typename === "MatchDefendingCreatureDestroyedEvent" ||
+      event.__typename === "MatchBoardCreatureDestroyedEvent") &&
+    typeof event.owner === "number"
+      ? event.owner
+      : event.participant;
+  const actor = who === undefined ? undefined : nameOf(names, who);
   const groups = new Map<string, ChainChange[]>();
   for (const change of chainChanges) {
     const key = `${change.from}>${change.to}`;

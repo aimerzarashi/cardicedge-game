@@ -342,6 +342,7 @@ button.card {
 /* 選べるもの（押せる候補）は点滅させて目立たせる（ゆっくりした強弱では目に入りにくかったため。2026-11-23 オーナー。game#145） */
 .handItem[data-state="selectable"] .face {
   animation: glow 1.4s ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
 }
 .handItem[data-state="disabled"] .card {
   filter: saturate(0.35) opacity(0.75);
@@ -529,5 +530,24 @@ button.card {
 @media (prefers-reduced-motion: reduce) {
   .hand[data-enter] .handItem {
     animation: none;
+  }
+}
+
+/* 捨てる手札（game#152）: 少し回りながら下へ落ちて消える。長さは段の表の CARD_DISCARD_MS に合わせる */
+.handItem[data-state="leaving"] {
+  animation: handLeave 500ms ease-in forwards;
+  pointer-events: none;
+}
+@keyframes handLeave {
+  to {
+    translate: 0 60px;
+    rotate: 12deg;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .handItem[data-state="leaving"] {
+    animation: none;
+    opacity: 0;
   }
 }
