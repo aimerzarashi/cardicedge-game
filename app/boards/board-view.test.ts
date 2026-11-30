@@ -7,12 +7,13 @@ import {
   fitView,
   initialView,
   LINK,
+  LINK_CSS,
   MAX_SCALE,
   MIN_SCALE,
   span,
   TILE,
   tracks,
-  ZOOM_STEP,
+  viewAt,
   zoomAt,
 } from "./board-view.ts";
 
@@ -30,7 +31,7 @@ describe("tracks", () => {
   it("マス・間・マスの順に並べる", () => {
     assert.equal(
       tracks(3, TILE),
-      `${TILE}px ${LINK}px ${TILE}px ${LINK}px ${TILE}px`,
+      `${TILE}px ${LINK_CSS} ${TILE}px ${LINK_CSS} ${TILE}px`,
     );
   });
 
@@ -100,16 +101,17 @@ describe("boardShortcut", () => {
     ...rest,
   });
 
-  it("Z・X・0・T のキーの位置を操作に対応させる", () => {
+  it("Z・X・0 のキーの位置を操作に対応させる", () => {
     assert.equal(boardShortcut(key("KeyZ")), "zoomIn");
     assert.equal(boardShortcut(key("KeyX")), "zoomOut");
     assert.equal(boardShortcut(key("Digit0")), "fit");
     assert.equal(boardShortcut(key("Numpad0")), "fit");
-    assert.equal(boardShortcut(key("KeyT")), "toggleStats");
   });
 
   it("ほかのキーは操作にしない", () => {
     assert.equal(boardShortcut(key("KeyA")), undefined);
+    // 通行料と AT・HP の手での切り替え（T）は削除した（2026-11-30 オーナー）
+    assert.equal(boardShortcut(key("KeyT")), undefined);
   });
 
   for (const modifier of [
@@ -153,22 +155,24 @@ describe("boardShortcut", () => {
 describe("initialView（最初の倍率）", () => {
   const size = { width: 800, height: 600 };
 
-  it("縮める段がなければ、全体が収まる倍率", () => {
+  it("倍率を渡さなければ、全体が収まる倍率", () => {
     assert.deepEqual(initialView(size, 5, 4), fitView(size, 5, 4));
   });
 
-  it("2 段縮めると、縮小のボタンを 2 回押した倍率になり、中央はそのまま", () => {
+  it("倍率を渡すと、盤面の大きさによらずその倍率で、盤面の全体の中央を枠の中央に置く", () => {
+    for (const [width, height] of [
+      [2, 1],
+      [8, 8],
+    ] as const) {
+      const view = initialView(size, width, height, 1.4);
+      assert.equal(view.scale, 1.4);
+      assert.deepEqual(view, viewAt(size, width, height, 1.4));
+    }
+  });
+
+  it("全体が収まる倍率は、その倍率で盤面の全体の中央を枠の中央に置いたもの", () => {
     const fit = fitView(size, 5, 4);
-    const shrunk = initialView(size, 5, 4, 2);
-    assert.ok(Math.abs(shrunk.scale - fit.scale / ZOOM_STEP ** 2) < 1e-9);
-    const twice = zoomAt(
-      zoomAt(fit, 1 / ZOOM_STEP, 400, 300),
-      1 / ZOOM_STEP,
-      400,
-      300,
-    );
-    assert.ok(Math.abs(shrunk.x - twice.x) < 1e-9);
-    assert.ok(Math.abs(shrunk.y - twice.y) < 1e-9);
+    assert.deepEqual(fit, viewAt(size, 5, 4, fit.scale));
   });
 });
 
@@ -186,7 +190,21 @@ describe("centerOn（カメラ）", () => {
     const view = centerOn({ scale: 1, x: 0, y: 0 }, size, { x: 0, y: 0 });
     assert.ok(Math.abs(view.x - size.width / 2) < 1e-9);
     assert.ok(
-      Math.abs(view.y - (size.height / 2 - (24 * 2) / Math.SQRT2 / 2)) < 1e-9,
+      Math.abs(view.y - (size.height / 2 - TILE / Math.SQRT2 / 2)) < 1e-9,
     );
+  });
+});
+
+describe("マスの大きさとデザインのトークン", () => {
+  // TILE・LINK とトークン（tile-size・tile-gap）は同じ値を 2 か所に持つので、ずれたら気づけるようにする（game#152）
+  it("TILE・LINK がトークンの tile-size・tile-gap と同じ", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const tokens = JSON.parse(
+      await readFile(new URL("../design/tokens.json", import.meta.url), "utf8"),
+    ) as { spacing: { tokens: { name: string; value: string }[] } };
+    const tokenValue = (name: string) =>
+      tokens.spacing.tokens.find((token) => token.name === name)?.value;
+    assert.equal(tokenValue("tile-size"), `${TILE}px`);
+    assert.equal(tokenValue("tile-gap"), `${LINK}px`);
   });
 });

@@ -1,6 +1,13 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
+import {
+  STANDEES,
+  standeeLift,
+  standeeOf,
+  type TileSpot,
+} from "../../boards/board-layout";
+import { TILE } from "../../boards/board-view";
 import { Card, CardSleeve } from "../../cards/card";
 import type { CardFace } from "../../cards/card-face";
 import styles from "./match-screen.module.css";
@@ -28,6 +35,51 @@ export function tileElement(position: { x: number; y: number }) {
   );
 }
 
+// マスの上の立ち位置に置いた要素（board-grid.tsx の data-spot。立ち位置の定義は board-layout.ts の TILE_SPOTS）。
+// 演出の的は、マスの中心ではなく、これの位置を読む（game#152）
+// spotElement は立ち位置に立っている要素、spotMark は立ち位置の印（まだ何も立っていないマスにもある）
+export type SpotName =
+  | "creature"
+  | "defender"
+  | "approach"
+  | "piece"
+  | "others";
+export function spotElement(
+  position: { x: number; y: number },
+  spot: SpotName,
+) {
+  return tileElement(position)?.querySelector(`[data-spot="${spot}"]`) ?? null;
+}
+export function spotMark(position: { x: number; y: number }, spot: TileSpot) {
+  return (
+    tileElement(position)?.querySelector(`[data-spot-mark="${spot}"]`) ?? null
+  );
+}
+
+// 参加者のコマ（board-grid.tsx の PlayerStandee の data-piece-of。番号は席の番号 + 1）
+export function pieceElement(participant: number) {
+  return document.querySelector(`[data-piece-of="${participant + 1}"]`);
+}
+
+// 立ち位置の点に、マスの幅の割合の大きさで置く（カードを立ち位置へ飛ばして光にする）
+export function spotAnchor(
+  position: { x: number; y: number },
+  spot: TileSpot,
+  widthRatio: number,
+): CardAnchor | null {
+  const at = anchorOf(spotMark(position, spot));
+  const tile = tileElement(position)?.getBoundingClientRect();
+  if (!at || !tile) return null;
+  // 印は足元なので、立ち絵の中心（足元から立ち絵の高さの半分だけ上。盤面の拡大率を掛ける）を的にする
+  const zoom = tile.width / (TILE * Math.SQRT2);
+  const kind = standeeOf(spot);
+  return {
+    ...at,
+    cy: at.cy - standeeLift(kind) * STANDEES[kind].scale * zoom,
+    width: tile.width * widthRatio,
+  };
+}
+
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
 // カードを from から to へ、弧を描いて飛ばす（配置・交換。game#133）。to は毎フレーム読み直す（カメラが寄る間も動くマスを追う
@@ -40,7 +92,13 @@ export function FlyingCard({
   durationMs,
   burstMs = 0,
   bolt = false,
+  children,
+  scaled = true,
 }: {
+  // children を的の幅に合わせて縮めるか（札の文字は縮めない）
+  scaled?: boolean;
+  // カードでも光でもないもの（枯渇で拠点へ飛ぶコマ。game#152）。カードと同じく的の幅に合わせて大きさを変える
+  children?: ReactNode;
   face?: CardFace;
   // 光の粒を、尾を引く大きな光の矢にする（ダメージのスペル。2026-11-22 オーナー「もうちょっと派手に」。game#131）
   bolt?: boolean;
@@ -50,7 +108,8 @@ export function FlyingCard({
   burstMs?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const light = face === undefined;
+  const piece = children !== undefined && scaled;
+  const light = face === undefined && !piece;
   // 的は描き直しのたびに新しい関数で届くので、最新のものを ref に置き、飛ぶ動きは作られたときに 1 回だけ始める
   // （関数を effect の依存にすると、描き直しのたびに飛び直した）。呼び出し側は出来事ごとの key で作り直す
   const targets = useRef({ from, to });
@@ -72,7 +131,8 @@ export function FlyingCard({
     const place = (at: CardAnchor) => {
       // 光の粒は CSS の大きさのまま飛ばす（幅は使わない）
       const scale = light ? 1 : at.width / natural;
-      element.style.transform = `translate(${at.cx - natural / 2}px, ${at.cy - element.offsetHeight / 2}px) scale(${scale})`;
+      // 縮めた後の大きさで中心を合わせる（左上を起点に縮めるので、縮める前の大きさで合わせると、的より左上に着いた。game#152）
+      element.style.transform = `translate(${at.cx - (natural * scale) / 2}px, ${at.cy - (element.offsetHeight * scale) / 2}px) scale(${scale})`;
     };
     const step = (now: number) => {
       const t = Math.min(1, (now - begin) / Math.max(durationMs, 1));
@@ -90,12 +150,12 @@ export function FlyingCard({
         cy: origin.cy + (target.cy - origin.cy) * e - lift,
         width: origin.width + (target.width - origin.width) * e,
       });
-      if (t < 1) {
-        frame = requestAnimationFrame(step);
-      } else if (burstMs > 0) {
+      if (t >= 1 && burstMs > 0 && element.dataset.burst !== "true") {
         element.dataset.burst = "true";
         element.style.setProperty("--burst-ms", `${burstMs}ms`);
       }
+      // 着いた後も、消されるまで的を追う（カメラが寄り終える前に着くと、着いた所に残って的からずれた。game#152）
+      frame = requestAnimationFrame(step);
     };
     place(origin);
     frame = requestAnimationFrame(step);
@@ -105,6 +165,8 @@ export function FlyingCard({
     <div ref={ref} className={styles.flyingCard} aria-hidden>
       {face ? (
         <Card face={face} size="hand" flippable={false} />
+      ) : children ? (
+        children
       ) : (
         <div className={bolt ? styles.bolt : styles.spark} />
       )}

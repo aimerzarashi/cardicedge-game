@@ -1282,9 +1282,9 @@ enum EffectKind {
 	"""
 	ATTACK_MULTIPLIER
 	"""
-	地形効果を無視する（相手の地形効果を無視してダメージを与える）
+	相手の地形効果を無効にする（持ち主が攻撃する直前に、相手の地形効果の分を戦闘の値から除く）
 	"""
-	IGNORE_TERRAIN_EFFECT
+	NULLIFY_OPPONENT_TERRAIN_EFFECT
 	"""
 	先に攻撃する（戦闘で、先に攻撃する効果の無い相手より先に攻撃する。後に攻撃すると一緒には持てない）
 	"""
@@ -1596,15 +1596,6 @@ type HitPointsOverrideEffect implements Effect {
 	maximum: Int!
 }
 """
-地形効果を無視する
-"""
-type IgnoreTerrainEffect implements Effect {
-	"""
-	効果の種類
-	"""
-	kind: EffectKind!
-}
-"""
 止まった他人の領地を侵略する入力
 """
 input InvadeMatchTerritoryInput {
@@ -1821,6 +1812,26 @@ type Match {
 	"""
 	creatureAsItemChoices: [Int!]!
 	"""
+	今の番の人が配置できない手札と理由（手札の順。PLACING のときだけ中身がある。placeChoices に無い手札がすべて入る）
+	"""
+	placeUnselectables: [MatchUnselectableHand!]!
+	"""
+	今の番の人が侵略に出せない手札と理由（手札の順。INVADING のときだけ中身がある）
+	"""
+	invadeUnselectables: [MatchUnselectableHand!]!
+	"""
+	今の番の人が使えないスペル・スペルでない手札と理由（手札の順。ROLLING のときだけ中身がある。このターンにもう使ったときも理由が付く）
+	"""
+	spellUnselectables: [MatchUnselectableHand!]!
+	"""
+	操作を待っている人が、戦闘にアイテムとしても援護としても出せない手札と理由（手札の順。ATTACKING と DEFENDING のときだけ中身がある）
+	"""
+	itemUnselectables: [MatchUnselectableHand!]!
+	"""
+	今の番の人が交換に出せない、領地と手札の組と理由（使える領地の順・手札の順。PLACING・INVADING・TERRITORY_COMMANDING のときだけ中身がある）
+	"""
+	exchangeUnselectables: [MatchUnselectableExchange!]!
+	"""
 	今の番の人が手放せる領地の位置（できた順。RELINQUISHING のときだけ中身がある）
 	"""
 	relinquishChoices: [BoardPosition!]!
@@ -2015,7 +2026,7 @@ type MatchBattleCreatureEffectActivatedEvent implements MatchEvent {
 	change: MatchBattleStatChange
 }
 """
-出したアイテムの効果が発動した（増減・上書きは増減が 0 でも出る。倍率は掛けたものだけ、地形効果を無視するは相手に地形効果があるときだけ出る）
+出したアイテムの効果が発動した（増減・上書きは増減が 0 でも出る。倍率は掛けたものだけ、相手の地形効果を無効にするは相手に地形効果があるときだけ出る）
 """
 type MatchBattleItemEffectActivatedEvent implements MatchEvent {
 	"""
@@ -2043,11 +2054,11 @@ type MatchBattleItemEffectActivatedEvent implements MatchEvent {
 	"""
 	activatedEffect: Effect!
 	"""
-	アイテムを出した側の増減と当てた後の値（AT・HP を変える効果のときだけ。地形効果を無視するは null）
+	アイテムを出した側の増減と当てた後の値（AT・HP を変える効果のときだけ。相手の地形効果を無効にするは null）
 	"""
 	change: MatchBattleStatChange
 	"""
-	相手の増減と当てた後の値（地形効果を無視するときだけ。相手の HP が地形効果の分を除いた値になる。ほかは null）
+	相手の増減と当てた後の値（相手の地形効果を無効にするときだけ。相手の HP が地形効果の分を除いた値になる。ほかは null）
 	"""
 	opponentChange: MatchBattleStatChange
 }
@@ -2255,6 +2266,10 @@ type MatchBoardCreatureDestroyedEvent implements MatchEvent {
 	破壊された場所（その領地）
 	"""
 	position: BoardPosition!
+	"""
+	破壊されたクリーチャーの持ち主（Match.participants の何番目か。今の番の参加者と違うことがある）
+	"""
+	owner: Int!
 }
 """
 手札を 1 枚捨てた（捨て札に入る）
@@ -2470,6 +2485,10 @@ type MatchCreatureExchangedEvent implements MatchEvent {
 	この出来事の直前に、選んだ参加者が選べた交換（直前の Match.exchangeChoices と同じ）
 	"""
 	exchangeChoices: [MatchExchangeChoice!]!
+	"""
+	同じ直前の状態で交換に出せなかった手札と理由（領地ごと。直前の Match.exchangeUnselectables と同じ）
+	"""
+	exchangeUnselectables: [MatchUnselectableExchange!]!
 }
 """
 領地コマンドを使える自分の領地のクリーチャーを空き地へ動かした（行き先が領地になり、元の土地は空き地になる。土地のレベルはどちらも土地に残る）
@@ -2548,6 +2567,10 @@ type MatchCreaturePlacedEvent implements MatchEvent {
 	この出来事の直前に、選んだ参加者が選べた配置できる手札の番号（直前の Match.placeChoices と同じ。再生で、誰の番でもプレイヤーの番と同じく選べる手札を出すため）
 	"""
 	placeChoices: [Int!]!
+	"""
+	同じ直前の状態で配置できなかった手札と理由（直前の Match.placeUnselectables と同じ。再生で、誰の番でも選べない理由を出すため）
+	"""
+	placeUnselectables: [MatchUnselectableHand!]!
 }
 """
 戦闘の攻撃が 1 回当たった
@@ -2627,6 +2650,10 @@ type MatchDealtHand {
 	配ったカード（手札の順。カードの型はデッキのカードと同じ）
 	"""
 	cards: [CardInfo!]!
+	"""
+	配った後の山札の枚数（配った後の状態から作る。始まりから再生するときに、山札の残りをここから数え始められるようにする）
+	"""
+	drawPileCount: Int!
 }
 """
 戦闘で、守るクリーチャーが破壊された（カードは持ち主の捨て札に入り、土地は空き地になる。レベルは土地に残る）
@@ -2656,6 +2683,10 @@ type MatchDefendingCreatureDestroyedEvent implements MatchEvent {
 	破壊された場所（戦場）
 	"""
 	position: BoardPosition!
+	"""
+	破壊されたクリーチャーの持ち主（Match.participants の何番目か。今の番の参加者と違うことがある）
+	"""
+	owner: Int!
 }
 """
 破壊されたクリーチャーの「破壊されたとき」の効果が発動した（破壊のイベントの直後。結果は続く MatchCardReturnedToHandEvent・MatchMagicReceivedEvent）
@@ -4051,6 +4082,10 @@ type MatchSpellUsedEvent implements MatchEvent {
 	この出来事の直前に、選んだ参加者が選べたスペル（直前の Match.spellChoices と同じ）
 	"""
 	spellChoices: [MatchSpellChoice!]!
+	"""
+	同じ直前の状態で使えなかったスペルの手札と理由（直前の Match.spellUnselectables と同じ）
+	"""
+	spellUnselectables: [MatchUnselectableHand!]!
 }
 """
 領地（クリーチャーを配置した土地）
@@ -4170,6 +4205,10 @@ type MatchTerritoryInvadedEvent implements MatchEvent {
 	この出来事の直前に、選んだ参加者が選べた侵略に出せる手札の番号（直前の Match.invadeChoices と同じ）
 	"""
 	invadeChoices: [Int!]!
+	"""
+	同じ直前の状態で侵略に出せなかった手札と理由（直前の Match.invadeUnselectables と同じ）
+	"""
+	invadeUnselectables: [MatchUnselectableHand!]!
 }
 """
 魔力が負の間に自分の領地を手放した（クリーチャーは盤面から外れ、土地は空いてレベル 1 に戻る）
@@ -4353,6 +4392,85 @@ type MatchTurnOrderDecidedEvent implements MatchEvent {
 	参加者の番号（Match.participants の何番目か）を、順番の早い順に並べたもの
 	"""
 	order: [Int!]!
+}
+"""
+交換で選べない、領地と手札の組 1 つ
+"""
+type MatchUnselectableExchange {
+	"""
+	使える領地の位置
+	"""
+	position: BoardPosition!
+	"""
+	手札の番号（0 始まり）
+	"""
+	handIndex: Int!
+	"""
+	当たる理由すべて
+	"""
+	reasons: [MatchUnselectableReason!]!
+}
+"""
+選べない手札 1 枚と、当たる理由すべて
+"""
+type MatchUnselectableHand {
+	"""
+	手札の番号（0 始まり）
+	"""
+	handIndex: Int!
+	"""
+	当たる理由すべて
+	"""
+	reasons: [MatchUnselectableReason!]!
+}
+"""
+手札を選べない理由
+"""
+enum MatchUnselectableReason {
+	"""
+	クリーチャーでない
+	"""
+	NOT_CREATURE
+	"""
+	スペルでない
+	"""
+	NOT_SPELL
+	"""
+	アイテムでもクリーチャーでもない（戦闘に出せない種類）
+	"""
+	NOT_ITEM
+	"""
+	コストが今の魔力より大きい
+	"""
+	INSUFFICIENT_MAGIC
+	"""
+	配置制限（その土地で活動できない）
+	"""
+	PLACEMENT_RESTRICTED
+	"""
+	侵略できない効果を持つ
+	"""
+	INVASION_FORBIDDEN
+	"""
+	効果の無いスペル
+	"""
+	SPELL_WITHOUT_EFFECT
+	"""
+	クリーチャーを選ぶスペルで、選べる領地のクリーチャーがいない
+	"""
+	SPELL_WITHOUT_TARGET
+	"""
+	このターンにもうスペルを使った（1 ターンに 1 枚まで）
+	"""
+	SPELL_ALREADY_USED
+	"""
+	戦うクリーチャーのアイテム制限に当たる
+	"""
+	ITEM_RESTRICTED
+	"""
+	戦うクリーチャーの援護が、そのクリーチャーを受け付けない（援護を持たないときも）
+	"""
+	CREATURE_NOT_USABLE_AS_ITEM
 }
 """
 me の結果。登録済みなら Player、未登録なら PlayerNotRegisteredError
@@ -4616,6 +4734,15 @@ type NpcMindset {
 	名前
 	"""
 	name: String!
+}
+"""
+相手の地形効果を無効にする
+"""
+type NullifyOpponentTerrainEffect implements Effect {
+	"""
+	効果の種類
+	"""
+	kind: EffectKind!
 }
 """
 受けるダメージを 0 にする

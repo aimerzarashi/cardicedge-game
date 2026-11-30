@@ -3,9 +3,11 @@
 // 部品の中に置かないのは、JSX を含む .tsx は node --test で読めず、単体テストにできないため
 
 // マスの一辺とつながりの幅（px。デザインのトークンの tile-size・tile-gap と同じ値）。回す前の grid の大きさの計算にも使う。
-// マスの間は 20 では詰まって見えたので広げた（2026-11-21 オーナー。game#125。studio は studio#105 でそろえた）
-export const TILE = 48;
-export const LINK = 28;
+// マスの間は 20 では詰まって見えたので広げた（2026-11-21 オーナー。game#125。studio は studio#105 でそろえた）。
+// 対戦の立ち絵（クリーチャー・コマ）に比べてマスが小さく、立ち絵どうしが重なったので、マスを 48 から 1.5 倍の 72、間を 28 から 40 に
+// した（2026-11-29 オーナー。立ち位置の見本のページで、マス 1.5 倍・間 50px（マス 48px のときの見た目）に決め、間はもう少し詰めて 60、さらに 2/3 の 40 にした。game#152）
+export const TILE = 72;
+export const LINK = 40;
 
 // 拡大の上限・下限は表示の都合の値で、core の決まりではない（ボードの大きさの範囲は core の studioRules.board）
 export const MIN_SCALE = 0.05;
@@ -24,13 +26,26 @@ export function span(count: number): number {
 
 // grid の左上を原点に回すと、横は −gridH/√2 〜 gridW/√2、縦は 0 〜 (gridW+gridH)/(2√2) に広がる。その全体を枠の中央に収める
 export function fitView(size: Size, width: number, height: number): View {
-  const gridW = span(width);
-  const gridH = span(height);
-  const boundsW = (gridW + gridH) / Math.SQRT2;
+  const boundsW = (span(width) + span(height)) / Math.SQRT2;
   const boundsH = boundsW / 2;
-  const scale = clamp(
-    Math.min(size.width / boundsW, size.height / boundsH) * 0.95,
+  return viewAt(
+    size,
+    width,
+    height,
+    clamp(Math.min(size.width / boundsW, size.height / boundsH) * 0.95),
   );
+}
+
+// 盤面の全体の中央を枠の中央に置き、決まった倍率で見る
+export function viewAt(
+  size: Size,
+  width: number,
+  height: number,
+  scale: number,
+): View {
+  const gridH = span(height);
+  const boundsW = (span(width) + gridH) / Math.SQRT2;
+  const boundsH = boundsW / 2;
   return {
     scale,
     x: (size.width - scale * boundsW) / 2 + (scale * gridH) / Math.SQRT2,
@@ -65,14 +80,22 @@ export function zoomAt(
   return { scale, x: px - (px - view.x) * k, y: py - (py - view.y) * k };
 }
 
+// マスの間の幅（CSS）。game の演出の一覧の立ち位置のページが、間隔を見比べるために CSS の変数で上書きする（ふだんは LINK）
+export const LINK_CSS = `var(--tile-gap, ${LINK}px)`;
+
 // マス・間・マスの並び。幅 1 のとき `repeat(0, …)` は CSS として無効になるため、repeat を使わずに並べる
 export function tracks(count: number, tile: number): string {
   return Array.from({ length: 2 * count - 1 }, (_, i) =>
-    i % 2 === 0 ? `${tile}px` : `${LINK}px`,
+    i % 2 === 0 ? `${tile}px` : LINK_CSS,
   ).join(" ");
 }
 
-export type BoardShortcut = "zoomIn" | "zoomOut" | "fit" | "toggleStats";
+// 並べた格子の幅・高さ（CSS。間を CSS の変数で上書きしても合うように、span の計算を CSS で書く）
+export function spanCss(count: number): string {
+  return `calc(${count * TILE}px + ${count - 1} * ${LINK_CSS})`;
+}
+
+export type BoardShortcut = "zoomIn" | "zoomOut" | "fit";
 
 // 文字ではなくキーの位置で見るので、Caps Lock や日本語入力の状態によらず効く（Shift の要らない 1 キーにする。`+` は Shift が要るので採らなかった）
 const BOARD_SHORTCUTS: Record<string, BoardShortcut> = {
@@ -80,7 +103,6 @@ const BOARD_SHORTCUTS: Record<string, BoardShortcut> = {
   KeyX: "zoomOut",
   Digit0: "fit",
   Numpad0: "fit",
-  KeyT: "toggleStats",
 };
 
 const TEXT_ENTRY_TAGS = new Set(["INPUT", "SELECT", "TEXTAREA"]);
@@ -114,17 +136,15 @@ export function boardShortcut(event: {
   return BOARD_SHORTCUTS[event.code];
 }
 
-// 最初と「全体を表示」の倍率。全体が収まる倍率から、縮小のボタンを steps 回押した倍率にする（中央を中心に縮める）
+// 最初の倍率。scale があれば盤面の大きさによらずその倍率（対戦の画面。どの盤面でもマスと立ち絵が同じ大きさに映るように。
+// 2026-11-29 オーナー。それまでは全体が収まる倍率から 2 段階縮めていて、大きい盤面ほど小さく映った）、無ければ全体が収まる倍率
 export function initialView(
   size: Size,
   width: number,
   height: number,
-  steps = 0,
+  scale?: number,
 ): View {
-  return zoomAt(
-    fitView(size, width, height),
-    ZOOM_STEP ** -steps,
-    size.width / 2,
-    size.height / 2,
-  );
+  return scale === undefined
+    ? fitView(size, width, height)
+    : viewAt(size, width, height, scale);
 }

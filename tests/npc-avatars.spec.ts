@@ -22,7 +22,9 @@ test("一覧に解放した公開中の NPC だけが解放した順に、使う
   await expect(rows.nth(0)).toContainText("森の番人");
   await expect(rows.nth(0)).toContainText("火の NPC デッキ");
   await expect(rows.nth(1)).toContainText("炎の剣士");
-  await expect(rows.nth(1)).toContainText("水の NPC デッキ、火の NPC デッキ");
+  await expect(rows.nth(1)).toContainText(
+    "水の NPC デッキ、火の NPC デッキ、アイテムの NPC デッキ",
+  );
   await expect(page.getByText("使用不可の NPC")).toHaveCount(0);
   await expect(page.getByText("未解放の NPC")).toHaveCount(0);
   await expect(page.getByText("古い NPC デッキ")).toHaveCount(0);
@@ -37,7 +39,11 @@ test("詳細に、割り当てた順の公開中のデッキごとに、カー�
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("炎の剣士");
   const decks = page.getByRole("heading", { level: 2 });
-  await expect(decks).toHaveText(["水の NPC デッキ", "火の NPC デッキ"]);
+  await expect(decks).toHaveText([
+    "水の NPC デッキ",
+    "火の NPC デッキ",
+    "アイテムの NPC デッキ",
+  ]);
   const water = page.getByRole("region", { name: "水の NPC デッキ" });
   await expect(water.getByText("合計 4 枚")).toBeVisible();
   const rows = water.locator("tbody tr");

@@ -3,7 +3,7 @@
 -- カードの metadata は性能（cost・rarity）も必ず書く（core は無い行を読み出しの誤りにするため。A・B・C で値を変え、写した値がそのカードのものかを確かめる）。
 -- 行の形は core の migrations（cards・grant_decks・starter_sets・game_rules・boards・npc_avatars・npc_decks）と、tests/testhelper/master.go（PublishMaster）に合わせてある。
 -- C の能力に後手を入れるのは、E2E の対戦で守る側になっても攻める側が先に攻撃するため（先制だと、攻める側が攻撃の前に倒れて「攻める側の攻撃」が出ないことがある。core#158）
--- カード A・B・C は、デッキ 1 に A を 4 枚・B を 1 枚、デッキ 2 に A を 2 枚・B を 3 枚・C を 2 枚入れる
+-- スターターデッキは 火（A 5・B 5）と 水（A 2・B 3・C 2・E・F・G 1 ずつ）
 INSERT INTO cards (card_id, card_type, sort_name, status, metadata) VALUES
   ('00000000-0000-4000-8000-00000000000a', 1, 'a', 'published', '{"id":"00000000-0000-4000-8000-00000000000a","name":"A","status":"published","cost":10,"rarity":"normal","creature":{"elements":["fire"],"attack":10,"hit_points":10,"item_restrictions":[],"placement_restrictions":[],"effects":[]}}'),
   ('00000000-0000-4000-8000-00000000000b', 1, 'b', 'published', '{"id":"00000000-0000-4000-8000-00000000000b","name":"B","status":"published","cost":20,"rarity":"strange","creature":{"elements":["water"],"attack":20,"hit_points":30,"item_restrictions":[],"placement_restrictions":[],"effects":[]}}'),
@@ -14,12 +14,13 @@ INSERT INTO cards (card_id, card_type, sort_name, status, metadata) VALUES
   ('00000000-0000-4000-8000-000000000010', 3, 'g', 'published', '{"id":"00000000-0000-4000-8000-000000000010","name":"G","status":"published","cost":10,"rarity":"normal","spell":{"effect":{"damage":{"amount":20}}}}');
 
 INSERT INTO grant_decks (grant_deck_id, sort_name, status, total_count, metadata) VALUES
-  ('00000000-0000-4000-8000-0000000000d1', '1', 'published', 7, '{"id":"00000000-0000-4000-8000-0000000000d1","name":"火","status":"published","cards":[{"card_id":"00000000-0000-4000-8000-00000000000a","count":4},{"card_id":"00000000-0000-4000-8000-00000000000b","count":3}]}'),
-  ('00000000-0000-4000-8000-0000000000d2', '2', 'published', 7, '{"id":"00000000-0000-4000-8000-0000000000d2","name":"水","status":"published","cards":[{"card_id":"00000000-0000-4000-8000-00000000000a","count":1},{"card_id":"00000000-0000-4000-8000-00000000000b","count":2},{"card_id":"00000000-0000-4000-8000-00000000000c","count":1},{"card_id":"00000000-0000-4000-8000-00000000000e","count":1},{"card_id":"00000000-0000-4000-8000-00000000000f","count":1},{"card_id":"00000000-0000-4000-8000-000000000010","count":1}]}');
+  ('00000000-0000-4000-8000-0000000000d1', '1', 'published', 10, '{"id":"00000000-0000-4000-8000-0000000000d1","name":"火","status":"published","cards":[{"card_id":"00000000-0000-4000-8000-00000000000a","count":5},{"card_id":"00000000-0000-4000-8000-00000000000b","count":5}]}'),
+  ('00000000-0000-4000-8000-0000000000d2', '2', 'published', 10, '{"id":"00000000-0000-4000-8000-0000000000d2","name":"水","status":"published","cards":[{"card_id":"00000000-0000-4000-8000-00000000000a","count":2},{"card_id":"00000000-0000-4000-8000-00000000000b","count":3},{"card_id":"00000000-0000-4000-8000-00000000000c","count":2},{"card_id":"00000000-0000-4000-8000-00000000000e","count":1},{"card_id":"00000000-0000-4000-8000-00000000000f","count":1},{"card_id":"00000000-0000-4000-8000-000000000010","count":1}]}');
 
--- 値は core の gamerules.Defaults()
+-- 値は core の gamerules.Defaults()。ただしデッキは 10 枚・同じカードは 5 枚まで（E2E の対戦を短くするため少なくし、侵略で奪っても山札が尽きないよう 7 枚から増やした。
+-- 火のデッキを A・B だけで 10 枚にするため、同じカードの上限も 4 から 5 にした。game#152）
 INSERT INTO game_rules (game_rules_id, metadata) VALUES
-  ('00000000-0000-4000-8000-0000000000e1', '{"id":"00000000-0000-4000-8000-0000000000e1","revision":1,"rules":{"player":{"max_decks":10,"max_avatars":5},"deck":{"total_card_count":7,"max_card_duplicates":4},"starter_deck":{"max_published":2},"match":{"min_players":2,"max_players":4,"max_hand_cards":6,"starting_hand_cards":5,"reward_cards_by_rank":[3,2,1,1],"land_level_multipliers":[1,2,4,8,16],"chain_multipliers":[100,150,200,250,300],"toll_percentage":60,"relinquish_percentage":80,"terrain_bonus_per_level":10,"adjacent_territory_bonus":10,"lap_hit_points_recovery":10,"land_element_change_multiplier":2,"multi_land_element_change_multiplier":1}}}');
+  ('00000000-0000-4000-8000-0000000000e1', '{"id":"00000000-0000-4000-8000-0000000000e1","revision":1,"rules":{"player":{"max_decks":10,"max_avatars":5},"deck":{"total_card_count":10,"max_card_duplicates":5},"starter_deck":{"max_published":2},"match":{"min_players":2,"max_players":4,"max_hand_cards":6,"starting_hand_cards":5,"reward_cards_by_rank":[3,2,1,1],"land_level_multipliers":[1,2,4,8,16],"chain_multipliers":[100,150,200,250,300],"toll_percentage":60,"relinquish_percentage":80,"terrain_bonus_per_level":10,"adjacent_territory_bonus":10,"lap_hit_points_recovery":10,"land_element_change_multiplier":2,"multi_land_element_change_multiplier":1}}}');
 
 -- 公開中のボード 3 つ（名前の順に A・B・C）と、使用不可のボード 1 つ（一覧に出ないことを確かめる）。
 -- metadata は studio の read model（readmodel.BoardMetadata）が書く形で、kind・element は小文字、default_rules・tile_counts は snake_case。sort_name は並びを決めるだけの値。
@@ -38,10 +39,12 @@ INSERT INTO boards (board_id, sort_name, status, metadata) VALUES
 INSERT INTO npc_decks (npc_deck_id, sort_name, status, total_count, metadata) VALUES
   ('00000000-0000-4000-8000-0000000000e1', '火のnpcデッキ', 'published', 5, '{"id":"00000000-0000-4000-8000-0000000000e1","name":"火の NPC デッキ","status":"published","cards":[{"card_id":"00000000-0000-4000-8000-00000000000a","count":4},{"card_id":"00000000-0000-4000-8000-00000000000b","count":1}]}'),
   ('00000000-0000-4000-8000-0000000000e2', '水のnpcデッキ', 'published', 4, '{"id":"00000000-0000-4000-8000-0000000000e2","name":"水の NPC デッキ","status":"published","cards":[{"card_id":"00000000-0000-4000-8000-00000000000c","count":2},{"card_id":"00000000-0000-4000-8000-00000000000a","count":2}]}'),
-  ('00000000-0000-4000-8000-0000000000e3', '古いnpcデッキ', 'retired', 1, '{"id":"00000000-0000-4000-8000-0000000000e3","name":"古い NPC デッキ","status":"retired","cards":[{"card_id":"00000000-0000-4000-8000-00000000000b","count":1}]}');
+  ('00000000-0000-4000-8000-0000000000e3', '古いnpcデッキ', 'retired', 1, '{"id":"00000000-0000-4000-8000-0000000000e3","name":"古い NPC デッキ","status":"retired","cards":[{"card_id":"00000000-0000-4000-8000-00000000000b","count":1}]}'),
+  -- アイテムだけのデッキ。NPC が配置も侵略もできず、空き地を埋めない（配置の E2E が、NPC が先に土地を埋めて止まれずに落ちたため。game#152）
+  ('00000000-0000-4000-8000-0000000000e4', 'アイテムのnpcデッキ', 'published', 4, '{"id":"00000000-0000-4000-8000-0000000000e4","name":"アイテムの NPC デッキ","status":"published","cards":[{"card_id":"00000000-0000-4000-8000-00000000000d","count":4}]}');
 
 INSERT INTO npc_avatars (npc_avatar_id, sort_name, status, metadata) VALUES
-  ('00000000-0000-4000-8000-0000000000f1', '炎の剣士', 'published', '{"id":"00000000-0000-4000-8000-0000000000f1","name":"炎の剣士","status":"published","decks":["00000000-0000-4000-8000-0000000000e2","00000000-0000-4000-8000-0000000000e1","00000000-0000-4000-8000-0000000000e3"],"mindsets":["00000000-0000-4000-8000-0000000000c2","00000000-0000-4000-8000-0000000000c1","00000000-0000-4000-8000-0000000000c3"]}'),
+  ('00000000-0000-4000-8000-0000000000f1', '炎の剣士', 'published', '{"id":"00000000-0000-4000-8000-0000000000f1","name":"炎の剣士","status":"published","decks":["00000000-0000-4000-8000-0000000000e2","00000000-0000-4000-8000-0000000000e1","00000000-0000-4000-8000-0000000000e3","00000000-0000-4000-8000-0000000000e4"],"mindsets":["00000000-0000-4000-8000-0000000000c2","00000000-0000-4000-8000-0000000000c1","00000000-0000-4000-8000-0000000000c3"]}'),
   ('00000000-0000-4000-8000-0000000000f2', '森の番人', 'published', '{"id":"00000000-0000-4000-8000-0000000000f2","name":"森の番人","status":"published","decks":["00000000-0000-4000-8000-0000000000e1"],"mindsets":["00000000-0000-4000-8000-0000000000c1"]}'),
   ('00000000-0000-4000-8000-0000000000f3', '使用不可のnpc', 'retired', '{"id":"00000000-0000-4000-8000-0000000000f3","name":"使用不可の NPC","status":"retired","decks":["00000000-0000-4000-8000-0000000000e1"],"mindsets":[]}'),
   ('00000000-0000-4000-8000-0000000000f4', '未解放のnpc', 'published', '{"id":"00000000-0000-4000-8000-0000000000f4","name":"未解放の NPC","status":"published","decks":["00000000-0000-4000-8000-0000000000e1"],"mindsets":[]}');

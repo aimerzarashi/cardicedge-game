@@ -12,13 +12,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { BoardGrid } from "../../boards/board-grid";
+import { BoardGrid, PlayerStandee } from "../../boards/board-grid";
 import { tileLabel } from "../../boards/board-layout";
 import { participantColor } from "../../boards/board-paint";
-import { ActionCards, Card, HandCards } from "../../cards/card";
+import { ActionCards, Card, CardSleeve, HandCards } from "../../cards/card";
 import { cardFace } from "../../cards/card-face";
 import {
   diceSpellNote,
+  EFFECT_LABELS,
   lastingSpellEffectMark,
   MATCH_END_REASON_LABELS,
   MATCH_REVIEW_MESSAGES,
@@ -44,7 +45,9 @@ import {
   type CardAnchor,
   DrawnCard,
   FlyingCard,
-  tileElement,
+  pieceElement,
+  spotAnchor,
+  spotElement,
 } from "./card-motion";
 import { CountUp } from "./count-up";
 import { MatchDebugBar, MatchDebugControls } from "./debug-controls";
@@ -54,14 +57,18 @@ import { MatchActionButton } from "./match-action-button";
 import {
   battleOnView,
   battleScene,
+  type FrameAftermath,
   type FrameCard,
   type MatchFrame,
   type PlayEvent,
 } from "./match-frame";
 import {
+  AFTERMATH_FLY_MS,
   afterStages,
+  BATTLE_ITEM_MERGE_MS,
   BATTLE_ITEM_REVEAL_MS,
   battleKey,
+  battleStartedIn,
   beforeStages,
   CAMERA_CLOSE_UP_EVENTS,
   CAMERA_MOVE_MS,
@@ -77,12 +84,14 @@ import {
   CREATURE_LEAP_MS,
   CREATURE_SINK_MS,
   cameraReturnsAfter,
+  cameraStaysFor,
   checkpointMarks,
   checkpointPassedShown,
   closesUpBefore,
   closeUpPosition,
   conquestShown,
   DAMAGE_SPARK_MS,
+  DECK_STOW_MS,
   DEFAULT_MOTION_SPEEDS,
   DEFENDER_COUNTER_MS,
   DEFENDER_FALL_MS,
@@ -97,6 +106,7 @@ import {
   DRAW_SHOWN_MS,
   DRAW_TO_HAND_MS,
   frameCardInput,
+  type HandScene,
   headingsFromEvents,
   holdFactor,
   INSPECT_DELAY_MS,
@@ -105,7 +115,6 @@ import {
   isDiceWalkStage,
   justRolled,
   lapBonusShown,
-  MAGIC_RISE_MS,
   MOTION_SPEED_LABELS,
   type MotionSpeed,
   type MotionSpeeds,
@@ -114,6 +123,7 @@ import {
   motionParts,
   motionSpeedFor,
   othersHandPick,
+  PIECE_RECALL_MS,
   type RELINQUISH_STAGES,
   repelShown,
   SIDE_DRAIN_MS,
@@ -126,6 +136,7 @@ import {
   TERRITORY_CLAIM_MS,
   tileEffectKind,
   turnBubble,
+  unselectableReason,
 } from "./match-screen";
 import styles from "./match-screen.module.css";
 import type { MatchOperations } from "./match-screen-data";
@@ -205,9 +216,6 @@ const CONFETTI = Array.from({ length: 40 }, (_, index) => ({
 // 魔力が減るのを見せてから、総魔力が領地の値の分だけ増えるのを見せるまで（ms。数え下げ 400ms ＋ 少し見せる）
 const ASSETS_AFTER_MAGIC_MS = 600;
 
-// 領地の通行料と AT・HP の表示を自動で切り替える間隔（ms。仮の値。game#125）
-const STATS_CYCLE_MS = 3000;
-
 // 振る・引くの誤りを出しておく時間（ms）
 const ACTION_ERROR_MS = 5000;
 
@@ -259,6 +267,9 @@ const PREVIEW_ACTIONS: ActionCardKind[] = [
   "move",
 ];
 
+// 見本を開いてから再生を始めるまでの間（game#152）
+const SCENARIO_SETTLE_MS = 800;
+
 export function MatchScreenView({
   id,
   latest,
@@ -271,6 +282,9 @@ export function MatchScreenView({
   roomId,
   starting = false,
   debugScreen = false,
+  scenario = null,
+  scenarioSkip = null,
+  scenarioUntil = null,
 }: {
   id: string;
   latest: MatchFrame;
@@ -287,6 +301,12 @@ export function MatchScreenView({
   starting?: boolean;
   // デバッグを開ける環境か（lib/match-debug.ts。無効ならデバッグのボタンを出さない。game#135）
   debugScreen?: boolean;
+  // 演出の見本（デバッグの演出の再生。use-match-playback.ts。game#152）
+  scenario?: PlayEvent[] | null;
+  // 見本で、見たいイベントの当てた後の段を、この名前の段まで済んだとして始める（侵略の後の盤面だけを見る。game#152）
+  scenarioSkip?: string | null;
+  // 見本で、見たいイベントの当てた後の段を、この名前の段で止める（侵略の成否を戦闘の結果の札まで見る。game#152）
+  scenarioUntil?: string | null;
 }) {
   // 演出の速さ（自分の番とほかの人の番で別々）。見ている人の好みなので、その人のブラウザに残す
   const [speeds, setSpeeds] = useState<MotionSpeeds>(DEFAULT_MOTION_SPEEDS);
@@ -308,6 +328,14 @@ export function MatchScreenView({
   }
   // 「演出を飛ばす」を押したら、その時点で受け取った一番新しい版まで待たずに当てる
   const [skipTo, setSkipTo] = useState(0);
+  // 見本は、開いた直後の処理（盤面の大きさを測る・カメラの最初の位置・名札の数）が済むまで再生を待つ（開いた直後の処理と演出が
+  // 重なると、ふだんの対戦では起きない見え方になるため。game#152）
+  const [settled, setSettled] = useState(scenario === null);
+  useEffect(() => {
+    if (scenario === null) return;
+    const timer = setTimeout(() => setSettled(true), SCENARIO_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [scenario]);
   // 対戦の始まりの発表（部屋の準備完了から移ってきたときだけ）。出している間は再生を待たせ、閉じたら続ける（2026-11-20 オーナー）。
   // 開いた時点の状態（ラウンド 1・領地なし）で決めると、NPC が先の番のときは core が NPC の番を先に進めていて出なかった
   const [introOpen, setIntroOpen] = useState(starting);
@@ -360,10 +388,11 @@ export function MatchScreenView({
   } = useMatchPlayback({
     startFrom,
     origin,
-    paused: introOpen,
+    paused: introOpen || !settled,
     id,
     latest,
     base,
+    scenario,
     durationOf: (event, current, previous) =>
       event.revision <= skipTo
         ? { lead: 0, hold: 0 }
@@ -390,6 +419,12 @@ export function MatchScreenView({
     lastRevision,
     scaledStages(afterStages(last, frame, next, preSpunOf(last)), motion),
     true,
+    scenario && scenarioSkip
+      ? { key: scenario.at(-1)?.revision ?? 0, through: scenarioSkip }
+      : null,
+    scenario && scenarioUntil
+      ? { key: scenario.at(-1)?.revision ?? 0, through: scenarioUntil }
+      : null,
   );
   // カメラ: 寄って見せている間（hold）、引いている間（back）、済んで次へ進める（ready）
   const stage =
@@ -421,10 +456,105 @@ export function MatchScreenView({
     (cardPhase === "zoom" || cardPhase === "leap" || cardPhase === "perch")
       ? { from: next.from, position: next.position, phase: cardPhase }
       : null;
+  // 守る側のアイテムを返す段（beforeStages の reveal）に入ったら、その出来事を当てるまで返したままにする。段の時計が終わってから
+  // 当てるまでの間に「まだ返していない」に戻すと、落として消した伏せ札がクリーチャーの後ろに約 0.5 秒出直した（2026-11-29 オーナー。
+  // 対戦 d9fbd25f の版 818〜819 で再現）。reveal は当てる前の段の最初なので、当てる前の段が始まっていれば reveal の途中かその後
+  const defenderRevealed =
+    leadStarted && beforeList.some((part) => part.name === "reveal");
+  // 当てる前の段 name に入ったか（その途中か、その後で出来事を当てるまで）。段が終わってから当てるまでに元の形へ戻すと、
+  // 落としたカード・消した印が一瞬戻って見えた（game#152。枯渇のコマ・守る側の伏せ札と同じ形）
+  const reachedBefore = (name: string) => {
+    if (!leadStarted) return false;
+    const target = beforeList.findIndex((part) => part.name === name);
+    if (target < 0) return false;
+    const current =
+      beforeStage === null
+        ? beforeList.length
+        : beforeList.findIndex((part) => part.name === beforeStage);
+    return current >= target;
+  };
+  // 手札を捨てる: 当てる前の段（discard）で、選んだカードが落ちて消える（自分もほかの人も。game#152）
+  const discarding =
+    reachedBefore("discard") &&
+    next?.__typename === "MatchCardDiscardedEvent" &&
+    next.participant != null &&
+    next.handIndex != null
+      ? { participant: next.participant, handIndex: next.handIndex }
+      : null;
+  // 魔力の枯渇: 名札が赤く点滅して中央に札を出してから、コマが拠点へ飛ぶ。当てるまでフレームのコマは元のマスにいるので、飛ぶ間は
+  // 盤面のコマを隠す（2026-11-28 オーナー。game#152）
+  const depleting =
+    motion !== "none" &&
+    next?.__typename === "MatchMagicDepletedEvent" &&
+    next.participant != null &&
+    (cardPhase === "depleted" ||
+      cardPhase === "recall" ||
+      // 飛び終えてから当てるまで（段の時計が終わっても、再生の待ちの時計が当てるまでは少し間がある）は、拠点に着いたままにする。
+      // 戻すと、元のマスにコマが一瞬戻って見えた（2026-11-29 オーナー）
+      (leadStarted && (beforeStage === null || beforeStage === "wait")))
+      ? {
+          participant: next.participant,
+          phase: cardPhase === "depleted" ? cardPhase : ("recall" as const),
+        }
+      : null;
+  // 飛ぶコマは、盤面のコマの立ち位置から立ち位置へ、同じ大きさで飛ばす（2026-11-29 オーナー「コマが小さくなってジャンプして
+  // いる」「着地する位置が惜しい」）。拠点にほかのコマがいると横に詰めて並ぶので、飛ぶ間は着地する所に見えないコマを置いて読む。
+  // 元の立ち位置は、飛び始めるとコマが拠点へ移るので、枯渇を見せている間に読んでおく
+  const depletedPieceOf = (participant: number) =>
+    anchorOf(pieceElement(participant));
+  // 枯渇を見せる間はカメラがコマへ寄るので、描き直しのときだけでなく毎フレーム読み直す。寄るのは CSS の transition で描き直しが
+  // 起きず、最初の描き直しで読んだ寄る前の大きさ・位置から飛んで、コマが小さくなって見えた（2026-11-30 オーナー。対戦 cbcd3eca の
+  // 版 289 で再現）。layout effect にするのは、飛び始める描き直しの前に読み直しを止める（拠点へ移ったコマを読まない）ため
+  const recallFrom = useRef<ReturnType<typeof anchorOf>>(null);
+  const depletedParticipant =
+    depleting?.phase === "depleted" ? depleting.participant : null;
+  useLayoutEffect(() => {
+    if (depletedParticipant === null) return;
+    let frame = 0;
+    const read = () => {
+      recallFrom.current = anchorOf(pieceElement(depletedParticipant));
+      frame = requestAnimationFrame(read);
+    };
+    read();
+    return () => cancelAnimationFrame(frame);
+  }, [depletedParticipant]);
   // 侵略に失敗したら、結果の札の後に、盤面で守る立ち絵が踏み込んでぶつかり、攻めた立ち絵が吹き飛ぶか、よろめいて元の領地・手札へ
   // 戻るのを見せる（game#140）
   const repel = motion === "none" ? null : repelShown(last, frame);
   const repelStage = repel ? afterStage : null;
+  // 戦闘の間に届いた「破壊されたとき」の効果を、侵略の結果の後の盤面の段の終わりに、倒れたマスで見せる（game#152）
+  // 盤面で破壊されたとき（ダメージのスペル）は、続く効果の出来事を当てる前の段（aftermath・aftermathFly）で、破壊されたマスで見せる
+  const boardAftermath: FrameAftermath | null =
+    (cardPhase === "aftermath" || cardPhase === "aftermathFly") &&
+    !frame.battle &&
+    next
+      ? next.__typename === "MatchDestructionCreatureEffectActivatedEvent" &&
+        next.activatedEffect
+        ? {
+            kind: "effect",
+            owner: next.owner ?? 0,
+            effect: next.activatedEffect.kind,
+          }
+        : next.__typename === "MatchCardReturnedToHandEvent" && next.card
+          ? { kind: "returned", owner: next.owner ?? 0, card: next.card }
+          : next.__typename === "MatchMagicReceivedEvent"
+            ? { kind: "magic", owner: next.owner ?? 0, magic: next.magic ?? 0 }
+            : null
+      : null;
+  const aftermathAt = boardAftermath
+    ? (frame.boardDestroyedAt ?? null)
+    : (conquest ?? repel?.position ?? null);
+  const aftermathPhase = boardAftermath ? cardPhase : afterStage;
+  const aftermath = boardAftermath
+    ? [boardAftermath]
+    : aftermathAt
+      ? (frame.battle?.aftermath ?? [])
+      : [];
+  const aftermathEffects = aftermath.filter(
+    (entry): entry is Extract<FrameAftermath, { kind: "effect" }> =>
+      entry.kind === "effect",
+  );
+  const aftermathFlights = aftermath.filter((entry) => entry.kind !== "effect");
   const midpoint = (a: Position, b: Position) => ({
     x: (a.x + b.x) / 2,
     y: (a.y + b.y) / 2,
@@ -488,6 +618,24 @@ export function MatchScreenView({
               key: `conquest-${lastRevision}`,
               durationMs: cameraMs,
             };
+    } else if (depleting && next) {
+      // 枯渇: 札を見せる間は枯渇した人のコマへ寄り、コマが拠点へ飛ぶ間はカメラも飛ぶのと同じ時間で拠点へ追う。当てた後は、
+      // 寄って見せる出来事（CAMERA_CLOSE_UP_EVENTS）として拠点に寄ったまま、魔力が戻ってから引く（2026-11-29 オーナー）
+      const from = frame.participants[depleting.participant]?.position;
+      camera =
+        depleting.phase === "depleted" && from
+          ? {
+              ...from,
+              zoom: 1.6,
+              key: `deplete-${next.revision}`,
+              durationMs: cameraMs,
+            }
+          : {
+              ...base,
+              zoom: 1.6,
+              key: `deplete-recall-${next.revision}`,
+              durationMs: PIECE_RECALL_MS * factor,
+            };
     } else if (
       last &&
       lastTarget &&
@@ -519,8 +667,12 @@ export function MatchScreenView({
         key: `close-${next.revision}`,
         durationMs: cameraMs,
       };
-    } else if (last && cameraReturnsAfter(last)) {
-      // 見せる間がたったら引く
+    } else if (
+      last &&
+      cameraReturnsAfter(last) &&
+      !cameraStaysFor(last, next)
+    ) {
+      // 見せる間がたったら引く（続けて同じ所で起きる出来事の前は、寄ったまま。通行料の倍率 → 通行料 等）
       camera = {
         ...mover.position,
         zoom: CAMERA_BASE_ZOOM,
@@ -643,12 +795,17 @@ export function MatchScreenView({
     participants: MatchFrame["participants"];
   } | null>(null);
   // 倒した出来事を当てた最初の描画から控えの値で出す（控えを次の描画で使うと、当てた後の値で 1 回描いて増減の札が出た）
+  // 控えは、守るクリーチャーを倒してから奪うまでの出来事（CONQUEST_HELD_EVENTS）の間だけ使い、ほかの出来事が来たら捨てる（前の
+  // 戦闘の控えが残り、侵略に失敗した戦闘の「破壊されたとき」の効果の出来事で、古い値の名札に戻って -1000・+1000 と出た。
+  // 2026-11-28 オーナー。game#152）
   const heldBase =
     last?.__typename === "MatchDefendingCreatureDestroyedEvent" &&
     previous !== null &&
     conquestBase?.revision !== last.revision
       ? { revision: last.revision, participants: previous.participants }
-      : conquestBase;
+      : last !== null && CONQUEST_HELD_EVENTS.has(last.__typename)
+        ? conquestBase
+        : null;
   if (heldBase !== conquestBase) setConquestBase(heldBase);
   const conquestHeld =
     motion !== "none" &&
@@ -658,26 +815,40 @@ export function MatchScreenView({
     conquestStage !== "claim" &&
     conquestStage !== "cheer" &&
     conquestStage !== "back";
-  // 手放したら、受け取った魔力がマスから浮かぶ段（afterStages の gain）まで、名札を手放す前の値で出す（game#140）
+  // 手放したら、光の粒が名札へ届くまで（afterStages の gain の終わりまで）、名札を手放す前の値で出す（game#140。2026-11-29 オーナー）
   const relinquishHeld =
     motion !== "none" &&
     last?.__typename === "MatchTerritoryRelinquishedEvent" &&
     (afterStage === "sink" ||
       afterStage === "unstack" ||
-      afterStage === "drain") &&
+      afterStage === "drain" ||
+      afterStage === "gain") &&
     previous !== null;
+  // 手放して受け取った魔力: 光の粒がマスから持ち主の名札へ飛ぶ（スペルで魔力を得るのと同じ見せ方。2026-11-29 オーナー）
+  const relinquishSpark =
+    motion !== "none" &&
+    last?.__typename === "MatchTerritoryRelinquishedEvent" &&
+    afterStage === "gain" &&
+    last.position
+      ? {
+          key: `relinquish-spark-${last.revision}`,
+          from: last.position,
+          to: last.participant ?? 0,
+        }
+      : null;
   const plates =
     (tollHeld || relinquishHeld) && previous
       ? previous.participants
       : conquestHeld && heldBase
         ? heldBase.participants
         : frame.participants;
-  const [magicSeen, setMagicSeen] = useState(() =>
-    frame.participants.map((participant) => ({
+  const [magicSeen, setMagicSeen] = useState(() => ({
+    revision: frame.revision,
+    values: frame.participants.map((participant) => ({
       magic: participant.magic,
       total: participant.totalMagic,
     })),
-  );
+  }));
   const [magicDeltas, setMagicDeltas] = useState<{
     revision: number;
     deltas: number[];
@@ -688,27 +859,37 @@ export function MatchScreenView({
     magic: participant.magic,
     total: participant.totalMagic,
   }));
+  const seen = magicSeen.values;
   if (
     magicNow.some(
       (value, index) =>
-        value.magic !== magicSeen[index]?.magic ||
-        value.total !== magicSeen[index]?.total,
+        value.magic !== seen[index]?.magic ||
+        value.total !== seen[index]?.total,
     )
   ) {
-    const deltas = magicNow.map(
-      (value, index) => value.magic - (magicSeen[index]?.magic ?? value.magic),
-    );
-    setMagicDeltas({
-      revision: frame.revision,
-      deltas,
-      assets: magicNow.map(
-        (value, index) =>
-          value.total -
-          (magicSeen[index]?.total ?? value.total) -
-          (deltas[index] ?? 0),
-      ),
-    });
-    setMagicSeen(magicNow);
+    // 出来事を 1 つずつ当てて進んだときだけ増減を出す。デバッグで別の版へ飛んだ・開いた時点の状態にそろえ直したときのように、
+    // フレームが入れ替わったときの差は増減ではないので出さない（控えを残したまま入れ替わると、大きな増減が出た。game#152）
+    const stepped =
+      frame.revision === magicSeen.revision ||
+      frame.revision === magicSeen.revision + 1;
+    if (stepped) {
+      const deltas = magicNow.map(
+        (value, index) => value.magic - (seen[index]?.magic ?? value.magic),
+      );
+      setMagicDeltas({
+        revision: frame.revision,
+        deltas,
+        assets: magicNow.map(
+          (value, index) =>
+            value.total -
+            (seen[index]?.total ?? value.total) -
+            (deltas[index] ?? 0),
+        ),
+      });
+    }
+    setMagicSeen({ revision: frame.revision, values: magicNow });
+  } else if (magicSeen.revision !== frame.revision) {
+    setMagicSeen({ revision: frame.revision, values: magicSeen.values });
   }
   // 領地の値の増減を見せ始めた版（それまでは総魔力も魔力の増減の分だけ動かす）
   const [assetsShownAt, setAssetsShownAt] = useState(0);
@@ -843,10 +1024,12 @@ export function MatchScreenView({
     defenderItem: FrameCard | null;
   } | null>(null);
   if (battleCards && itemCards?.key !== battleCards.key) {
+    // 戦闘の途中から描き始めたときは、戦闘が始まったイベントを履歴から取る（battleStartedIn）
+    const started = battleStartedIn(shown, frame.revision);
     setItemCards({
       key: battleCards.key,
-      attackerItem: null,
-      defenderItem: null,
+      attackerItem: started?.attackerItem ?? null,
+      defenderItem: started?.defenderItem ?? null,
     });
   } else if (
     battleCards &&
@@ -868,7 +1051,11 @@ export function MatchScreenView({
   const previewed = caughtUp ? (preview ?? []) : [];
 
   const me = myIndex >= 0 ? frame.participants[myIndex] : undefined;
-  const hand = me?.hand ?? [];
+  // 引いたカードは、山札から飛んで表に返り、手札へ入り終えるまで（当てた後の段 show）手札の並びに出さない（フレームは引いた
+  // 出来事を当てた時点で手札に入れるので、表を見せる前に手札に入って見えた。2026-11-27 オーナー。game#152）
+  const withoutDrawing = <T,>(participant: number, cards: T[]): T[] =>
+    drawnCard && drawnBy === participant ? cards.slice(0, -1) : cards;
+  const hand = withoutDrawing(myIndex, me?.hand ?? []);
   // 戦闘の間は、アイテムを選ぶ人の画面で選ぶ間だけ手札を出す（選ぶ前と選び終えた後はしまう。2026-11-20 オーナー）
   const current =
     frame.currentParticipant === null
@@ -1157,6 +1344,20 @@ export function MatchScreenView({
   // 選ぶまで手札は何にも使っていないので付けない（game#145）
   const markUnselectable =
     choosing || (actionRow && target?.actions.includes("roll") === true);
+  // 選べない手札の理由を引く場面（戦闘のアイテム・振る前のスペル・配置と侵略のメニュー・交換の領地）。core が場面ごとに返す理由を
+  // 札にする（「選べない」だけでは、選べるはずのカードが選べないように見えた。2026-11-22 オーナー。core#213・game#152）
+  const handScene: HandScene | null = picking
+    ? { kind: "item" }
+    : target?.actions.includes("roll")
+      ? { kind: "spell" }
+      : activeTargeting?.step === "menu"
+        ? { kind: activeTargeting.menu }
+        : activeTargeting?.step === "territory" &&
+            activeTargeting.command === "exchange"
+          ? { kind: "exchange", ...activeTargeting.position }
+          : null;
+  const reasonOf = (index: number, fallback: string) =>
+    (handScene && unselectableReason(operations, handScene, index)) ?? fallback;
   // 止まった後、メニューカードを押すまでは手札を薄くして押せなくする（手札をうっかり押してしまい、目線もメニューへ行かなかった
   // ため。2026-11-23 オーナー。game#145）。メニューに合わせただけでは光らせず、押してから使える手札を光らせる。振る段階は今までどおり。
   // 手札を捨てる段階のように、メニューを通らずに手札を選ぶ段階（合わせていないのに光る手札がある）は薄くしない
@@ -1206,19 +1407,41 @@ export function MatchScreenView({
   // ほかの人（NPC を含む）が手札から選ぶ出来事を当てる前は、自分の番と同じく、その人の手札を同じ印で広げ、選んだカードを光らせる
   // （game#124）。自分の手札を出している間は出さない。始まりからの再生の間も、配った出来事で手札の中身が入るので出す（game#134）
   const othersPick = showsHand ? null : othersHandPick(next, frame, myIndex);
+  // ほかの人（NPC を含む）が戦闘のアイテムを選んでいる間は、選ぶ人の手札を、自分が選ぶときと同じ下の中央に並べる。どれを
+  // 選べたか・何を選んだかは伏せて届くので、印は付けない（2026-11-29 オーナー。game#152）
+  const battleChooser =
+    inBattle &&
+    !picking &&
+    frame.invasion &&
+    (frame.phase === "ATTACKING" || frame.phase === "DEFENDING")
+      ? frame.phase === "ATTACKING"
+        ? frame.currentParticipant
+        : (frame.territories.find(
+            (territory) =>
+              territory.position.x === frame.invasion?.position.x &&
+              territory.position.y === frame.invasion?.position.y,
+          )?.owner ?? null)
+      : null;
+  const othersBattle =
+    othersPick === null && battleChooser !== myIndex ? battleChooser : null;
   // 選ぶ出来事の前でなくても、ほかの人の番の間はその人の手札を印なしで出す（game#145）
   const othersTurn =
     othersPick === null &&
+    othersBattle === null &&
     !showsHand &&
     turnShown &&
     frame.currentParticipant !== myIndex
       ? frame.currentParticipant
       : null;
-  const othersParticipant = othersPick?.participant ?? othersTurn;
+  const othersParticipant =
+    othersPick?.participant ?? othersBattle ?? othersTurn;
   const othersHand =
     othersParticipant === null
       ? []
-      : (frame.participants[othersParticipant]?.hand ?? []);
+      : withoutDrawing(
+          othersParticipant,
+          frame.participants[othersParticipant]?.hand ?? [],
+        );
 
   // 配置・交換で飛ぶカード（game#133）。手札の位置は、ほかの人は広げた手札、自分は出している手札か「手札 N 枚」のボタン。
   // どちらも無ければ画面の下の中央
@@ -1263,7 +1486,7 @@ export function MatchScreenView({
                     '[data-testid="others-hand"] [data-state="selected"]',
                   ),
                 ),
-          to: () => anchorOf(tileElement(placingAt), 0.45),
+          to: () => spotAnchor(placingAt, "creature", 0.45),
           durationMs:
             (placing.__typename === "MatchCreatureExchangedEvent"
               ? CARD_FLIGHT_MS
@@ -1279,12 +1502,7 @@ export function MatchScreenView({
       ? {
           key: `return-${placing.revision}`,
           face: cardFace(frameCardInput(placing.returnedCard)),
-          from: () =>
-            anchorOf(
-              tileElement(placingAt)?.querySelector(
-                '[data-testid="territory"]',
-              ) ?? null,
-            ),
+          from: () => anchorOf(spotElement(placingAt, "creature")),
           to: () => handAnchorOf(placing.participant ?? 0),
           durationMs: CARD_RETURN_MS * factor,
         }
@@ -1298,14 +1516,7 @@ export function MatchScreenView({
       ? {
           key: `repel-return-${last.revision}`,
           face: cardFace(frameCardInput(last.card)),
-          from: () =>
-            anchorOf(
-              tileElement(repel.position)?.querySelector(
-                '[data-testid="approach"]',
-              ) ??
-                tileElement(repel.position) ??
-                null,
-            ),
+          from: () => anchorOf(spotElement(repel.position, "approach")),
           to: () => handAnchorOf(last.participant ?? 0),
           durationMs: CARD_RETURN_MS * cameraFactor,
         }
@@ -1361,7 +1572,7 @@ export function MatchScreenView({
   // 同時に飛ぶ（中央からでは誰が撃ったかわからず、寄ってから飛ばすと使った人の駒が画面の外に出る。2026-11-22 オーナー）
   const sparkTarget:
     | { tagOf: number }
-    | { tile: Position; caster: Position | undefined }
+    | { tile: Position; caster: number | undefined }
     | null =
     cardPhase !== "spark" || !next
       ? null
@@ -1373,7 +1584,7 @@ export function MatchScreenView({
               next.position
             ? {
                 tile: next.position,
-                caster: frame.participants[next.participant ?? -1]?.position,
+                caster: next.participant ?? undefined,
               }
             : null;
   const spark =
@@ -1381,21 +1592,17 @@ export function MatchScreenView({
       ? {
           key: `spark-${next.revision}`,
           from: () =>
-            ("tile" in sparkTarget && sparkTarget.caster
-              ? anchorOf(
-                  tileElement(sparkTarget.caster)?.querySelector(
-                    '[data-testid="piece"]',
-                  ) ?? null,
-                )
+            ("tile" in sparkTarget && sparkTarget.caster !== undefined
+              ? anchorOf(pieceElement(sparkTarget.caster))
               : null) ?? castCenter(),
           to: () =>
-            anchorOf(
-              "tile" in sparkTarget
-                ? tileElement(sparkTarget.tile)
-                : document.querySelector(
+            "tile" in sparkTarget
+              ? spotAnchor(sparkTarget.tile, "creature", 1)
+              : anchorOf(
+                  document.querySelector(
                     `[data-tag-of="${sparkTarget.tagOf}"]`,
                   ),
-            ),
+                ),
           durationMs:
             ("tile" in sparkTarget ? DAMAGE_SPARK_MS : SPARK_MS) * factor,
           bolt: "tile" in sparkTarget,
@@ -1460,6 +1667,9 @@ export function MatchScreenView({
               repelStage &&
               repelStage !== "back" &&
               repelStage !== "return" &&
+              // 破壊の効果を見せる段では、吹き飛んだ攻めた立ち絵を描き直さない
+              repelStage !== "aftermath" &&
+              repelStage !== "aftermathFly" &&
               last?.__typename === "MatchInvasionFailedEvent"
             ? {
                 ...repel.position,
@@ -1517,6 +1727,9 @@ export function MatchScreenView({
         data-battle={inBattle || undefined}
         // 再生が当てた版と出来事（演出の重なりを測る道具が、当てた時刻を読む。game#149）
         data-played-revision={frame.revision}
+        // 当てた後・当てる前の今の段（演出の段の切り替わりを道具が測る。game#152）
+        data-after-stage={afterStage ?? undefined}
+        data-before-stage={beforeStage ?? undefined}
         data-played-event={last?.__typename}
         // 再生の進み（テストと道具が、再生が進まないときにどこで止まっているかを読む。game#153）: 画面が持つ最新の版・次に
         // 当てる版・受け取った一番新しい版・通った操作で送った版・追いついたか
@@ -1530,7 +1743,7 @@ export function MatchScreenView({
         <BoardGrid
           {...board}
           fill
-          statsCycleMs={STATS_CYCLE_MS}
+          cyclesStats
           camera={camera}
           tileEffect={(() => {
             if (fallen) return fallen;
@@ -1538,7 +1751,12 @@ export function MatchScreenView({
             if (approached) return approached;
             // 寄って見せている間だけ、的のマスの動きを出す
             const kind = last ? tileEffectKind(last) : null;
-            const at = last ? closeUpAt(last) : undefined;
+            // 周回回復はカメラを寄せないので、寄ったマスでなく回復したマスで見せる
+            const at = !last
+              ? undefined
+              : kind === "heal" || kind === "multiplier"
+                ? last.position
+                : closeUpAt(last);
             if (
               motion === "none" ||
               !last ||
@@ -1563,9 +1781,13 @@ export function MatchScreenView({
               amount:
                 last.__typename === "MatchSpellCreatureDamagedEvent"
                   ? (last.damage ?? 0)
-                  : relinquished
-                    ? (last.magic ?? 0)
-                    : undefined,
+                  : kind === "heal"
+                    ? (last.amount ?? 0)
+                    : kind === "multiplier"
+                      ? (last.percent ?? 100)
+                      : relinquished
+                        ? (last.magic ?? 0)
+                        : undefined,
               color: owner === undefined ? undefined : participantColor(owner),
               fallMs: DEFENDER_FALL_MS * cameraFactor,
               ...(relinquished && {
@@ -1578,7 +1800,6 @@ export function MatchScreenView({
                 sinkMs: CREATURE_SINK_MS * cameraFactor,
                 unstackMs: SLABS_REMOVE_MS * cameraFactor,
                 drainMs: SIDE_DRAIN_MS * cameraFactor,
-                gainMs: MAGIC_RISE_MS * cameraFactor,
               }),
             };
           })()}
@@ -1588,20 +1809,26 @@ export function MatchScreenView({
           tiles={tiles}
           territories={territoryMarks(frame.territories)}
           landLevels={landLevelMarks(frame.lands)}
-          pieces={participantPieces(frame.participants).map((piece, index) => ({
-            ...piece,
-            current: index === frame.currentParticipant,
-            beckon:
-              index === myIndex &&
-              caughtUp &&
-              operations.mine &&
-              !latest.outcome,
-            // 進行方向の矢印は、今の番の人の駒にだけ出す（全員に出すと盤面が矢印で埋まるため）
-            heading:
-              index === frame.currentParticipant
-                ? (headings[index] ?? undefined)
-                : undefined,
-          }))}
+          pieces={participantPieces(frame.participants)
+            .map((piece, index) => ({
+              ...piece,
+              current: index === frame.currentParticipant,
+              beckon:
+                index === myIndex &&
+                caughtUp &&
+                operations.mine &&
+                !latest.outcome,
+              // 進行方向の矢印は、今の番の人の駒にだけ出す（全員に出すと盤面が矢印で埋まるため）
+              heading:
+                index === frame.currentParticipant
+                  ? (headings[index] ?? undefined)
+                  : undefined,
+            }))
+            .map((piece, index) =>
+              depleting?.phase === "recall" && depleting.participant === index
+                ? { ...piece, ...base, hidden: true, heading: undefined }
+                : piece,
+            )}
           selectable={target?.tiles ?? []}
           previewed={[...previewed, ...(target?.waitingTiles ?? [])]}
           selected={target?.selectedTiles ?? []}
@@ -1631,10 +1858,6 @@ export function MatchScreenView({
             const participant = frame.participants[index];
             if (!participant) return null;
             const plate = plates[index] ?? participant;
-            // 直前の出来事で、この人がチェックポイントを通った（名札を光らせて札を浮かせる。game#132）
-            const justPassed =
-              last?.__typename === "MatchCheckpointPassedEvent" &&
-              last.participant === index;
             // 増減の数（総魔力・魔力の右に出す）。総魔力は、先に魔力の増減の分、領地の値の分は少し後に出し直す（減る → 増える）
             const magicDelta = magicDeltas?.deltas[index] ?? 0;
             const assetDelta = magicDeltas?.assets[index] ?? 0;
@@ -1667,6 +1890,7 @@ export function MatchScreenView({
                     (magicDeltas.deltas[index] ?? 0) !== 0
                   }
                   data-current={isCurrent}
+                  data-depleted={depleting?.participant === index || undefined}
                   data-testid="match-name-tag"
                   // スペルの効果の光の粒が飛んでくる所（game#131）
                   data-tag-of={index}
@@ -1677,6 +1901,13 @@ export function MatchScreenView({
                     <span
                       className={styles.spellMark}
                       data-testid="name-tag-spell"
+                      // 効果が切れる出来事を当てる前に、薄れて消える（game#152）
+                      data-fading={
+                        (reachedBefore("fade") &&
+                          next?.__typename === "MatchSpellEffectEndedEvent" &&
+                          next.participant === index) ||
+                        undefined
+                      }
                       aria-hidden
                     >
                       {spellMark}
@@ -1982,33 +2213,37 @@ export function MatchScreenView({
                     number: picking ? pickNumbers.get(index) : undefined,
                     // 選ぶ段では「選んだもの」の印を確認中の対象だけに使い、見るために押したカードには付けない（付けると「選べない」の
                     // 札が外れて光り、候補に見えた。2026-11-22 オーナー）
-                    state: picking
-                      ? pickNumbers.has(index)
-                        ? "none"
-                        : "disabled"
-                      : handWaitsMenu
-                        ? "none"
-                        : targetCard === index
-                          ? "selected"
-                          : targetHand.has(index)
-                            ? // 手札を選んだ後は、ほかの候補を光らせない（押せば選び直せる。game#145）
-                              targetCard === null
-                              ? "selectable"
-                              : "none"
-                            : markUnselectable
-                              ? "disabled"
-                              : chosenCard === index
-                                ? "selected"
-                                : "none",
+                    state:
+                      discarding?.participant === myIndex &&
+                      discarding.handIndex === index
+                        ? "leaving"
+                        : picking
+                          ? pickNumbers.has(index)
+                            ? "none"
+                            : "disabled"
+                          : handWaitsMenu
+                            ? "none"
+                            : targetCard === index
+                              ? "selected"
+                              : targetHand.has(index)
+                                ? // 手札を選んだ後は、ほかの候補を光らせない（押せば選び直せる。game#145）
+                                  targetCard === null
+                                  ? "selectable"
+                                  : "none"
+                                : markUnselectable
+                                  ? "disabled"
+                                  : chosenCard === index
+                                    ? "selected"
+                                    : "none",
                     reason: picking
                       ? pickNumbers.has(index)
                         ? undefined
-                        : "使えない"
+                        : reasonOf(index, "使えない")
                       : !handWaitsMenu &&
                           markUnselectable &&
                           !targetHand.has(index) &&
                           targetCard !== index
-                        ? "選べない"
+                        ? reasonOf(index, "選べない")
                         : undefined,
                   }))}
                   onInspect={(key) =>
@@ -2041,9 +2276,9 @@ export function MatchScreenView({
             </p>
           )}
           {othersParticipant !== null && (
-            // 自分の手札と同じ出し方・同じ印（選べる・選べない）。戦闘のアイテムの選びは伏せて届くので、手札を広げない（core#185）
+            // 自分の手札と同じ出し方・同じ印（選べる・選べない）。戦闘のアイテムを選ぶ間は、自分が選ぶときと同じ下の中央に印なしで並べる
             <div
-              className={styles.hand}
+              className={othersBattle !== null ? styles.pickHand : styles.hand}
               data-testid="others-hand"
               data-flying={cardAway || undefined}
             >
@@ -2064,18 +2299,22 @@ export function MatchScreenView({
                 cards={othersHand.map((card, index) => ({
                   key: `${index}`,
                   face: cardFace(frameCardInput(card)),
-                  state: !othersPick
-                    ? "none"
-                    : index === othersPick.handIndex
-                      ? "selected"
-                      : othersPick.selectable.has(index)
-                        ? "selectable"
-                        : "disabled",
+                  state:
+                    discarding?.participant === othersParticipant &&
+                    discarding.handIndex === index
+                      ? "leaving"
+                      : !othersPick
+                        ? "none"
+                        : index === othersPick.handIndex
+                          ? "selected"
+                          : othersPick.selectable.has(index)
+                            ? "selectable"
+                            : "disabled",
                   reason: !othersPick
                     ? undefined
                     : othersPick.selectable.has(index)
                       ? undefined
-                      : "選べない",
+                      : (othersPick.reasons.get(index) ?? "選べない"),
                 }))}
               />
             </div>
@@ -2217,6 +2456,35 @@ export function MatchScreenView({
               )}
           </div>
         )}
+        {depleting?.phase === "depleted" && (
+          // 魔力の枯渇: 周回の札と同じ形で、誰が枯渇したかを出す（game#152）
+          <div
+            key={`depleted-${next?.revision}`}
+            className={`${styles.lap} ${styles.depleted}`}
+            aria-live="polite"
+            data-testid="match-depleted"
+          >
+            <p className={styles.lapTitle}>魔力が枯渇した</p>
+            <p className={styles.lapDetail}>
+              {receiverName(depleting.participant)}は拠点へ戻る
+            </p>
+          </div>
+        )}
+        {depleting?.phase === "recall" && (
+          // 枯渇したコマが、いたマスから拠点へ弧を描いて飛ぶ（game#152）
+          <FlyingCard
+            key={`recall-${next?.revision}`}
+            from={() => recallFrom.current}
+            to={() => depletedPieceOf(depleting.participant)}
+            durationMs={PIECE_RECALL_MS * factor}
+          >
+            <PlayerStandee
+              color={participantColor(depleting.participant)}
+              current={false}
+              beckon={false}
+            />
+          </FlyingCard>
+        )}
         {checkpointShown && (
           // チェックポイントを通った: 周回の札と同じ形・同じ大きさで、ボーナスと名札と同じ旗の並びを出す（game#142）
           <div
@@ -2356,6 +2624,110 @@ export function MatchScreenView({
             <p className={styles.spellEffectName}>{castShown.effect}</p>
           </div>
         )}
+        {relinquishSpark && (
+          <FlyingCard
+            key={relinquishSpark.key}
+            from={() => spotAnchor(relinquishSpark.from, "creature", 1)}
+            to={() =>
+              anchorOf(
+                document.querySelector(`[data-tag-of="${relinquishSpark.to}"]`),
+              )
+            }
+            // 段（gain）が終わると消えるので、少し早く着いて名札で光が止まるのを見せる
+            durationMs={SPARK_MS * cameraFactor * 0.8}
+          />
+        )}
+        {aftermathAt &&
+          aftermathPhase === "aftermath" &&
+          aftermathEffects.map((entry) => (
+            // 破壊されたときの効果: 倒れたマスが光り、効果の名前を出す（2026-11-29 オーナー。game#152）
+            <FlyingCard
+              key={`aftermath-${lastRevision}-${entry.owner}-${entry.effect}`}
+              from={() => spotAnchor(aftermathAt, "creature", 0.45)}
+              to={() => spotAnchor(aftermathAt, "creature", 0.45)}
+              durationMs={1}
+              scaled={false}
+            >
+              <span className={styles.aftermathLabel}>
+                効果「{EFFECT_LABELS[entry.effect]}」
+              </span>
+            </FlyingCard>
+          ))}
+        {aftermathAt &&
+          aftermathPhase === "aftermathFly" &&
+          aftermathFlights.map((entry) =>
+            entry.kind === "returned" ? (
+              // 破壊されて手札に戻る: カードが倒れたマスから持ち主の手札（ほかの人は名札の山札の所）へ飛ぶ
+              <FlyingCard
+                key={`aftermath-card-${lastRevision}-${entry.owner}-${entry.card.id}`}
+                face={cardFace(frameCardInput(entry.card))}
+                from={() => spotAnchor(aftermathAt, "creature", 0.45)}
+                to={() =>
+                  entry.owner === myIndex
+                    ? handAnchorOf(myIndex)
+                    : anchorOf(
+                        document.querySelector(
+                          `[data-deck-of="${entry.owner}"]`,
+                        ),
+                      )
+                }
+                durationMs={AFTERMATH_FLY_MS * cameraFactor * 0.8}
+              />
+            ) : entry.kind === "magic" ? (
+              // 破壊されて魔力を受け取る: 光の粒が倒れたマスから持ち主の名札へ飛ぶ（手放すときと同じ）
+              <FlyingCard
+                key={`aftermath-magic-${lastRevision}-${entry.owner}-${entry.magic}`}
+                from={() => spotAnchor(aftermathAt, "creature", 1)}
+                to={() =>
+                  anchorOf(
+                    document.querySelector(`[data-tag-of="${entry.owner}"]`),
+                  )
+                }
+                durationMs={AFTERMATH_FLY_MS * cameraFactor * 0.8}
+              />
+            ) : null,
+          )}
+        {cardPhase === "refill" &&
+          next?.__typename === "MatchDiscardPileShuffledEvent" && (
+            // 山札を作り直す: 中央の空の山札に、伏せたカードが 1 枚ずつ収まっていく（2026-11-29 オーナー。game#152）
+            <div
+              key={`refill-${next.revision}`}
+              className={styles.refill}
+              aria-hidden
+              data-testid="match-deck-refill"
+            >
+              <div className={styles.refillSlot} />
+              {Array.from({ length: 6 }, (_, order) => (
+                <div
+                  // 収まる順に並べるだけの飾り（中身の無い伏せ札）
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 中身の無い飾りで、順が変わらない
+                  key={order}
+                  className={styles.refillCard}
+                  style={{ "--order": order } as CSSProperties}
+                >
+                  <CardSleeve size="hand" label="伏せたカード" />
+                </div>
+              ))}
+            </div>
+          )}
+        {cardPhase === "stow" &&
+          next?.__typename === "MatchDiscardPileShuffledEvent" && (
+            // 収まった山札が、その人の名札の山札へ飛ぶ（当てると名札の山札の数が増える）
+            <FlyingCard
+              key={`stow-${next.revision}`}
+              from={castCenter}
+              to={() =>
+                anchorOf(
+                  document.querySelector(
+                    `[data-deck-of="${next.participant ?? 0}"]`,
+                  ),
+                )
+              }
+              durationMs={DECK_STOW_MS * factor}
+            >
+              <CardSleeve size="hand" label="伏せたカード" />
+            </FlyingCard>
+          )}
         {spark && (
           // スペルの効果: 光の粒が中央から名札・マスへ飛ぶ（game#131）
           <FlyingCard
@@ -2425,8 +2797,28 @@ export function MatchScreenView({
               attackerItem: itemCards?.attackerItem ?? null,
               defenderItem: itemCards?.defenderItem ?? null,
             }}
-            compact={picking}
             revealMs={BATTLE_ITEM_REVEAL_MS * cameraFactor}
+            mergeMs={BATTLE_ITEM_MERGE_MS * factor}
+            animate={motion !== "none"}
+            revealingDefender={defenderRevealed}
+            // 攻撃の場面で手前に出してカメラを寄せる側。次の攻撃の寄る段（close）に入るまでは直前に攻撃した側のまま（当てた後の
+            // ぶつかる動きの間に切り替えない）。攻める・守るは攻撃ごとに入れ替わる。結果が出たら、どちらも元の大きさに戻す
+            // （最後に攻撃した側を結果の間も手前に出したままにすると、反撃で終わった戦闘で守る側がずっと大きく見えた。2026-11-30 オーナー）
+            striker={
+              battle.result !== null
+                ? null
+                : next?.__typename === "MatchCreatureStruckEvent" &&
+                    (reachedBefore("close") || battle.strikes === 0)
+                  ? (next.striker ?? "ATTACKER")
+                  : battle.lastStriker
+            }
+            prelude={
+              reachedBefore("close")
+                ? "close"
+                : reachedBefore("merge")
+                  ? "merge"
+                  : null
+            }
           />
         )}
         {picking && (

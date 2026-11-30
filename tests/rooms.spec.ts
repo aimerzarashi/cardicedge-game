@@ -99,12 +99,12 @@ test("準備完了で始まった対戦は、始めの状態が対戦の画面�
     1,
   );
   // NPC が先の順番なら、開いた時点で NPC の番が済んでいる。始めの状態を確かめられるのは、まだ番が来ていないプレイヤーだけ。
-  // 山札の残りは、デッキの枚数から配った 5 枚を引いた数（火のデッキは 7 枚）
+  // 山札の残りは、デッキの枚数から配った 5 枚を引いた数（火のデッキは 10 枚）
   const player = participants.filter({ hasText: "プレイヤー" });
   const stats = player.getByTestId("participant-stats");
   await expect(stats).toContainText("魔力600");
   await expect(stats).toContainText("手札5");
-  await expect(stats).toContainText("山札2");
+  await expect(stats).toContainText("山札5");
   await expect(stats).toContainText("(0, 0)");
   // 手札は、対戦を始めたときに写した性能を出す（火のデッキは A（コスト 10・N）と B（コスト 20・S））
   await player.getByRole("button", { name: /^コマ \d・プレイヤー/ }).click();

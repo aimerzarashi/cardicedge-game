@@ -98,14 +98,19 @@ export async function decidePlayerSeat(page: Page) {
   await expect(seatItem(page, 0)).toContainText("デッキ: 火");
 }
 
-export async function decideNpcSeat(page: Page, index = 1) {
+// deck は NPC のデッキ（配置の場面を作るテストは、配置も侵略もできない「アイテムの NPC デッキ」を選ぶ。game#152）
+export async function decideNpcSeat(
+  page: Page,
+  index = 1,
+  deck = "火の NPC デッキ",
+) {
   await reloadUntilVisible(page, seatItem(page, index).getByLabel("アバター"));
   await seatItem(page, index)
     .getByLabel("アバター")
     .selectOption({ label: "炎の剣士" });
   await seatItem(page, index)
     .getByLabel("デッキ")
-    .selectOption({ label: "火の NPC デッキ" });
+    .selectOption({ label: deck });
   await seatItem(page, index)
     .getByLabel("思考パターン")
     .selectOption({ label: "侵略型" });
@@ -113,7 +118,7 @@ export async function decideNpcSeat(page: Page, index = 1) {
     .getByRole("button", { name: `席 ${index + 1} を決める` })
     .click();
   await expect(seatItem(page, index)).toContainText("アバター: 炎の剣士");
-  await expect(seatItem(page, index)).toContainText("デッキ: 火の NPC デッキ");
+  await expect(seatItem(page, index)).toContainText(`デッキ: ${deck}`);
   await expect(seatItem(page, index)).toContainText("思考パターン: 侵略型");
 }
 
@@ -196,7 +201,9 @@ export async function stepMatch(page: Page, until?: Locator) {
   const roll = c.action("サイコロを振る");
   const pass = c.action("何もしない");
   const payToll = c.action("通行料を払う");
-  const discarding = c.bubble.filter({ hasText: "手札を上限まで捨てる" });
+  const discarding = c.bubble.filter({
+    hasText: "手札が上限を超えたので、上限まで捨てる",
+  });
   const choosingTile = c.bubble.filter({ hasText: /マスを選ぶ/ });
   // 描画は 1 イベントずつ間を置くため、NPC の番が長いと既定の 5 秒では足りない
   const controls = c.confirm

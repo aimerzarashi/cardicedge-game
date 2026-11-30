@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { mergeShown, splitEvents } from "../match-events";
 import {
   applyEvent,
@@ -38,6 +38,7 @@ export function useMatchPlayback({
   paused = false,
   origin = null,
   seekTo = null,
+  scenario = null,
 }: {
   id: string;
   latest: MatchFrame;
@@ -59,6 +60,8 @@ export function useMatchPlayback({
   origin?: MatchFrame | null;
   // 開いたらこの版の状態へ飛んで止める（デバッグのページを、止めた時点の版で開いたとき。game#135）
   seekTo?: number | null;
+  // 演出の見本（デバッグの演出の再生。game#152）。渡すと core から読まず・購読せず、開いた後にこのイベントが届いたものとして再生する
+  scenario?: PlayEvent[] | null;
 }) {
   const router = useRouter();
   const [frame, setFrame] = useState(startFrom ?? latest);
@@ -71,8 +74,17 @@ export function useMatchPlayback({
   const [target, setTarget] = useState(0);
   const [fetched, setFetched] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [queue, setQueue] = useState<PlayEvent[]>([]);
-  const [shown, setShown] = useState<PlayEvent[]>([]);
+  const [queue, setQueue] = useState<PlayEvent[]>(() =>
+    (scenario ?? []).filter(
+      (event) => event.revision > (startFrom ?? latest).revision,
+    ),
+  );
+  // 見本は、開いた版までのイベントも、ふだん開いたときに読む履歴と同じく欄に入れる（再生はしない）
+  const [shown, setShown] = useState<PlayEvent[]>(() =>
+    (scenario ?? []).filter(
+      (event) => event.revision <= (startFrom ?? latest).revision,
+    ),
+  );
   // 直前に当てた出来事（対戦の画面のカメラが、何が起きたかで寄る・追うを決める）
   const [last, setLast] = useState<PlayEvent | null>(null);
   // last を当てる前のフレーム（対戦の画面が、通行料の名札の増減をカメラが引くまで前の値で出すため）
@@ -92,6 +104,7 @@ export function useMatchPlayback({
   const [stepping, setStepping] = useState(false);
 
   useEffect(() => {
+    if (scenario) return;
     const controller = new AbortController();
     watchProgress(
       id,
@@ -100,10 +113,11 @@ export function useMatchPlayback({
       setConnected,
     );
     return () => controller.abort();
-  }, [id]);
+  }, [id, scenario]);
 
   // Subscription で届いた版を読むので、Server Component の読み込みでは間に合わず、ここだけ effect で読む
   useEffect(() => {
+    if (scenario) return;
     const goal = Math.max(target, latest.revision, accepted + 1);
     if (loading || goal <= fetched) return;
     setLoading(true);
@@ -126,7 +140,16 @@ export function useMatchPlayback({
       setFetched(received.current);
       setLoading(false);
     }, retry);
-  }, [id, opened, target, latest.revision, accepted, fetched, loading]);
+  }, [
+    id,
+    opened,
+    target,
+    latest.revision,
+    accepted,
+    fetched,
+    loading,
+    scenario,
+  ]);
 
   // 次の出来事を当てる時刻（出来事ごとに 1 回だけ決める）。画面が描き直されるたびに待ちを測り直すと、演出で描き直しが続く間
   // （サイコロ・カメラ等）は待ちが延び続け、サイコロの後の最初の 1 歩が 5 秒以上遅れていた（2026-11-20）。
@@ -135,57 +158,55 @@ export function useMatchPlayback({
   // 直前の出来事を当てた時刻。見せる間（hold）はここから数える（届いた時刻から数えると、ずっと前に済んだ出来事（引いたカードを
   // 見せる 1.75 秒等）の見せる間を、自分が振った後にもう一度待ち、押してからサイコロが出るまで遅れていた。game#149）
   const appliedAt = useRef(0);
+  // 次の出来事の待ち（当てる前の間・見せる間）は、描くたびに数で求め、タイマーは次の出来事の版・待ちの長さ・止める状態が
+  // 変わったときだけ置き直す（待ちを返す関数を依存に入れると、対戦の画面が描き直すたびに作り直す関数なので、演出で描き直しが
+  // 続く間はタイマーが動く前に取り消され続けることがありえた。game#152）。当てる処理は、その時点の待ち行列とフレームを読む
+  const head = queue[0];
+  const halted = !head || paused || (debugging && debugPaused && !stepping);
+  const wait = head && !halted ? durationOf(head, frame, last) : null;
+  const applyHead = useEffectEvent((revision: number) => {
+    const next = queue[0];
+    if (!next || next.revision !== revision) return;
+    appliedAt.current = performance.now();
+    // 待ち行列とフレームは、当てる出来事の版で確かめて書き換える（先頭を外すだけ・必ず当てるだと、描き直しが重なって同じ
+    // 出来事のタイマーが 2 回動いたときに、2 回目が次の出来事を外して同じ出来事を当て直し、まとめて届いた最後の出来事を
+    // 落として再生が止まった。2026-11-28 に 4 回。game#153）
+    setQueue((current) =>
+      current.filter((event) => event.revision > next.revision),
+    );
+    setPrevious(frame);
+    setFrame((current) =>
+      current.revision >= next.revision
+        ? current
+        : resync && next.revision === resync.revision
+          ? resync
+          : applyEvent(current, next, base),
+    );
+    setLast(next);
+    setShown((current) => mergeShown(current, [next]));
+    setStepping(false);
+    if (queue.length === 1 && !scenario) {
+      router.refresh();
+    }
+  });
+  const headRevision = halted ? null : (head?.revision ?? null);
+  const lead = wait?.lead ?? 0;
+  const hold = wait?.hold ?? 0;
   useEffect(() => {
-    const head = queue[0];
-    if (!head || paused || (debugging && debugPaused && !stepping)) {
+    if (headRevision === null) {
       due.current = null;
       return;
     }
-    const { lead, hold } = durationOf(head, frame, last);
     const at = Math.max(performance.now(), appliedAt.current + hold) + lead;
-    if (due.current?.revision !== head.revision || at < due.current.at) {
-      due.current = { revision: head.revision, at };
+    if (due.current?.revision !== headRevision || at < due.current.at) {
+      due.current = { revision: headRevision, at };
     }
     const timer = setTimeout(
-      () => {
-        appliedAt.current = performance.now();
-        // 待ち行列とフレームは、当てる出来事の版で確かめて書き換える（先頭を外すだけ・必ず当てるだと、描き直しが重なって同じ
-        // 出来事のタイマーが 2 回動いたときに、2 回目が次の出来事を外して同じ出来事を当て直し、まとめて届いた最後の出来事を
-        // 落として再生が止まった。2026-11-28 に 4 回。game#153）
-        setQueue((current) =>
-          current.filter((event) => event.revision > head.revision),
-        );
-        setPrevious(frame);
-        setFrame((current) =>
-          current.revision >= head.revision
-            ? current
-            : resync && head.revision === resync.revision
-              ? resync
-              : applyEvent(current, head, base),
-        );
-        setLast(head);
-        setShown((current) => mergeShown(current, [head]));
-        setStepping(false);
-        if (queue.length === 1) {
-          router.refresh();
-        }
-      },
+      () => applyHead(headRevision),
       Math.max(0, due.current.at - performance.now()),
     );
     return () => clearTimeout(timer);
-  }, [
-    queue,
-    base,
-    router,
-    durationOf,
-    frame,
-    last,
-    resync,
-    paused,
-    debugging,
-    debugPaused,
-    stepping,
-  ]);
+  }, [headRevision, lead, hold]);
 
   // 受け取ったイベントのすべて（当てたものと、待ち行列のもの）を版の順に
   // （描き直すたびに並べ直すと、長い対戦（3,000 件超）で普段の再生も重くなるため、受け取ったものが変わったときだけ並べる）

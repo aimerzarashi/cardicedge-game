@@ -107,6 +107,7 @@
   border-radius: inherit;
   pointer-events: none;
   animation: currentRing 1.4s ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
 }
 @keyframes currentRing {
   0%,
@@ -405,6 +406,9 @@
 .hand {
   max-width: 100%;
   overflow-x: auto;
+  /* 横だけスクロールにする（auto のままだと縦もスクロールの対象になり、捨てて落ちるカードがはみ出して縦のスクロールバーが出た。
+     2026-11-29 オーナー。game#152）。落ちるカードは並びの下端で消えて見える */
+  overflow-y: hidden;
   padding: 16px 8px 4px;
   animation: slideUp 180ms ease-out both;
 }
@@ -659,6 +663,7 @@
   border: 1.5px solid var(--ink);
   border-radius: 2px;
   animation: fall linear infinite;
+  animation-play-state: var(--ambient-state, running);
 }
 @keyframes fall {
   0% {
@@ -1166,6 +1171,21 @@
 }
 
 /* 名札のスペルの印: 効いている間、名札の右上に小さな札で効き方と残りを出す */
+/* スペルの効果が切れるとき（game#152）: 縮みながら薄れて消える。長さは段の表の SPELL_MARK_FADE_MS に合わせる */
+.spellMark[data-fading="true"] {
+  animation: spellMarkFade 700ms ease-in forwards;
+}
+@keyframes spellMarkFade {
+  to {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spellMark[data-fading="true"] {
+    animation: none;
+  }
+}
 .spellMark {
   position: absolute;
   /* 今の番の honey の輪（.tag[data-current]::after。名札の後に描く）より手前に出す（輪が印にかぶって見えた。2026-11-25 オーナー。
@@ -1219,6 +1239,7 @@
   filter: drop-shadow(0 0 10px var(--honey))
     drop-shadow(0 0 22px color-mix(in srgb, var(--danger) 70%, transparent));
   animation: boltFlicker 120ms linear infinite alternate;
+  animation-play-state: var(--ambient-state, running);
 }
 @keyframes boltFlicker {
   from {
@@ -1401,4 +1422,103 @@
    ほぼ変わらない（2026-11-25 オーナー。game#148） */
 .screen[data-battle="true"] > fieldset * {
   animation-play-state: paused;
+}
+
+/* 魔力の枯渇（game#152）: 中央の札の縁と見出しを赤くし、枯渇した人の名札を赤く点滅させる */
+.depleted {
+  border-color: var(--danger);
+}
+.depleted .lapTitle {
+  color: var(--danger);
+}
+.tag[data-depleted="true"] {
+  animation: depletedFlash 350ms ease-in-out 4 alternate;
+}
+@keyframes depletedFlash {
+  from {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  to {
+    box-shadow: 0 0 0 4px var(--danger);
+    background: color-mix(in srgb, var(--danger) 18%, var(--paper-raised));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tag[data-depleted="true"] {
+    animation: none;
+    box-shadow: 0 0 0 4px var(--danger);
+  }
+}
+
+/* 破壊されたときの効果（game#152）: 倒れたマスの上に、光る札で効果の名前を出す */
+.aftermathLabel {
+  display: inline-block;
+  padding: 3px 8px;
+  white-space: nowrap;
+  font-weight: 800;
+  font-size: 14px;
+  background: var(--paper-raised);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 14px 6px color-mix(in srgb, var(--honey) 80%, transparent);
+  animation: aftermathGlow 900ms ease-out both;
+}
+@keyframes aftermathGlow {
+  0% {
+    scale: 0.6;
+    opacity: 0;
+  }
+  25% {
+    scale: 1.05;
+    opacity: 1;
+  }
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aftermathLabel {
+    animation: none;
+  }
+}
+
+/* 山札を作り直す（game#152）: 中央に空の山札の枠を出し、伏せたカードが上から 1 枚ずつ落ちて収まり、少しずつ積み上がる。
+   長さは段の表の DECK_REFILL_MS（1300ms）に収める */
+.refill {
+  position: fixed;
+  left: 50%;
+  top: 45%;
+  z-index: 8;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.refillSlot {
+  width: var(--card-width);
+  aspect-ratio: 5 / 7;
+  border: 2px dashed var(--ink-muted);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--paper) 70%, transparent);
+}
+.refillCard {
+  position: absolute;
+  inset: 0;
+  translate: 0 calc(var(--order) * -3px);
+  animation: refillCard 360ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
+  animation-delay: calc(var(--order) * 150ms);
+}
+@keyframes refillCard {
+  from {
+    opacity: 0;
+    transform: translateY(-120px) rotate(-10deg) scale(1.1);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .refillCard {
+    animation: none;
+  }
 }

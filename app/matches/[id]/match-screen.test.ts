@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { UNSELECTABLE_REASON_LABELS } from "../../messages.ts";
 import type { MatchFrame, PlayEvent } from "./match-frame.ts";
 import {
   afterStages,
   BATTLE_ITEM_REVEAL_MS,
   battleKey,
+  battleStartedIn,
   beforeStages,
   CAMERA_MOVE_MS,
   CARD_BURST_MS,
@@ -56,6 +58,7 @@ import {
   stepHeading,
   tileEffectKind,
   turnBubble,
+  unselectableReason,
 } from "./match-screen.ts";
 
 // 再生の 1 歩の待ち（当てる前の段と、直前の出来事を当てた後の段の和。motionParts）
@@ -310,6 +313,36 @@ describe("showsBattleResult", () => {
   });
 });
 
+describe("盤面で破壊されたときの効果", () => {
+  const destroyed = {
+    battle: null,
+    boardDestroyedAt: { x: 2, y: 0 },
+  } as unknown as MatchFrame;
+  const effect = {
+    __typename: "MatchDestructionCreatureEffectActivatedEvent",
+    revision: 10,
+  } as PlayEvent;
+  const returned = {
+    __typename: "MatchCardReturnedToHandEvent",
+    revision: 11,
+  } as PlayEvent;
+
+  it("board_destruction_effects_are_shown_at_the_destroyed_tile_before_they_apply", () => {
+    // 効果の名前の札（900）と、手札へ飛ぶカード（700）を当てる前に見せる（game#152）
+    assert.deepEqual(cardMotionPhases(effect, destroyed, 0), [
+      { phase: "aftermath", ms: 900 },
+    ]);
+    assert.deepEqual(cardMotionPhases(returned, destroyed, 0), [
+      { phase: "aftermathFly", ms: 700 },
+    ]);
+  });
+
+  it("battle_destruction_effects_wait_for_the_invasion_result", () => {
+    const inBattle = { ...destroyed, battle: {} } as unknown as MatchFrame;
+    assert.deepEqual(cardMotionPhases(effect, inBattle, 0), []);
+  });
+});
+
 describe("conquestShown", () => {
   const conquered = {
     battle: { highlight: { part: "result" }, result: "conquered" },
@@ -333,6 +366,24 @@ describe("conquestShown", () => {
     assert.equal(
       screenEventDurationMs(next, conquered, succeeded),
       1800 + 600 + 250 + 150 + 120 + 450 + 500 + 400 + 600,
+    );
+  });
+
+  it("destruction_effects_in_battle_are_shown_on_the_board_before_the_camera_pulls_back", () => {
+    // 戦闘の間に届いた「破壊されたとき」の効果は、奪う段の後・引く前に、光る札（900）と飛ぶ（700）の段で見せる（game#152）
+    const withAftermath = {
+      battle: {
+        highlight: { part: "result" },
+        result: "conquered",
+        aftermath: [
+          { kind: "effect", owner: 1, effect: "RETURN_TO_HAND_ON_DESTRUCTION" },
+          { kind: "returned", owner: 1, card: { name: "フェニックス" } },
+        ],
+      },
+    } as unknown as Parameters<typeof conquestShown>[1];
+    assert.equal(
+      screenEventDurationMs(next, withAftermath, succeeded),
+      1800 + 600 + 250 + 150 + 120 + 450 + 500 + 400 + 900 + 700 + 600,
     );
   });
 
@@ -691,7 +742,7 @@ describe("battleKey", () => {
 });
 
 describe("battle item reveal", () => {
-  it("next_battle_step_waits_until_items_are_revealed", () => {
+  it("next_battle_step_waits_until_the_attackers_item_is_revealed", () => {
     assert.equal(
       shownMs({
         __typename: "MatchBattleStartedEvent",
@@ -1022,6 +1073,57 @@ describe("othersHandPick", () => {
       0,
     );
     assert.deepEqual([...(exchange?.selectable ?? [])], [0, 2]);
+  });
+
+  it("unselectable_hands_get_the_reasons_the_event_carries", () => {
+    const pick = othersHandPick(
+      event({
+        __typename: "MatchCreaturePlacedEvent",
+        participant: 1,
+        handIndex: 0,
+        placeChoices: [0],
+        placeUnselectables: [
+          { handIndex: 1, reasons: ["NOT_CREATURE"] },
+          {
+            handIndex: 2,
+            reasons: ["INSUFFICIENT_MAGIC", "PLACEMENT_RESTRICTED"],
+          },
+        ],
+      }),
+      frame,
+      0,
+    );
+    assert.equal(pick?.reasons.get(1), UNSELECTABLE_REASON_LABELS.NOT_CREATURE);
+    assert.equal(
+      pick?.reasons.get(2),
+      `${UNSELECTABLE_REASON_LABELS.INSUFFICIENT_MAGIC}・${UNSELECTABLE_REASON_LABELS.PLACEMENT_RESTRICTED}`,
+    );
+  });
+
+  it("exchange_reasons_are_only_those_of_the_exchanged_territory", () => {
+    const pick = othersHandPick(
+      event({
+        __typename: "MatchCreatureExchangedEvent",
+        participant: 1,
+        handIndex: 0,
+        position: { x: 1, y: 0 },
+        exchangeChoices: [{ handIndex: 0 }],
+        exchangeUnselectables: [
+          { position: { x: 2, y: 0 }, handIndex: 1, reasons: ["NOT_CREATURE"] },
+          {
+            position: { x: 1, y: 0 },
+            handIndex: 1,
+            reasons: ["INSUFFICIENT_MAGIC"],
+          },
+        ],
+      }),
+      frame,
+      0,
+    );
+    assert.equal(
+      pick?.reasons.get(1),
+      UNSELECTABLE_REASON_LABELS.INSUFFICIENT_MAGIC,
+    );
   });
 
   it("discard_can_pick_any_card_in_the_hand", () => {
@@ -1451,5 +1553,73 @@ describe("debug log cursor", () => {
     const rows = debugLogRows(more, 71, 122);
     assert.equal(rows[0].revision, 122);
     assert.equal(rows.at(-1)?.revision, 71);
+  });
+});
+
+describe("battleStartedIn", () => {
+  const event = (revision: number, typename: string, extra = {}) =>
+    ({
+      __typename: typename,
+      revision,
+      changes: { totalMagics: [], territoryValues: [] },
+      ...extra,
+    }) as PlayEvent;
+  const events = [
+    event(10, "MatchTerritoryInvadedEvent"),
+    event(12, "MatchBattleStartedEvent", { attackerItem: { id: "a" } }),
+    event(20, "MatchTerritoryInvadedByMoveEvent"),
+    event(22, "MatchBattleStartedEvent", { attackerItem: { id: "b" } }),
+  ];
+
+  it("returns_the_battle_started_after_the_last_invasion", () => {
+    assert.equal(battleStartedIn(events, 15)?.revision, 12);
+    assert.equal(battleStartedIn(events, 30)?.revision, 22);
+  });
+
+  it("returns_null_before_the_battle_of_the_last_invasion_starts", () => {
+    assert.equal(battleStartedIn(events, 21), null);
+    assert.equal(battleStartedIn(events, 9), null);
+  });
+});
+
+describe("unselectableReason", () => {
+  const unselectables = {
+    placeUnselectables: [
+      {
+        handIndex: 1,
+        reasons: [
+          "INSUFFICIENT_MAGIC" as const,
+          "PLACEMENT_RESTRICTED" as const,
+        ],
+      },
+    ],
+    invadeUnselectables: [],
+    spellUnselectables: [{ handIndex: 0, reasons: ["NOT_SPELL" as const] }],
+    itemUnselectables: [],
+    exchangeUnselectables: [
+      { x: 2, y: 0, handIndex: 1, reasons: ["INSUFFICIENT_MAGIC" as const] },
+    ],
+  };
+
+  it("joins_every_reason_of_the_scene", () => {
+    assert.equal(
+      unselectableReason(unselectables, { kind: "place" }, 1),
+      "魔力不足・配置制限",
+    );
+    assert.equal(
+      unselectableReason(unselectables, { kind: "spell" }, 0),
+      "スペルでない",
+    );
+  });
+
+  it("exchange_reasons_are_per_territory", () => {
+    assert.equal(
+      unselectableReason(unselectables, { kind: "exchange", x: 2, y: 0 }, 1),
+      "魔力不足",
+    );
+    assert.equal(
+      unselectableReason(unselectables, { kind: "exchange", x: 3, y: 0 }, 1),
+      null,
+    );
   });
 });

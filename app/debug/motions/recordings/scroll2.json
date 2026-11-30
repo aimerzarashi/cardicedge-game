@@ -1,0 +1,2710 @@
+{
+  "board": "格子の盤",
+  "rules": {
+    "開始時の魔力": "600",
+    "目標の魔力": "4000",
+    "ラウンドの上限": "30"
+  },
+  "player": true,
+  "match": {
+    "__typename": "Match",
+    "id": "4413fae2-0753-465b-92fd-04094e3ed31d",
+    "roomId": "5b3c942d-5920-4113-8ad5-79c4edee4514",
+    "number": 1,
+    "revision": 108,
+    "round": 4,
+    "phase": "DRAWING",
+    "actionChoices": ["DRAW_CARD"],
+    "dice": null,
+    "remainingSteps": 0,
+    "pathChoices": [],
+    "pathStops": [],
+    "spellChoices": [],
+    "placeChoices": [],
+    "invadeChoices": [],
+    "itemChoices": [],
+    "creatureAsItemChoices": [],
+    "relinquishChoices": [],
+    "placeUnselectables": [],
+    "invadeUnselectables": [],
+    "spellUnselectables": [],
+    "itemUnselectables": [],
+    "exchangeUnselectables": [],
+    "moveChoices": [],
+    "lands": [
+      { "position": { "x": 1, "y": 0 }, "level": 1, "element": "FIRE" },
+      { "position": { "x": 2, "y": 0 }, "level": 1, "element": "FIRE" },
+      { "position": { "x": 3, "y": 0 }, "level": 1, "element": "FIRE" },
+      { "position": { "x": 4, "y": 0 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 5, "y": 0 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 6, "y": 0 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 7, "y": 0 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 0, "y": 1 }, "level": 1, "element": "FIRE" },
+      { "position": { "x": 1, "y": 1 }, "level": 1, "element": "FIRE" },
+      { "position": { "x": 2, "y": 1 }, "level": 1, "element": "FIRE" },
+      { "position": { "x": 3, "y": 1 }, "level": 1, "element": "FIRE" },
+      { "position": { "x": 4, "y": 1 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 5, "y": 1 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 6, "y": 1 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 7, "y": 1 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 0, "y": 2 }, "level": 1, "element": "FIRE" },
+      { "position": { "x": 1, "y": 2 }, "level": 1, "element": "FIRE" },
+      { "position": { "x": 3, "y": 2 }, "level": 1, "element": "FIRE" },
+      { "position": { "x": 4, "y": 2 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 5, "y": 2 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 6, "y": 2 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 7, "y": 2 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 0, "y": 3 }, "level": 1, "element": "FIRE" },
+      { "position": { "x": 1, "y": 3 }, "level": 1, "element": "FIRE" },
+      { "position": { "x": 2, "y": 3 }, "level": 1, "element": "FIRE" },
+      { "position": { "x": 3, "y": 3 }, "level": 1, "element": "FIRE" },
+      { "position": { "x": 4, "y": 3 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 5, "y": 3 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 6, "y": 3 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 7, "y": 3 }, "level": 1, "element": "WATER" },
+      { "position": { "x": 0, "y": 4 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 1, "y": 4 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 2, "y": 4 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 3, "y": 4 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 4, "y": 4 }, "level": 1, "element": "EARTH" },
+      { "position": { "x": 5, "y": 4 }, "level": 1, "element": "EARTH" },
+      { "position": { "x": 6, "y": 4 }, "level": 1, "element": "EARTH" },
+      { "position": { "x": 7, "y": 4 }, "level": 1, "element": "EARTH" },
+      { "position": { "x": 0, "y": 5 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 1, "y": 5 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 2, "y": 5 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 3, "y": 5 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 4, "y": 5 }, "level": 1, "element": "EARTH" },
+      { "position": { "x": 6, "y": 5 }, "level": 1, "element": "EARTH" },
+      { "position": { "x": 7, "y": 5 }, "level": 1, "element": "EARTH" },
+      { "position": { "x": 0, "y": 6 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 1, "y": 6 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 2, "y": 6 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 3, "y": 6 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 4, "y": 6 }, "level": 1, "element": "EARTH" },
+      { "position": { "x": 5, "y": 6 }, "level": 1, "element": "EARTH" },
+      { "position": { "x": 6, "y": 6 }, "level": 1, "element": "EARTH" },
+      { "position": { "x": 7, "y": 6 }, "level": 1, "element": "EARTH" },
+      { "position": { "x": 0, "y": 7 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 1, "y": 7 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 2, "y": 7 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 3, "y": 7 }, "level": 1, "element": "WIND" },
+      { "position": { "x": 4, "y": 7 }, "level": 1, "element": "EARTH" },
+      { "position": { "x": 5, "y": 7 }, "level": 1, "element": "EARTH" },
+      { "position": { "x": 6, "y": 7 }, "level": 1, "element": "EARTH" }
+    ],
+    "levelUpChoices": [],
+    "exchangeChoices": [],
+    "elementChangeChoices": [],
+    "invasion": null,
+    "territories": [
+      {
+        "position": { "x": 2, "y": 0 },
+        "owner": 2,
+        "chainCount": 2,
+        "value": 150,
+        "toll": 90,
+        "relinquishMagic": 120,
+        "creature": {
+          "id": 1,
+          "hitPoints": 30,
+          "card": {
+            "__typename": "CreatureCardInfo",
+            "id": "8ed30872-1e07-4a28-8229-8b1f4470c2bc",
+            "name": "タイガービートル",
+            "cost": 20,
+            "rarity": "NORMAL",
+            "elements": ["EARTH"],
+            "attack": 20,
+            "hitPoints": 30,
+            "itemRestrictions": ["SCROLL"],
+            "placementRestrictions": [],
+            "effects": []
+          }
+        }
+      },
+      {
+        "position": { "x": 3, "y": 4 },
+        "owner": 0,
+        "chainCount": 1,
+        "value": 100,
+        "toll": 60,
+        "relinquishMagic": 80,
+        "creature": {
+          "id": 3,
+          "hitPoints": 30,
+          "card": {
+            "__typename": "CreatureCardInfo",
+            "id": "c2342a2f-b448-4c1c-9997-af2eb3959b3a",
+            "name": "ウッドフォーク",
+            "cost": 50,
+            "rarity": "NORMAL",
+            "elements": ["EARTH"],
+            "attack": 30,
+            "hitPoints": 30,
+            "itemRestrictions": ["WEAPON"],
+            "placementRestrictions": [],
+            "effects": [
+              {
+                "__typename": "UseCreatureAsItemEffect",
+                "kind": "USE_CREATURE_AS_ITEM",
+                "elements": ["FIRE", "EARTH", "WATER", "WIND", "NEUTRAL"]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "position": { "x": 3, "y": 2 },
+        "owner": 2,
+        "chainCount": 2,
+        "value": 150,
+        "toll": 90,
+        "relinquishMagic": 120,
+        "creature": {
+          "id": 4,
+          "hitPoints": 20,
+          "card": {
+            "__typename": "CreatureCardInfo",
+            "id": "ab057958-8671-409b-bab2-2f6443b6c0d6",
+            "name": "ドラゴンフライ",
+            "cost": 20,
+            "rarity": "NORMAL",
+            "elements": ["FIRE"],
+            "attack": 30,
+            "hitPoints": 20,
+            "itemRestrictions": ["SCROLL"],
+            "placementRestrictions": [],
+            "effects": [
+              { "__typename": "StrikeFirstEffect", "kind": "STRIKE_FIRST" }
+            ]
+          }
+        }
+      },
+      {
+        "position": { "x": 6, "y": 7 },
+        "owner": 1,
+        "chainCount": 1,
+        "value": 100,
+        "toll": 60,
+        "relinquishMagic": 80,
+        "creature": {
+          "id": 5,
+          "hitPoints": 40,
+          "card": {
+            "__typename": "CreatureCardInfo",
+            "id": "0e7ca9d6-1786-4392-90c5-10dfaea6c08f",
+            "name": "ファイター",
+            "cost": 30,
+            "rarity": "NORMAL",
+            "elements": ["NEUTRAL"],
+            "attack": 40,
+            "hitPoints": 40,
+            "itemRestrictions": [],
+            "placementRestrictions": [],
+            "effects": []
+          }
+        }
+      }
+    ],
+    "outcome": null,
+    "rewardPacks": [],
+    "rules": {
+      "targetMagic": 4000,
+      "startingMagic": 600,
+      "lapBonus": 300,
+      "checkpointBonus": 100,
+      "roundLimit": 30,
+      "diceMin": 1,
+      "diceMax": 6,
+      "baseLandValue": 100,
+      "lapBonusPerTerritory": 20,
+      "maxHandCards": 6,
+      "startingHandCards": 5,
+      "tollPercentage": 60,
+      "relinquishPercentage": 80
+    },
+    "board": {
+      "width": 8,
+      "height": 8,
+      "tiles": [
+        { "__typename": "BaseTile", "x": 0, "y": 0 },
+        { "__typename": "LandTile", "x": 1, "y": 0, "element": "FIRE" },
+        { "__typename": "LandTile", "x": 2, "y": 0, "element": "FIRE" },
+        { "__typename": "LandTile", "x": 3, "y": 0, "element": "FIRE" },
+        { "__typename": "LandTile", "x": 4, "y": 0, "element": "WATER" },
+        { "__typename": "LandTile", "x": 5, "y": 0, "element": "WATER" },
+        { "__typename": "LandTile", "x": 6, "y": 0, "element": "WATER" },
+        { "__typename": "LandTile", "x": 7, "y": 0, "element": "WATER" },
+        { "__typename": "LandTile", "x": 0, "y": 1, "element": "FIRE" },
+        { "__typename": "LandTile", "x": 1, "y": 1, "element": "FIRE" },
+        { "__typename": "LandTile", "x": 2, "y": 1, "element": "FIRE" },
+        { "__typename": "LandTile", "x": 3, "y": 1, "element": "FIRE" },
+        { "__typename": "LandTile", "x": 4, "y": 1, "element": "WATER" },
+        { "__typename": "LandTile", "x": 5, "y": 1, "element": "WATER" },
+        { "__typename": "LandTile", "x": 6, "y": 1, "element": "WATER" },
+        { "__typename": "LandTile", "x": 7, "y": 1, "element": "WATER" },
+        { "__typename": "LandTile", "x": 0, "y": 2, "element": "FIRE" },
+        { "__typename": "LandTile", "x": 1, "y": 2, "element": "FIRE" },
+        { "__typename": "CheckpointTile", "x": 2, "y": 2 },
+        { "__typename": "LandTile", "x": 3, "y": 2, "element": "FIRE" },
+        { "__typename": "LandTile", "x": 4, "y": 2, "element": "WATER" },
+        { "__typename": "LandTile", "x": 5, "y": 2, "element": "WATER" },
+        { "__typename": "LandTile", "x": 6, "y": 2, "element": "WATER" },
+        { "__typename": "LandTile", "x": 7, "y": 2, "element": "WATER" },
+        { "__typename": "LandTile", "x": 0, "y": 3, "element": "FIRE" },
+        { "__typename": "LandTile", "x": 1, "y": 3, "element": "FIRE" },
+        { "__typename": "LandTile", "x": 2, "y": 3, "element": "FIRE" },
+        { "__typename": "LandTile", "x": 3, "y": 3, "element": "FIRE" },
+        { "__typename": "LandTile", "x": 4, "y": 3, "element": "WATER" },
+        { "__typename": "LandTile", "x": 5, "y": 3, "element": "WATER" },
+        { "__typename": "LandTile", "x": 6, "y": 3, "element": "WATER" },
+        { "__typename": "LandTile", "x": 7, "y": 3, "element": "WATER" },
+        { "__typename": "LandTile", "x": 0, "y": 4, "element": "WIND" },
+        { "__typename": "LandTile", "x": 1, "y": 4, "element": "WIND" },
+        { "__typename": "LandTile", "x": 2, "y": 4, "element": "WIND" },
+        { "__typename": "LandTile", "x": 3, "y": 4, "element": "WIND" },
+        { "__typename": "LandTile", "x": 4, "y": 4, "element": "EARTH" },
+        { "__typename": "LandTile", "x": 5, "y": 4, "element": "EARTH" },
+        { "__typename": "LandTile", "x": 6, "y": 4, "element": "EARTH" },
+        { "__typename": "LandTile", "x": 7, "y": 4, "element": "EARTH" },
+        { "__typename": "LandTile", "x": 0, "y": 5, "element": "WIND" },
+        { "__typename": "LandTile", "x": 1, "y": 5, "element": "WIND" },
+        { "__typename": "LandTile", "x": 2, "y": 5, "element": "WIND" },
+        { "__typename": "LandTile", "x": 3, "y": 5, "element": "WIND" },
+        { "__typename": "LandTile", "x": 4, "y": 5, "element": "EARTH" },
+        { "__typename": "CheckpointTile", "x": 5, "y": 5 },
+        { "__typename": "LandTile", "x": 6, "y": 5, "element": "EARTH" },
+        { "__typename": "LandTile", "x": 7, "y": 5, "element": "EARTH" },
+        { "__typename": "LandTile", "x": 0, "y": 6, "element": "WIND" },
+        { "__typename": "LandTile", "x": 1, "y": 6, "element": "WIND" },
+        { "__typename": "LandTile", "x": 2, "y": 6, "element": "WIND" },
+        { "__typename": "LandTile", "x": 3, "y": 6, "element": "WIND" },
+        { "__typename": "LandTile", "x": 4, "y": 6, "element": "EARTH" },
+        { "__typename": "LandTile", "x": 5, "y": 6, "element": "EARTH" },
+        { "__typename": "LandTile", "x": 6, "y": 6, "element": "EARTH" },
+        { "__typename": "LandTile", "x": 7, "y": 6, "element": "EARTH" },
+        { "__typename": "LandTile", "x": 0, "y": 7, "element": "WIND" },
+        { "__typename": "LandTile", "x": 1, "y": 7, "element": "WIND" },
+        { "__typename": "LandTile", "x": 2, "y": 7, "element": "WIND" },
+        { "__typename": "LandTile", "x": 3, "y": 7, "element": "WIND" },
+        { "__typename": "LandTile", "x": 4, "y": 7, "element": "EARTH" },
+        { "__typename": "LandTile", "x": 5, "y": 7, "element": "EARTH" },
+        { "__typename": "LandTile", "x": 6, "y": 7, "element": "EARTH" },
+        { "__typename": "CheckpointTile", "x": 7, "y": 7 }
+      ],
+      "pairs": []
+    },
+    "participants": [
+      {
+        "kind": "PLAYER",
+        "playerId": "2228c388-0412-4d50-b00c-f3098b330031",
+        "avatar": { "name": "確かめ役" },
+        "position": { "x": 3, "y": 4 },
+        "magic": 450,
+        "totalMagic": 550,
+        "hand": [
+          {
+            "__typename": "ItemCardInfo",
+            "id": "c692fc68-2108-4309-9ee4-7dafe8116c0d",
+            "name": "レザーアーマー",
+            "cost": 15,
+            "rarity": "NORMAL",
+            "category": "ARMOR",
+            "effects": [
+              {
+                "__typename": "HitPointsModifierEffect",
+                "kind": "HIT_POINTS_MODIFIER",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "__typename": "CreatureCardInfo",
+            "id": "20ff2726-ce76-4df1-824b-8571459a646a",
+            "name": "フェニックス",
+            "cost": 40,
+            "rarity": "NORMAL",
+            "elements": ["FIRE"],
+            "attack": 30,
+            "hitPoints": 30,
+            "itemRestrictions": ["SCROLL"],
+            "placementRestrictions": [],
+            "effects": [
+              {
+                "__typename": "ReturnToHandOnDestructionEffect",
+                "kind": "RETURN_TO_HAND_ON_DESTRUCTION",
+                "destructions": ["INVADING", "DEFENDING"]
+              }
+            ]
+          },
+          {
+            "__typename": "CreatureCardInfo",
+            "id": "7ae6ab1b-7899-4605-b067-49a7dfc1967a",
+            "name": "ウルフ",
+            "cost": 10,
+            "rarity": "NORMAL",
+            "elements": ["NEUTRAL"],
+            "attack": 20,
+            "hitPoints": 40,
+            "itemRestrictions": ["SCROLL"],
+            "placementRestrictions": [],
+            "effects": []
+          },
+          {
+            "__typename": "CreatureCardInfo",
+            "id": "7ae6ab1b-7899-4605-b067-49a7dfc1967a",
+            "name": "ウルフ",
+            "cost": 10,
+            "rarity": "NORMAL",
+            "elements": ["NEUTRAL"],
+            "attack": 20,
+            "hitPoints": 40,
+            "itemRestrictions": ["SCROLL"],
+            "placementRestrictions": [],
+            "effects": []
+          },
+          {
+            "__typename": "CreatureCardInfo",
+            "id": "3e61d1ef-56b5-45f7-85c0-72c45014e426",
+            "name": "ドワーフ",
+            "cost": 70,
+            "rarity": "NORMAL",
+            "elements": ["EARTH"],
+            "attack": 30,
+            "hitPoints": 50,
+            "itemRestrictions": [],
+            "placementRestrictions": [],
+            "effects": []
+          }
+        ],
+        "drawPileCount": 32,
+        "discardPile": [
+          {
+            "id": "ab057958-8671-409b-bab2-2f6443b6c0d6",
+            "name": "ドラゴンフライ"
+          },
+          {
+            "id": "c4e7f994-b64c-4373-bfaa-c0cdf3e531bb",
+            "name": "ストーンバレット"
+          }
+        ],
+        "lastingSpellEffect": null,
+        "turnOrder": 0,
+        "passedCheckpoints": [],
+        "laps": 0,
+        "rewardReceived": false,
+        "rewardCards": []
+      },
+      {
+        "kind": "NPC",
+        "playerId": null,
+        "avatar": { "name": "ゴリガン" },
+        "position": { "x": 6, "y": 7 },
+        "magic": 1060,
+        "totalMagic": 1160,
+        "hand": [
+          {
+            "__typename": "ItemCardInfo",
+            "id": "e1a79291-ac7e-4472-b553-0840dfa9259f",
+            "name": "ウォーハンマー",
+            "cost": 35,
+            "rarity": "NORMAL",
+            "category": "WEAPON",
+            "effects": [
+              {
+                "__typename": "AttackModifierEffect",
+                "kind": "ATTACK_MODIFIER",
+                "value": 45
+              }
+            ]
+          },
+          {
+            "__typename": "CreatureCardInfo",
+            "id": "20d6151f-e3cd-4482-887a-cc018f46ffcb",
+            "name": "ハーピー",
+            "cost": 50,
+            "rarity": "NORMAL",
+            "elements": ["WIND"],
+            "attack": 30,
+            "hitPoints": 30,
+            "itemRestrictions": [],
+            "placementRestrictions": [],
+            "effects": [
+              { "__typename": "StrikeFirstEffect", "kind": "STRIKE_FIRST" }
+            ]
+          },
+          {
+            "__typename": "CreatureCardInfo",
+            "id": "c21ffbe3-b41d-44d9-a15d-6eb1641254e8",
+            "name": "コーンフォーク",
+            "cost": 60,
+            "rarity": "NORMAL",
+            "elements": ["WIND"],
+            "attack": 30,
+            "hitPoints": 40,
+            "itemRestrictions": [],
+            "placementRestrictions": [],
+            "effects": [
+              {
+                "__typename": "GainMagicOnDestructionEffect",
+                "kind": "GAIN_MAGIC_ON_DESTRUCTION",
+                "destructions": ["INVADING", "DEFENDING", "BOARD"],
+                "amount": 200
+              }
+            ]
+          },
+          {
+            "__typename": "SpellCardInfo",
+            "id": "c44e5e3c-2f72-4a1b-80b6-061f5427b15e",
+            "name": "ホープ",
+            "cost": 40,
+            "rarity": "STRANGE",
+            "effect": { "__typename": "DrawCardsSpellEffect", "count": 2 }
+          }
+        ],
+        "drawPileCount": 32,
+        "discardPile": [
+          { "id": "a2ed28fa-e4fc-4f56-8b4d-da0ecddffa8d", "name": "マナ" },
+          {
+            "id": "c21ffbe3-b41d-44d9-a15d-6eb1641254e8",
+            "name": "コーンフォーク"
+          },
+          { "id": "8cec8022-913c-45fe-a83d-9660bf3b49fe", "name": "フライ" }
+        ],
+        "lastingSpellEffect": null,
+        "turnOrder": 2,
+        "passedCheckpoints": [
+          { "x": 2, "y": 2 },
+          { "x": 5, "y": 5 },
+          { "x": 7, "y": 7 }
+        ],
+        "laps": 0,
+        "rewardReceived": false,
+        "rewardCards": []
+      },
+      {
+        "kind": "NPC",
+        "playerId": null,
+        "avatar": { "name": "ゴリガン" },
+        "position": { "x": 3, "y": 2 },
+        "magic": 685,
+        "totalMagic": 985,
+        "hand": [
+          {
+            "__typename": "CreatureCardInfo",
+            "id": "4a430270-9ecb-4b5e-9520-1f890034ef06",
+            "name": "ストーンウォール",
+            "cost": 30,
+            "rarity": "NORMAL",
+            "elements": ["EARTH"],
+            "attack": 0,
+            "hitPoints": 60,
+            "itemRestrictions": ["ARMOR", "SCROLL"],
+            "placementRestrictions": [],
+            "effects": [
+              {
+                "__typename": "ForbidInvasionEffect",
+                "kind": "FORBID_INVASION"
+              },
+              {
+                "__typename": "ForbidMovementEffect",
+                "kind": "FORBID_MOVEMENT"
+              }
+            ]
+          },
+          {
+            "__typename": "CreatureCardInfo",
+            "id": "f5de8ef3-5d32-4fd4-9d38-0617e9f9f74a",
+            "name": "ピラーフレイム",
+            "cost": 30,
+            "rarity": "NORMAL",
+            "elements": ["FIRE"],
+            "attack": 30,
+            "hitPoints": 50,
+            "itemRestrictions": ["ARMOR", "SCROLL"],
+            "placementRestrictions": [],
+            "effects": [
+              {
+                "__typename": "ForbidInvasionEffect",
+                "kind": "FORBID_INVASION"
+              },
+              {
+                "__typename": "ForbidMovementEffect",
+                "kind": "FORBID_MOVEMENT"
+              }
+            ]
+          },
+          {
+            "__typename": "CreatureCardInfo",
+            "id": "61faf87f-7121-4d50-8304-3e0f1795d574",
+            "name": "ミノタウロス",
+            "cost": 60,
+            "rarity": "NORMAL",
+            "elements": ["FIRE"],
+            "attack": 40,
+            "hitPoints": 40,
+            "itemRestrictions": [],
+            "placementRestrictions": [],
+            "effects": []
+          },
+          {
+            "__typename": "CreatureCardInfo",
+            "id": "0e7ca9d6-1786-4392-90c5-10dfaea6c08f",
+            "name": "ファイター",
+            "cost": 30,
+            "rarity": "NORMAL",
+            "elements": ["NEUTRAL"],
+            "attack": 40,
+            "hitPoints": 40,
+            "itemRestrictions": [],
+            "placementRestrictions": [],
+            "effects": []
+          },
+          {
+            "__typename": "ItemCardInfo",
+            "id": "c4e7f994-b64c-4373-bfaa-c0cdf3e531bb",
+            "name": "ストーンバレット",
+            "cost": 30,
+            "rarity": "NORMAL",
+            "category": "SCROLL",
+            "effects": [
+              {
+                "__typename": "AttackOverrideEffect",
+                "kind": "ATTACK_OVERRIDE",
+                "minimum": 30,
+                "maximum": 30
+              },
+              {
+                "__typename": "IgnoreTerrainEffect",
+                "kind": "NULLIFY_OPPONENT_TERRAIN_EFFECT"
+              },
+              {
+                "__typename": "AttackMultiplierEffect",
+                "kind": "ATTACK_MULTIPLIER",
+                "percent": 150,
+                "constraints": [
+                  { "kind": "OPPONENT_CREATURE_ELEMENT", "elements": ["WIND"] }
+                ]
+              }
+            ]
+          }
+        ],
+        "drawPileCount": 32,
+        "discardPile": [
+          {
+            "id": "421a09b8-64f5-4add-aad9-7432a66c55da",
+            "name": "アイアンシールド"
+          }
+        ],
+        "lastingSpellEffect": null,
+        "turnOrder": 1,
+        "passedCheckpoints": [{ "x": 2, "y": 2 }],
+        "laps": 0,
+        "rewardReceived": false,
+        "rewardCards": []
+      }
+    ],
+    "currentParticipant": 0,
+    "awaitingParticipant": 0
+  },
+  "events": [
+    {
+      "__typename": "MatchCreatedEvent",
+      "revision": 1,
+      "changes": {
+        "phase": null,
+        "totalMagics": [
+          { "participant": 0, "totalMagic": 600 },
+          { "participant": 1, "totalMagic": 600 },
+          { "participant": 2, "totalMagic": 600 }
+        ],
+        "territoryValues": []
+      }
+    },
+    {
+      "__typename": "MatchTurnOrderDecidedEvent",
+      "revision": 2,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] },
+      "order": [0, 2, 1]
+    },
+    {
+      "__typename": "MatchDrawPilesShuffledEvent",
+      "revision": 3,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] }
+    },
+    {
+      "__typename": "MatchHandsDealtEvent",
+      "revision": 4,
+      "changes": {
+        "phase": "DRAWING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "cards": 5,
+      "hands": [
+        {
+          "participant": 0,
+          "cards": [
+            {
+              "__typename": "CreatureCardInfo",
+              "id": "7ae6ab1b-7899-4605-b067-49a7dfc1967a",
+              "name": "ウルフ",
+              "cost": 10,
+              "rarity": "NORMAL",
+              "elements": ["NEUTRAL"],
+              "attack": 20,
+              "hitPoints": 40,
+              "itemRestrictions": ["SCROLL"],
+              "placementRestrictions": [],
+              "effects": []
+            },
+            {
+              "__typename": "CreatureCardInfo",
+              "id": "ab057958-8671-409b-bab2-2f6443b6c0d6",
+              "name": "ドラゴンフライ",
+              "cost": 20,
+              "rarity": "NORMAL",
+              "elements": ["FIRE"],
+              "attack": 30,
+              "hitPoints": 20,
+              "itemRestrictions": ["SCROLL"],
+              "placementRestrictions": [],
+              "effects": [
+                { "__typename": "StrikeFirstEffect", "kind": "STRIKE_FIRST" }
+              ]
+            },
+            {
+              "__typename": "CreatureCardInfo",
+              "id": "c2342a2f-b448-4c1c-9997-af2eb3959b3a",
+              "name": "ウッドフォーク",
+              "cost": 50,
+              "rarity": "NORMAL",
+              "elements": ["EARTH"],
+              "attack": 30,
+              "hitPoints": 30,
+              "itemRestrictions": ["WEAPON"],
+              "placementRestrictions": [],
+              "effects": [
+                {
+                  "__typename": "UseCreatureAsItemEffect",
+                  "kind": "USE_CREATURE_AS_ITEM",
+                  "elements": ["FIRE", "EARTH", "WATER", "WIND", "NEUTRAL"]
+                }
+              ]
+            },
+            {
+              "__typename": "ItemCardInfo",
+              "id": "c692fc68-2108-4309-9ee4-7dafe8116c0d",
+              "name": "レザーアーマー",
+              "cost": 15,
+              "rarity": "NORMAL",
+              "category": "ARMOR",
+              "effects": [
+                {
+                  "__typename": "HitPointsModifierEffect",
+                  "kind": "HIT_POINTS_MODIFIER",
+                  "value": 25
+                }
+              ]
+            },
+            {
+              "__typename": "ItemCardInfo",
+              "id": "c4e7f994-b64c-4373-bfaa-c0cdf3e531bb",
+              "name": "ストーンバレット",
+              "cost": 30,
+              "rarity": "NORMAL",
+              "category": "SCROLL",
+              "effects": [
+                {
+                  "__typename": "AttackOverrideEffect",
+                  "kind": "ATTACK_OVERRIDE",
+                  "minimum": 30,
+                  "maximum": 30
+                },
+                {
+                  "__typename": "IgnoreTerrainEffect",
+                  "kind": "NULLIFY_OPPONENT_TERRAIN_EFFECT"
+                },
+                {
+                  "__typename": "AttackMultiplierEffect",
+                  "kind": "ATTACK_MULTIPLIER",
+                  "percent": 150,
+                  "constraints": [
+                    {
+                      "kind": "OPPONENT_CREATURE_ELEMENT",
+                      "elements": ["WIND"]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "participant": 1,
+          "cards": [
+            {
+              "__typename": "CreatureCardInfo",
+              "id": "c21ffbe3-b41d-44d9-a15d-6eb1641254e8",
+              "name": "コーンフォーク",
+              "cost": 60,
+              "rarity": "NORMAL",
+              "elements": ["WIND"],
+              "attack": 30,
+              "hitPoints": 40,
+              "itemRestrictions": [],
+              "placementRestrictions": [],
+              "effects": [
+                {
+                  "__typename": "GainMagicOnDestructionEffect",
+                  "kind": "GAIN_MAGIC_ON_DESTRUCTION",
+                  "destructions": ["INVADING", "DEFENDING", "BOARD"],
+                  "amount": 200
+                }
+              ]
+            },
+            {
+              "__typename": "ItemCardInfo",
+              "id": "e1a79291-ac7e-4472-b553-0840dfa9259f",
+              "name": "ウォーハンマー",
+              "cost": 35,
+              "rarity": "NORMAL",
+              "category": "WEAPON",
+              "effects": [
+                {
+                  "__typename": "AttackModifierEffect",
+                  "kind": "ATTACK_MODIFIER",
+                  "value": 45
+                }
+              ]
+            },
+            {
+              "__typename": "CreatureCardInfo",
+              "id": "20d6151f-e3cd-4482-887a-cc018f46ffcb",
+              "name": "ハーピー",
+              "cost": 50,
+              "rarity": "NORMAL",
+              "elements": ["WIND"],
+              "attack": 30,
+              "hitPoints": 30,
+              "itemRestrictions": [],
+              "placementRestrictions": [],
+              "effects": [
+                { "__typename": "StrikeFirstEffect", "kind": "STRIKE_FIRST" }
+              ]
+            },
+            {
+              "__typename": "CreatureCardInfo",
+              "id": "c21ffbe3-b41d-44d9-a15d-6eb1641254e8",
+              "name": "コーンフォーク",
+              "cost": 60,
+              "rarity": "NORMAL",
+              "elements": ["WIND"],
+              "attack": 30,
+              "hitPoints": 40,
+              "itemRestrictions": [],
+              "placementRestrictions": [],
+              "effects": [
+                {
+                  "__typename": "GainMagicOnDestructionEffect",
+                  "kind": "GAIN_MAGIC_ON_DESTRUCTION",
+                  "destructions": ["INVADING", "DEFENDING", "BOARD"],
+                  "amount": 200
+                }
+              ]
+            },
+            {
+              "__typename": "SpellCardInfo",
+              "id": "a2ed28fa-e4fc-4f56-8b4d-da0ecddffa8d",
+              "name": "マナ",
+              "cost": 0,
+              "rarity": "NORMAL",
+              "effect": { "__typename": "GainMagicSpellEffect", "perLap": 100 }
+            }
+          ]
+        },
+        {
+          "participant": 2,
+          "cards": [
+            {
+              "__typename": "CreatureCardInfo",
+              "id": "4a430270-9ecb-4b5e-9520-1f890034ef06",
+              "name": "ストーンウォール",
+              "cost": 30,
+              "rarity": "NORMAL",
+              "elements": ["EARTH"],
+              "attack": 0,
+              "hitPoints": 60,
+              "itemRestrictions": ["ARMOR", "SCROLL"],
+              "placementRestrictions": [],
+              "effects": [
+                {
+                  "__typename": "ForbidInvasionEffect",
+                  "kind": "FORBID_INVASION"
+                },
+                {
+                  "__typename": "ForbidMovementEffect",
+                  "kind": "FORBID_MOVEMENT"
+                }
+              ]
+            },
+            {
+              "__typename": "CreatureCardInfo",
+              "id": "f5de8ef3-5d32-4fd4-9d38-0617e9f9f74a",
+              "name": "ピラーフレイム",
+              "cost": 30,
+              "rarity": "NORMAL",
+              "elements": ["FIRE"],
+              "attack": 30,
+              "hitPoints": 50,
+              "itemRestrictions": ["ARMOR", "SCROLL"],
+              "placementRestrictions": [],
+              "effects": [
+                {
+                  "__typename": "ForbidInvasionEffect",
+                  "kind": "FORBID_INVASION"
+                },
+                {
+                  "__typename": "ForbidMovementEffect",
+                  "kind": "FORBID_MOVEMENT"
+                }
+              ]
+            },
+            {
+              "__typename": "CreatureCardInfo",
+              "id": "61faf87f-7121-4d50-8304-3e0f1795d574",
+              "name": "ミノタウロス",
+              "cost": 60,
+              "rarity": "NORMAL",
+              "elements": ["FIRE"],
+              "attack": 40,
+              "hitPoints": 40,
+              "itemRestrictions": [],
+              "placementRestrictions": [],
+              "effects": []
+            },
+            {
+              "__typename": "CreatureCardInfo",
+              "id": "8ed30872-1e07-4a28-8229-8b1f4470c2bc",
+              "name": "タイガービートル",
+              "cost": 20,
+              "rarity": "NORMAL",
+              "elements": ["EARTH"],
+              "attack": 20,
+              "hitPoints": 30,
+              "itemRestrictions": ["SCROLL"],
+              "placementRestrictions": [],
+              "effects": []
+            },
+            {
+              "__typename": "CreatureCardInfo",
+              "id": "ab057958-8671-409b-bab2-2f6443b6c0d6",
+              "name": "ドラゴンフライ",
+              "cost": 20,
+              "rarity": "NORMAL",
+              "elements": ["FIRE"],
+              "attack": 30,
+              "hitPoints": 20,
+              "itemRestrictions": ["SCROLL"],
+              "placementRestrictions": [],
+              "effects": [
+                { "__typename": "StrikeFirstEffect", "kind": "STRIKE_FIRST" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "__typename": "MatchCardDrawnEvent",
+      "revision": 5,
+      "changes": {
+        "phase": "ROLLING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "card": {
+        "__typename": "CreatureCardInfo",
+        "id": "20ff2726-ce76-4df1-824b-8571459a646a",
+        "name": "フェニックス",
+        "cost": 40,
+        "rarity": "NORMAL",
+        "elements": ["FIRE"],
+        "attack": 30,
+        "hitPoints": 30,
+        "itemRestrictions": ["SCROLL"],
+        "placementRestrictions": [],
+        "effects": [
+          {
+            "__typename": "ReturnToHandOnDestructionEffect",
+            "kind": "RETURN_TO_HAND_ON_DESTRUCTION",
+            "destructions": ["INVADING", "DEFENDING"]
+          }
+        ]
+      }
+    },
+    {
+      "__typename": "MatchDiceRolledEvent",
+      "revision": 6,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "value": 4,
+      "dice": [],
+      "spellEffect": null
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 7,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "to": { "x": 1, "y": 0 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 8,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "to": { "x": 1, "y": 1 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 9,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "to": { "x": 0, "y": 1 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 10,
+      "changes": {
+        "phase": "ENDING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "to": { "x": 0, "y": 0 }
+    },
+    {
+      "__typename": "MatchTurnEndedEvent",
+      "revision": 11,
+      "changes": {
+        "phase": "DRAWING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0
+    },
+    {
+      "__typename": "MatchCardDrawnEvent",
+      "revision": 12,
+      "changes": {
+        "phase": "ROLLING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 2,
+      "card": {
+        "__typename": "ItemCardInfo",
+        "id": "421a09b8-64f5-4add-aad9-7432a66c55da",
+        "name": "アイアンシールド",
+        "cost": 35,
+        "rarity": "NORMAL",
+        "category": "ARMOR",
+        "effects": [
+          {
+            "__typename": "HitPointsModifierEffect",
+            "kind": "HIT_POINTS_MODIFIER",
+            "value": 45
+          }
+        ]
+      }
+    },
+    {
+      "__typename": "MatchDiceRolledEvent",
+      "revision": 13,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 2,
+      "value": 1,
+      "dice": [],
+      "spellEffect": null
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 14,
+      "changes": {
+        "phase": "PLACING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 2,
+      "to": { "x": 1, "y": 0 }
+    },
+    {
+      "__typename": "MatchCreaturePlacedEvent",
+      "revision": 15,
+      "changes": {
+        "phase": "ENDING",
+        "totalMagics": [{ "participant": 2, "totalMagic": 680 }],
+        "territoryValues": [
+          {
+            "position": { "x": 1, "y": 0 },
+            "value": 100,
+            "toll": 60,
+            "level": 1,
+            "chainCount": 1,
+            "previousChainCount": null
+          }
+        ]
+      },
+      "participant": 2,
+      "placeChoices": [0, 1, 2, 3, 4],
+      "handIndex": 3,
+      "card": {
+        "__typename": "CreatureCardInfo",
+        "id": "8ed30872-1e07-4a28-8229-8b1f4470c2bc",
+        "name": "タイガービートル",
+        "cost": 20,
+        "rarity": "NORMAL",
+        "elements": ["EARTH"],
+        "attack": 20,
+        "hitPoints": 30,
+        "itemRestrictions": ["SCROLL"],
+        "placementRestrictions": [],
+        "effects": []
+      },
+      "creature": 1,
+      "position": { "x": 1, "y": 0 },
+      "cost": 20
+    },
+    {
+      "__typename": "MatchTurnEndedEvent",
+      "revision": 16,
+      "changes": {
+        "phase": "DRAWING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 2
+    },
+    {
+      "__typename": "MatchCardDrawnEvent",
+      "revision": 17,
+      "changes": {
+        "phase": "ROLLING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "card": {
+        "__typename": "CreatureCardInfo",
+        "id": "0e7ca9d6-1786-4392-90c5-10dfaea6c08f",
+        "name": "ファイター",
+        "cost": 30,
+        "rarity": "NORMAL",
+        "elements": ["NEUTRAL"],
+        "attack": 40,
+        "hitPoints": 40,
+        "itemRestrictions": [],
+        "placementRestrictions": [],
+        "effects": []
+      }
+    },
+    {
+      "__typename": "MatchSpellUsedEvent",
+      "revision": 18,
+      "changes": {
+        "phase": "ROLLING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "spellChoices": [{ "handIndex": 4 }],
+      "handIndex": 4,
+      "cost": 0,
+      "card": {
+        "__typename": "SpellCardInfo",
+        "id": "a2ed28fa-e4fc-4f56-8b4d-da0ecddffa8d",
+        "name": "マナ",
+        "cost": 0,
+        "rarity": "NORMAL"
+      }
+    },
+    {
+      "__typename": "MatchMagicGainedEvent",
+      "revision": 19,
+      "changes": {
+        "phase": "ROLLING",
+        "totalMagics": [{ "participant": 1, "totalMagic": 700 }],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "magic": 100,
+      "laps": 0,
+      "magicPerLap": 100
+    },
+    {
+      "__typename": "MatchDiceRolledEvent",
+      "revision": 20,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "value": 4,
+      "dice": [],
+      "spellEffect": null
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 21,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 0, "y": 1 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 22,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 1, "y": 1 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 23,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 2, "y": 1 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 24,
+      "changes": {
+        "phase": "ENDING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 2, "y": 2 }
+    },
+    {
+      "__typename": "MatchCheckpointPassedEvent",
+      "revision": 25,
+      "changes": {
+        "phase": "ENDING",
+        "totalMagics": [{ "participant": 1, "totalMagic": 800 }],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "checkpoint": { "x": 2, "y": 2 },
+      "magic": 100
+    },
+    {
+      "__typename": "MatchTurnEndedEvent",
+      "revision": 26,
+      "changes": {
+        "phase": "DRAWING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1
+    },
+    {
+      "__typename": "MatchCardDrawnEvent",
+      "revision": 27,
+      "changes": {
+        "phase": "ROLLING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "card": {
+        "__typename": "CreatureCardInfo",
+        "id": "7ae6ab1b-7899-4605-b067-49a7dfc1967a",
+        "name": "ウルフ",
+        "cost": 10,
+        "rarity": "NORMAL",
+        "elements": ["NEUTRAL"],
+        "attack": 20,
+        "hitPoints": 40,
+        "itemRestrictions": ["SCROLL"],
+        "placementRestrictions": [],
+        "effects": []
+      }
+    },
+    {
+      "__typename": "MatchDiceRolledEvent",
+      "revision": 28,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] },
+      "participant": 0,
+      "value": 5,
+      "dice": [],
+      "spellEffect": null
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 29,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "to": { "x": 1, "y": 0 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 30,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "to": { "x": 1, "y": 1 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 31,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "to": { "x": 0, "y": 1 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 32,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] },
+      "participant": 0,
+      "to": { "x": 0, "y": 0 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 33,
+      "changes": {
+        "phase": "INVADING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "to": { "x": 1, "y": 0 }
+    },
+    {
+      "__typename": "MatchTerritoryInvadedEvent",
+      "revision": 34,
+      "changes": {
+        "phase": "ATTACKING",
+        "totalMagics": [{ "participant": 0, "totalMagic": 590 }],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "invadeChoices": [0, 1, 2, 5, 6],
+      "handIndex": 0,
+      "card": {
+        "__typename": "CreatureCardInfo",
+        "id": "7ae6ab1b-7899-4605-b067-49a7dfc1967a",
+        "name": "ウルフ",
+        "cost": 10,
+        "rarity": "NORMAL",
+        "elements": ["NEUTRAL"],
+        "attack": 20,
+        "hitPoints": 40,
+        "itemRestrictions": ["SCROLL"],
+        "placementRestrictions": [],
+        "effects": []
+      },
+      "position": { "x": 1, "y": 0 },
+      "cost": 10,
+      "defendingCreatureCard": { "name": "タイガービートル" }
+    },
+    {
+      "__typename": "MatchItemSkippedEvent",
+      "revision": 35,
+      "changes": {
+        "phase": "DEFENDING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "itemChoices": [2],
+      "creatureAsItemChoices": []
+    },
+    {
+      "__typename": "MatchItemChoiceConcealedEvent",
+      "revision": 36,
+      "changes": {
+        "phase": "DEFENDING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 2
+    },
+    {
+      "__typename": "MatchBattleStartedEvent",
+      "revision": 37,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] },
+      "attacker": { "attack": 20, "hitPoints": 40 },
+      "defender": { "attack": 20, "hitPoints": 30 },
+      "attackerItem": null,
+      "defenderItem": {
+        "__typename": "ItemCardInfo",
+        "id": "421a09b8-64f5-4add-aad9-7432a66c55da",
+        "name": "アイアンシールド",
+        "cost": 35,
+        "rarity": "NORMAL",
+        "category": "ARMOR",
+        "effects": [
+          {
+            "__typename": "HitPointsModifierEffect",
+            "kind": "HIT_POINTS_MODIFIER",
+            "value": 45
+          }
+        ]
+      }
+    },
+    {
+      "__typename": "MatchItemUsedEvent",
+      "revision": 38,
+      "changes": {
+        "phase": null,
+        "totalMagics": [{ "participant": 2, "totalMagic": 645 }],
+        "territoryValues": []
+      },
+      "participant": 2,
+      "handIndex": 4,
+      "card": {
+        "__typename": "ItemCardInfo",
+        "id": "421a09b8-64f5-4add-aad9-7432a66c55da",
+        "name": "アイアンシールド",
+        "cost": 35,
+        "rarity": "NORMAL",
+        "category": "ARMOR",
+        "effects": [
+          {
+            "__typename": "HitPointsModifierEffect",
+            "kind": "HIT_POINTS_MODIFIER",
+            "value": 45
+          }
+        ]
+      },
+      "cost": 35
+    },
+    {
+      "__typename": "MatchBattleItemEffectActivatedEvent",
+      "revision": 39,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] },
+      "side": "DEFENDER",
+      "card": {
+        "__typename": "ItemCardInfo",
+        "id": "421a09b8-64f5-4add-aad9-7432a66c55da",
+        "name": "アイアンシールド",
+        "cost": 35,
+        "rarity": "NORMAL",
+        "category": "ARMOR",
+        "effects": [
+          {
+            "__typename": "HitPointsModifierEffect",
+            "kind": "HIT_POINTS_MODIFIER",
+            "value": 45
+          }
+        ]
+      },
+      "activatedEffect": {
+        "__typename": "HitPointsModifierEffect",
+        "kind": "HIT_POINTS_MODIFIER",
+        "value": 45
+      },
+      "opponentChange": null,
+      "change": {
+        "attackDelta": 0,
+        "hitPointsDelta": 45,
+        "attack": 20,
+        "hitPoints": 75
+      }
+    },
+    {
+      "__typename": "MatchCreatureStruckEvent",
+      "revision": 40,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] },
+      "striker": "ATTACKER",
+      "attack": 20,
+      "damage": 20,
+      "remainingHitPoints": 55
+    },
+    {
+      "__typename": "MatchCreatureStruckEvent",
+      "revision": 41,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] },
+      "striker": "DEFENDER",
+      "attack": 20,
+      "damage": 20,
+      "remainingHitPoints": 20
+    },
+    {
+      "__typename": "MatchInvasionFailedEvent",
+      "revision": 42,
+      "changes": {
+        "phase": "ENDING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "territoryHitPoints": 30,
+      "returnedTo": null,
+      "returnedHitPoints": null,
+      "position": { "x": 1, "y": 0 },
+      "card": {
+        "__typename": "CreatureCardInfo",
+        "id": "7ae6ab1b-7899-4605-b067-49a7dfc1967a",
+        "name": "ウルフ",
+        "cost": 10,
+        "rarity": "NORMAL",
+        "elements": ["NEUTRAL"],
+        "attack": 20,
+        "hitPoints": 40,
+        "itemRestrictions": ["SCROLL"],
+        "placementRestrictions": [],
+        "effects": []
+      },
+      "returnedToHand": true
+    },
+    {
+      "__typename": "MatchTollPaidEvent",
+      "revision": 43,
+      "changes": {
+        "phase": "ENDING",
+        "totalMagics": [
+          { "participant": 0, "totalMagic": 530 },
+          { "participant": 2, "totalMagic": 705 }
+        ],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "owner": 2,
+      "position": { "x": 1, "y": 0 },
+      "magic": 60
+    },
+    {
+      "__typename": "MatchHandLimitExceededEvent",
+      "revision": 44,
+      "changes": {
+        "phase": "DISCARDING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "handCount": 7,
+      "maxHandCards": 6
+    },
+    {
+      "__typename": "MatchCardDiscardedEvent",
+      "revision": 45,
+      "changes": {
+        "phase": "ENDING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "handIndex": 0,
+      "card": {
+        "__typename": "CreatureCardInfo",
+        "id": "ab057958-8671-409b-bab2-2f6443b6c0d6",
+        "name": "ドラゴンフライ",
+        "cost": 20,
+        "rarity": "NORMAL",
+        "elements": ["FIRE"],
+        "attack": 30,
+        "hitPoints": 20,
+        "itemRestrictions": ["SCROLL"],
+        "placementRestrictions": [],
+        "effects": [
+          { "__typename": "StrikeFirstEffect", "kind": "STRIKE_FIRST" }
+        ]
+      }
+    },
+    {
+      "__typename": "MatchTurnEndedEvent",
+      "revision": 46,
+      "changes": {
+        "phase": "DRAWING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0
+    },
+    {
+      "__typename": "MatchCardDrawnEvent",
+      "revision": 47,
+      "changes": {
+        "phase": "ROLLING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 2,
+      "card": {
+        "__typename": "CreatureCardInfo",
+        "id": "0e7ca9d6-1786-4392-90c5-10dfaea6c08f",
+        "name": "ファイター",
+        "cost": 30,
+        "rarity": "NORMAL",
+        "elements": ["NEUTRAL"],
+        "attack": 40,
+        "hitPoints": 40,
+        "itemRestrictions": [],
+        "placementRestrictions": [],
+        "effects": []
+      }
+    },
+    {
+      "__typename": "MatchDiceRolledEvent",
+      "revision": 48,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 2,
+      "value": 3,
+      "dice": [],
+      "spellEffect": null
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 49,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 2,
+      "to": { "x": 1, "y": 1 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 50,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 2,
+      "to": { "x": 2, "y": 1 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 51,
+      "changes": {
+        "phase": "TERRITORY_COMMANDING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 2,
+      "to": { "x": 2, "y": 2 }
+    },
+    {
+      "__typename": "MatchCheckpointPassedEvent",
+      "revision": 52,
+      "changes": {
+        "phase": "TERRITORY_COMMANDING",
+        "totalMagics": [{ "participant": 2, "totalMagic": 805 }],
+        "territoryValues": []
+      },
+      "participant": 2,
+      "checkpoint": { "x": 2, "y": 2 },
+      "magic": 100
+    },
+    {
+      "__typename": "MatchCreatureMovedEvent",
+      "revision": 53,
+      "changes": {
+        "phase": "ENDING",
+        "totalMagics": [],
+        "territoryValues": [
+          {
+            "position": { "x": 2, "y": 0 },
+            "value": 100,
+            "toll": 60,
+            "level": 1,
+            "chainCount": 1,
+            "previousChainCount": 1
+          }
+        ]
+      },
+      "participant": 2,
+      "from": { "x": 1, "y": 0 },
+      "to": { "x": 2, "y": 0 },
+      "creature": 1
+    },
+    {
+      "__typename": "MatchTurnEndedEvent",
+      "revision": 54,
+      "changes": {
+        "phase": "DRAWING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 2
+    },
+    {
+      "__typename": "MatchCardDrawnEvent",
+      "revision": 55,
+      "changes": {
+        "phase": "ROLLING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "card": {
+        "__typename": "SpellCardInfo",
+        "id": "c44e5e3c-2f72-4a1b-80b6-061f5427b15e",
+        "name": "ホープ",
+        "cost": 40,
+        "rarity": "STRANGE",
+        "effect": { "__typename": "DrawCardsSpellEffect", "count": 2 }
+      }
+    },
+    {
+      "__typename": "MatchDiceRolledEvent",
+      "revision": 56,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "value": 5,
+      "dice": [],
+      "spellEffect": null
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 57,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 1, "y": 2 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 58,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 1, "y": 3 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 59,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 2, "y": 3 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 60,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 3, "y": 3 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 61,
+      "changes": {
+        "phase": "PLACING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 3, "y": 4 }
+    },
+    {
+      "__typename": "MatchCreaturePlacedEvent",
+      "revision": 62,
+      "changes": {
+        "phase": "ENDING",
+        "totalMagics": [{ "participant": 1, "totalMagic": 840 }],
+        "territoryValues": [
+          {
+            "position": { "x": 3, "y": 4 },
+            "value": 100,
+            "toll": 60,
+            "level": 1,
+            "chainCount": 1,
+            "previousChainCount": null
+          }
+        ]
+      },
+      "participant": 1,
+      "placeChoices": [0, 2, 3, 4],
+      "handIndex": 0,
+      "card": {
+        "__typename": "CreatureCardInfo",
+        "id": "c21ffbe3-b41d-44d9-a15d-6eb1641254e8",
+        "name": "コーンフォーク",
+        "cost": 60,
+        "rarity": "NORMAL",
+        "elements": ["WIND"],
+        "attack": 30,
+        "hitPoints": 40,
+        "itemRestrictions": [],
+        "placementRestrictions": [],
+        "effects": [
+          {
+            "__typename": "GainMagicOnDestructionEffect",
+            "kind": "GAIN_MAGIC_ON_DESTRUCTION",
+            "destructions": ["INVADING", "DEFENDING", "BOARD"],
+            "amount": 200
+          }
+        ]
+      },
+      "creature": 2,
+      "position": { "x": 3, "y": 4 },
+      "cost": 60
+    },
+    {
+      "__typename": "MatchTurnEndedEvent",
+      "revision": 63,
+      "changes": {
+        "phase": "DRAWING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1
+    },
+    {
+      "__typename": "MatchCardDrawnEvent",
+      "revision": 64,
+      "changes": {
+        "phase": "ROLLING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "card": {
+        "__typename": "CreatureCardInfo",
+        "id": "3e61d1ef-56b5-45f7-85c0-72c45014e426",
+        "name": "ドワーフ",
+        "cost": 70,
+        "rarity": "NORMAL",
+        "elements": ["EARTH"],
+        "attack": 30,
+        "hitPoints": 50,
+        "itemRestrictions": [],
+        "placementRestrictions": [],
+        "effects": []
+      }
+    },
+    {
+      "__typename": "MatchDiceRolledEvent",
+      "revision": 65,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "value": 6,
+      "dice": [],
+      "spellEffect": null
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 66,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "to": { "x": 2, "y": 0 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 67,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "to": { "x": 3, "y": 0 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 68,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "to": { "x": 3, "y": 1 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 69,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "to": { "x": 3, "y": 2 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 70,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "to": { "x": 3, "y": 3 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 71,
+      "changes": {
+        "phase": "INVADING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "to": { "x": 3, "y": 4 }
+    },
+    {
+      "__typename": "MatchTerritoryInvadedEvent",
+      "revision": 72,
+      "changes": {
+        "phase": "ATTACKING",
+        "totalMagics": [{ "participant": 0, "totalMagic": 480 }],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "invadeChoices": [0, 3, 4, 5, 6],
+      "handIndex": 0,
+      "card": {
+        "__typename": "CreatureCardInfo",
+        "id": "c2342a2f-b448-4c1c-9997-af2eb3959b3a",
+        "name": "ウッドフォーク",
+        "cost": 50,
+        "rarity": "NORMAL",
+        "elements": ["EARTH"],
+        "attack": 30,
+        "hitPoints": 30,
+        "itemRestrictions": ["WEAPON"],
+        "placementRestrictions": [],
+        "effects": [
+          {
+            "__typename": "UseCreatureAsItemEffect",
+            "kind": "USE_CREATURE_AS_ITEM",
+            "elements": ["FIRE", "EARTH", "WATER", "WIND", "NEUTRAL"]
+          }
+        ]
+      },
+      "position": { "x": 3, "y": 4 },
+      "cost": 50,
+      "defendingCreatureCard": { "name": "コーンフォーク" }
+    },
+    {
+      "__typename": "MatchItemChosenEvent",
+      "revision": 73,
+      "changes": {
+        "phase": "DEFENDING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "itemChoices": [0, 1],
+      "creatureAsItemChoices": [2, 3, 4, 5],
+      "handIndex": 1,
+      "card": {
+        "__typename": "ItemCardInfo",
+        "id": "c4e7f994-b64c-4373-bfaa-c0cdf3e531bb",
+        "name": "ストーンバレット",
+        "cost": 30,
+        "rarity": "NORMAL",
+        "category": "SCROLL",
+        "effects": [
+          {
+            "__typename": "AttackOverrideEffect",
+            "kind": "ATTACK_OVERRIDE",
+            "minimum": 30,
+            "maximum": 30
+          },
+          {
+            "__typename": "IgnoreTerrainEffect",
+            "kind": "NULLIFY_OPPONENT_TERRAIN_EFFECT"
+          },
+          {
+            "__typename": "AttackMultiplierEffect",
+            "kind": "ATTACK_MULTIPLIER",
+            "percent": 150,
+            "constraints": [
+              { "kind": "OPPONENT_CREATURE_ELEMENT", "elements": ["WIND"] }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "__typename": "MatchItemChoiceConcealedEvent",
+      "revision": 74,
+      "changes": {
+        "phase": "DEFENDING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1
+    },
+    {
+      "__typename": "MatchBattleStartedEvent",
+      "revision": 75,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] },
+      "attacker": { "attack": 30, "hitPoints": 30 },
+      "defender": { "attack": 30, "hitPoints": 40 },
+      "attackerItem": {
+        "__typename": "ItemCardInfo",
+        "id": "c4e7f994-b64c-4373-bfaa-c0cdf3e531bb",
+        "name": "ストーンバレット",
+        "cost": 30,
+        "rarity": "NORMAL",
+        "category": "SCROLL",
+        "effects": [
+          {
+            "__typename": "AttackOverrideEffect",
+            "kind": "ATTACK_OVERRIDE",
+            "minimum": 30,
+            "maximum": 30
+          },
+          {
+            "__typename": "IgnoreTerrainEffect",
+            "kind": "NULLIFY_OPPONENT_TERRAIN_EFFECT"
+          },
+          {
+            "__typename": "AttackMultiplierEffect",
+            "kind": "ATTACK_MULTIPLIER",
+            "percent": 150,
+            "constraints": [
+              { "kind": "OPPONENT_CREATURE_ELEMENT", "elements": ["WIND"] }
+            ]
+          }
+        ]
+      },
+      "defenderItem": null
+    },
+    {
+      "__typename": "MatchItemUsedEvent",
+      "revision": 76,
+      "changes": {
+        "phase": null,
+        "totalMagics": [{ "participant": 0, "totalMagic": 450 }],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "handIndex": 1,
+      "card": {
+        "__typename": "ItemCardInfo",
+        "id": "c4e7f994-b64c-4373-bfaa-c0cdf3e531bb",
+        "name": "ストーンバレット",
+        "cost": 30,
+        "rarity": "NORMAL",
+        "category": "SCROLL",
+        "effects": [
+          {
+            "__typename": "AttackOverrideEffect",
+            "kind": "ATTACK_OVERRIDE",
+            "minimum": 30,
+            "maximum": 30
+          },
+          {
+            "__typename": "IgnoreTerrainEffect",
+            "kind": "NULLIFY_OPPONENT_TERRAIN_EFFECT"
+          },
+          {
+            "__typename": "AttackMultiplierEffect",
+            "kind": "ATTACK_MULTIPLIER",
+            "percent": 150,
+            "constraints": [
+              { "kind": "OPPONENT_CREATURE_ELEMENT", "elements": ["WIND"] }
+            ]
+          }
+        ]
+      },
+      "cost": 30
+    },
+    {
+      "__typename": "MatchBattleItemEffectActivatedEvent",
+      "revision": 77,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] },
+      "side": "ATTACKER",
+      "card": {
+        "__typename": "ItemCardInfo",
+        "id": "c4e7f994-b64c-4373-bfaa-c0cdf3e531bb",
+        "name": "ストーンバレット",
+        "cost": 30,
+        "rarity": "NORMAL",
+        "category": "SCROLL",
+        "effects": [
+          {
+            "__typename": "AttackOverrideEffect",
+            "kind": "ATTACK_OVERRIDE",
+            "minimum": 30,
+            "maximum": 30
+          },
+          {
+            "__typename": "IgnoreTerrainEffect",
+            "kind": "NULLIFY_OPPONENT_TERRAIN_EFFECT"
+          },
+          {
+            "__typename": "AttackMultiplierEffect",
+            "kind": "ATTACK_MULTIPLIER",
+            "percent": 150,
+            "constraints": [
+              { "kind": "OPPONENT_CREATURE_ELEMENT", "elements": ["WIND"] }
+            ]
+          }
+        ]
+      },
+      "activatedEffect": {
+        "__typename": "AttackOverrideEffect",
+        "kind": "ATTACK_OVERRIDE",
+        "minimum": 30,
+        "maximum": 30
+      },
+      "opponentChange": null,
+      "change": {
+        "attackDelta": 0,
+        "hitPointsDelta": 0,
+        "attack": 30,
+        "hitPoints": 30
+      }
+    },
+    {
+      "__typename": "MatchBattleTerrainEffectActivatedEvent",
+      "revision": 78,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] },
+      "side": "DEFENDER",
+      "element": "WIND",
+      "level": 1,
+      "bonusPerLevel": 10,
+      "change": {
+        "attackDelta": 0,
+        "hitPointsDelta": 10,
+        "attack": 30,
+        "hitPoints": 50
+      }
+    },
+    {
+      "__typename": "MatchBattleItemEffectActivatedEvent",
+      "revision": 79,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] },
+      "side": "ATTACKER",
+      "card": {
+        "__typename": "ItemCardInfo",
+        "id": "c4e7f994-b64c-4373-bfaa-c0cdf3e531bb",
+        "name": "ストーンバレット",
+        "cost": 30,
+        "rarity": "NORMAL",
+        "category": "SCROLL",
+        "effects": [
+          {
+            "__typename": "AttackOverrideEffect",
+            "kind": "ATTACK_OVERRIDE",
+            "minimum": 30,
+            "maximum": 30
+          },
+          {
+            "__typename": "IgnoreTerrainEffect",
+            "kind": "NULLIFY_OPPONENT_TERRAIN_EFFECT"
+          },
+          {
+            "__typename": "AttackMultiplierEffect",
+            "kind": "ATTACK_MULTIPLIER",
+            "percent": 150,
+            "constraints": [
+              { "kind": "OPPONENT_CREATURE_ELEMENT", "elements": ["WIND"] }
+            ]
+          }
+        ]
+      },
+      "activatedEffect": {
+        "__typename": "AttackMultiplierEffect",
+        "kind": "ATTACK_MULTIPLIER",
+        "percent": 150,
+        "constraints": [
+          { "kind": "OPPONENT_CREATURE_ELEMENT", "elements": ["WIND"] }
+        ]
+      },
+      "opponentChange": null,
+      "change": {
+        "attackDelta": 15,
+        "hitPointsDelta": 0,
+        "attack": 45,
+        "hitPoints": 30
+      }
+    },
+    {
+      "__typename": "MatchBattleItemEffectActivatedEvent",
+      "revision": 80,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] },
+      "side": "ATTACKER",
+      "card": {
+        "__typename": "ItemCardInfo",
+        "id": "c4e7f994-b64c-4373-bfaa-c0cdf3e531bb",
+        "name": "ストーンバレット",
+        "cost": 30,
+        "rarity": "NORMAL",
+        "category": "SCROLL",
+        "effects": [
+          {
+            "__typename": "AttackOverrideEffect",
+            "kind": "ATTACK_OVERRIDE",
+            "minimum": 30,
+            "maximum": 30
+          },
+          {
+            "__typename": "IgnoreTerrainEffect",
+            "kind": "NULLIFY_OPPONENT_TERRAIN_EFFECT"
+          },
+          {
+            "__typename": "AttackMultiplierEffect",
+            "kind": "ATTACK_MULTIPLIER",
+            "percent": 150,
+            "constraints": [
+              { "kind": "OPPONENT_CREATURE_ELEMENT", "elements": ["WIND"] }
+            ]
+          }
+        ]
+      },
+      "activatedEffect": {
+        "__typename": "IgnoreTerrainEffect",
+        "kind": "NULLIFY_OPPONENT_TERRAIN_EFFECT"
+      },
+      "opponentChange": {
+        "attackDelta": 0,
+        "hitPointsDelta": -10,
+        "attack": 30,
+        "hitPoints": 40
+      },
+      "change": null
+    },
+    {
+      "__typename": "MatchCreatureStruckEvent",
+      "revision": 81,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] },
+      "striker": "ATTACKER",
+      "attack": 45,
+      "damage": 45,
+      "remainingHitPoints": 0
+    },
+    {
+      "__typename": "MatchDefendingCreatureDestroyedEvent",
+      "revision": 82,
+      "changes": {
+        "phase": null,
+        "totalMagics": [{ "participant": 1, "totalMagic": 740 }],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "position": { "x": 3, "y": 4 },
+      "card": {
+        "__typename": "CreatureCardInfo",
+        "id": "c21ffbe3-b41d-44d9-a15d-6eb1641254e8",
+        "name": "コーンフォーク",
+        "cost": 60,
+        "rarity": "NORMAL"
+      }
+    },
+    {
+      "__typename": "MatchDestructionCreatureEffectActivatedEvent",
+      "revision": 83,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] },
+      "participant": 0,
+      "owner": 1,
+      "card": {
+        "__typename": "CreatureCardInfo",
+        "id": "c21ffbe3-b41d-44d9-a15d-6eb1641254e8",
+        "name": "コーンフォーク",
+        "cost": 60,
+        "rarity": "NORMAL",
+        "elements": ["WIND"],
+        "attack": 30,
+        "hitPoints": 40,
+        "itemRestrictions": [],
+        "placementRestrictions": [],
+        "effects": [
+          {
+            "__typename": "GainMagicOnDestructionEffect",
+            "kind": "GAIN_MAGIC_ON_DESTRUCTION",
+            "destructions": ["INVADING", "DEFENDING", "BOARD"],
+            "amount": 200
+          }
+        ]
+      },
+      "activatedEffect": {
+        "__typename": "GainMagicOnDestructionEffect",
+        "kind": "GAIN_MAGIC_ON_DESTRUCTION",
+        "amount": 200
+      }
+    },
+    {
+      "__typename": "MatchMagicReceivedEvent",
+      "revision": 84,
+      "changes": {
+        "phase": null,
+        "totalMagics": [{ "participant": 1, "totalMagic": 940 }],
+        "territoryValues": []
+      },
+      "participant": 0,
+      "owner": 1,
+      "magic": 200
+    },
+    {
+      "__typename": "MatchInvasionSucceededEvent",
+      "revision": 85,
+      "changes": {
+        "phase": "ENDING",
+        "totalMagics": [{ "participant": 0, "totalMagic": 550 }],
+        "territoryValues": [
+          {
+            "position": { "x": 3, "y": 4 },
+            "value": 100,
+            "toll": 60,
+            "level": 1,
+            "chainCount": 1,
+            "previousChainCount": null
+          }
+        ]
+      },
+      "participant": 0,
+      "position": { "x": 3, "y": 4 },
+      "creature": 3,
+      "territoryHitPoints": 30
+    },
+    {
+      "__typename": "MatchTurnEndedEvent",
+      "revision": 86,
+      "changes": {
+        "phase": "DRAWING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 0
+    },
+    {
+      "__typename": "MatchCardDrawnEvent",
+      "revision": 87,
+      "changes": {
+        "phase": "ROLLING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 2,
+      "card": {
+        "__typename": "ItemCardInfo",
+        "id": "c4e7f994-b64c-4373-bfaa-c0cdf3e531bb",
+        "name": "ストーンバレット",
+        "cost": 30,
+        "rarity": "NORMAL",
+        "category": "SCROLL",
+        "effects": [
+          {
+            "__typename": "AttackOverrideEffect",
+            "kind": "ATTACK_OVERRIDE",
+            "minimum": 30,
+            "maximum": 30
+          },
+          {
+            "__typename": "IgnoreTerrainEffect",
+            "kind": "NULLIFY_OPPONENT_TERRAIN_EFFECT"
+          },
+          {
+            "__typename": "AttackMultiplierEffect",
+            "kind": "ATTACK_MULTIPLIER",
+            "percent": 150,
+            "constraints": [
+              { "kind": "OPPONENT_CREATURE_ELEMENT", "elements": ["WIND"] }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "__typename": "MatchDiceRolledEvent",
+      "revision": 88,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 2,
+      "value": 1,
+      "dice": [],
+      "spellEffect": null
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 89,
+      "changes": {
+        "phase": "PLACING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 2,
+      "to": { "x": 3, "y": 2 }
+    },
+    {
+      "__typename": "MatchCreaturePlacedEvent",
+      "revision": 90,
+      "changes": {
+        "phase": "ENDING",
+        "totalMagics": [{ "participant": 2, "totalMagic": 985 }],
+        "territoryValues": [
+          {
+            "position": { "x": 2, "y": 0 },
+            "value": 150,
+            "toll": 90,
+            "level": 1,
+            "chainCount": 2,
+            "previousChainCount": 1
+          },
+          {
+            "position": { "x": 3, "y": 2 },
+            "value": 150,
+            "toll": 90,
+            "level": 1,
+            "chainCount": 2,
+            "previousChainCount": null
+          }
+        ]
+      },
+      "participant": 2,
+      "placeChoices": [0, 1, 2, 3, 4],
+      "handIndex": 3,
+      "card": {
+        "__typename": "CreatureCardInfo",
+        "id": "ab057958-8671-409b-bab2-2f6443b6c0d6",
+        "name": "ドラゴンフライ",
+        "cost": 20,
+        "rarity": "NORMAL",
+        "elements": ["FIRE"],
+        "attack": 30,
+        "hitPoints": 20,
+        "itemRestrictions": ["SCROLL"],
+        "placementRestrictions": [],
+        "effects": [
+          { "__typename": "StrikeFirstEffect", "kind": "STRIKE_FIRST" }
+        ]
+      },
+      "creature": 4,
+      "position": { "x": 3, "y": 2 },
+      "cost": 20
+    },
+    {
+      "__typename": "MatchTurnEndedEvent",
+      "revision": 91,
+      "changes": {
+        "phase": "DRAWING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 2
+    },
+    {
+      "__typename": "MatchCardDrawnEvent",
+      "revision": 92,
+      "changes": {
+        "phase": "ROLLING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "card": {
+        "__typename": "SpellCardInfo",
+        "id": "8cec8022-913c-45fe-a83d-9660bf3b49fe",
+        "name": "フライ",
+        "cost": 50,
+        "rarity": "STRANGE",
+        "effect": {
+          "__typename": "MultipleDiceSpellEffect",
+          "count": 2,
+          "turns": 1
+        }
+      }
+    },
+    {
+      "__typename": "MatchSpellUsedEvent",
+      "revision": 93,
+      "changes": {
+        "phase": "ROLLING",
+        "totalMagics": [{ "participant": 1, "totalMagic": 890 }],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "spellChoices": [{ "handIndex": 4 }, { "handIndex": 5 }],
+      "handIndex": 5,
+      "cost": 50,
+      "card": {
+        "__typename": "SpellCardInfo",
+        "id": "8cec8022-913c-45fe-a83d-9660bf3b49fe",
+        "name": "フライ",
+        "cost": 50,
+        "rarity": "STRANGE"
+      }
+    },
+    {
+      "__typename": "MatchSpellEffectStartedEvent",
+      "revision": 94,
+      "changes": {
+        "phase": "ROLLING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "target": 1,
+      "effect": {
+        "remainingTurns": 1,
+        "effect": {
+          "__typename": "MultipleDiceSpellEffect",
+          "count": 2,
+          "turns": 1
+        }
+      }
+    },
+    {
+      "__typename": "MatchDiceRolledEvent",
+      "revision": 95,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "value": 8,
+      "dice": [4, 4],
+      "spellEffect": {
+        "__typename": "MultipleDiceSpellEffect",
+        "count": 2,
+        "turns": 1
+      }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 96,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 4, "y": 4 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 97,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 5, "y": 4 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 98,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 5, "y": 5 }
+    },
+    {
+      "__typename": "MatchCheckpointPassedEvent",
+      "revision": 99,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [{ "participant": 1, "totalMagic": 990 }],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "checkpoint": { "x": 5, "y": 5 },
+      "magic": 100
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 100,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 6, "y": 5 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 101,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 7, "y": 5 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 102,
+      "changes": {
+        "phase": "CHOOSING_PATH",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 7, "y": 6 }
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 103,
+      "changes": { "phase": null, "totalMagics": [], "territoryValues": [] },
+      "participant": 1,
+      "to": { "x": 7, "y": 7 }
+    },
+    {
+      "__typename": "MatchCheckpointPassedEvent",
+      "revision": 104,
+      "changes": {
+        "phase": null,
+        "totalMagics": [{ "participant": 1, "totalMagic": 1090 }],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "checkpoint": { "x": 7, "y": 7 },
+      "magic": 100
+    },
+    {
+      "__typename": "MatchPieceMovedEvent",
+      "revision": 105,
+      "changes": {
+        "phase": "PLACING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1,
+      "to": { "x": 6, "y": 7 }
+    },
+    {
+      "__typename": "MatchCreaturePlacedEvent",
+      "revision": 106,
+      "changes": {
+        "phase": "ENDING",
+        "totalMagics": [{ "participant": 1, "totalMagic": 1160 }],
+        "territoryValues": [
+          {
+            "position": { "x": 6, "y": 7 },
+            "value": 100,
+            "toll": 60,
+            "level": 1,
+            "chainCount": 1,
+            "previousChainCount": null
+          }
+        ]
+      },
+      "participant": 1,
+      "placeChoices": [1, 2, 3],
+      "handIndex": 3,
+      "card": {
+        "__typename": "CreatureCardInfo",
+        "id": "0e7ca9d6-1786-4392-90c5-10dfaea6c08f",
+        "name": "ファイター",
+        "cost": 30,
+        "rarity": "NORMAL",
+        "elements": ["NEUTRAL"],
+        "attack": 40,
+        "hitPoints": 40,
+        "itemRestrictions": [],
+        "placementRestrictions": [],
+        "effects": []
+      },
+      "creature": 5,
+      "position": { "x": 6, "y": 7 },
+      "cost": 30
+    },
+    {
+      "__typename": "MatchSpellEffectEndedEvent",
+      "revision": 107,
+      "changes": {
+        "phase": "ENDING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1
+    },
+    {
+      "__typename": "MatchTurnEndedEvent",
+      "revision": 108,
+      "changes": {
+        "phase": "DRAWING",
+        "totalMagics": [],
+        "territoryValues": []
+      },
+      "participant": 1
+    }
+  ]
+}

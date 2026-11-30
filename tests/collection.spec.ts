@@ -1,8 +1,8 @@
 import { login, seedPlayer, signUpAndVerify } from "./account";
 import { expect, test } from "./fixtures";
 
-// マスタ（local/core-master/master.sql）のスターターデッキは 火（A 4・B 3）と 水（A 1・B 2・C 1・E 1・F 1・G 1）で、所持品はデッキを作れる枚数
-// （カードごとに多いほうの枚数。A 4・B 3・C 1・E 1・F 1・G 1。startergrant の collectionOf）。A・B・C はクリーチャーで、性能は
+// マスタ（local/core-master/master.sql）のスターターデッキは 火（A 5・B 5）と 水（A 2・B 3・C 2・E 1・F 1・G 1）で、所持品はデッキを作れる枚数
+// （カードごとに多いほうの枚数。A 5・B 5・C 2・E 1・F 1・G 1。startergrant の collectionOf）。A・B・C はクリーチャーで、性能は
 // A（10・N）・B（20・S）・C（30・R）。E・F・G はスペル（10・N。E はカードを 1 枚引く、F はサイコロの目を 6 に固定する（1 ターン）、G はクリーチャーに 20 ダメージ）
 
 test("スターターを受け取ると所持カードに枚数つきで出て、カードで見ると押して裏返せ、種類で絞れ、カード名から詳細へ移れる", async ({
@@ -23,13 +23,13 @@ test("スターターを受け取ると所持カードに枚数つきで出て�
   }).toPass({ timeout: 30_000 });
 
   await expect(rows.nth(0)).toHaveText(
-    /A\s*クリーチャー\s*10\s*N\s*火\s*10\s*10\s*4/,
+    /A\s*クリーチャー\s*10\s*N\s*火\s*10\s*10\s*5/,
   );
   await expect(rows.nth(1)).toHaveText(
-    /B\s*クリーチャー\s*20\s*S\s*水\s*20\s*30\s*3/,
+    /B\s*クリーチャー\s*20\s*S\s*水\s*20\s*30\s*5/,
   );
   await expect(rows.nth(2)).toHaveText(
-    /C\s*クリーチャー\s*30\s*R\s*火水\s*30\s*40\s*アイテム制限 防具・巻物／配置制限 風／侵略できない・移動できない・通行料の倍率 150%・後手\s*1/,
+    /C\s*クリーチャー\s*30\s*R\s*火水\s*30\s*40\s*アイテム制限 防具・巻物／配置制限 風／侵略できない・移動できない・通行料の倍率 150%・後手\s*2/,
   );
   await expect(rows.nth(3)).toHaveText(
     /E\s*スペル\s*10\s*N\s*—\s*—\s*—\s*カードを 1 枚引く\s*1/,

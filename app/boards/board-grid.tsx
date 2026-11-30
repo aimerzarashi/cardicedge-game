@@ -18,8 +18,13 @@ import {
   type Piece,
   type Position,
   pairLabel,
+  STANDEES,
+  standeeLift,
+  standeeOf,
   type TerritoryMark,
+  TILE_SPOTS,
   type Tile,
+  type TileSpot,
   tileAt,
   tileLabel,
 } from "./board-layout";
@@ -38,10 +43,11 @@ import {
   boardShortcut,
   centerOn,
   clamp,
+  fitView,
   initialView,
   LINK,
   type Size,
-  span,
+  spanCss,
   TILE,
   tracks,
   type View,
@@ -73,8 +79,9 @@ import { TileSample, TileSymbolMark } from "./tile-sample";
 
 // 拡大・縮小で新しい倍率へ動く時間（ms）。続けて回したときも、動いている途中から次へ向かう
 const ZOOM_DURATION = 200;
-// 対戦の画面（fill）の最初の倍率を、全体が収まる倍率から何段階縮小するか
-const FILL_SHRINK_STEPS = 2;
+// 対戦の画面（fill）の基準の倍率。盤面の大きさによらず、この倍率から始め、カメラの寄り引きもこれに掛ける（どの盤面でもマスと
+// 立ち絵が同じ大きさに映るように。2026-11-29 オーナー。マスが 48px のときのチュートリアルの盤面（5×6）と同じ映り方の値）
+const FILL_SCALE = 1.4;
 // 押してからこの距離（px）動いたらドラッグ
 const DRAG_THRESHOLD = 4;
 
@@ -99,7 +106,7 @@ export function BoardGrid({
   camera,
   cameraInset = { top: 0, right: 0, bottom: 0, left: 0 },
   tileEffect,
-  statsCycleMs,
+  cyclesStats = false,
   onInspect,
   onSelectableFocus,
   onSelectableHover,
@@ -147,9 +154,9 @@ export function BoardGrid({
   // マスの出来事の動き（対戦の画面）。key が変わるたびに 1 回出す。toll は駒から領地のクリーチャーへ硬貨が飛んで受け取る、
   // land は土地が光る（レベル・属性の変更）、creature は土地が光ってクリーチャーが起き上がり直す（交換・移動）
   tileEffect?: TileEffect | null;
-  // 領地の通行料と AT・HP の表示を、この間隔（ms）ごとに自動で切り替える（対戦の画面。game#125）。手で切り替えたら、そこから数え直す。
-  // ボードの詳細は領地が無いので渡さない
-  statsCycleMs?: number;
+  // 領地の札の通行料と AT・HP を、3 秒ごとに切り替える（対戦の画面。game#125）。切り替えは CSS だけで行う（board.module.css の
+  // statsCycle）。ボードの詳細は領地が無いので渡さない
+  cyclesStats?: boolean;
   // 領地にカーソルを合わせた・フォーカスを当てた（外したら null）。対戦の画面が右の欄にクリーチャーのカードの裏を出す（game#129）。
   // 渡すと、押せない領地のマスも aria-disabled にしてフォーカスを当てられるようにする（disabled ではフォーカスが当たらないため）
   onInspect?: (position: Position | null) => void;
@@ -161,12 +168,10 @@ export function BoardGrid({
   onSelectableHover?: (position: Position | null) => void;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
-  // 見るだけの切り替えなのでイベントにせず、ここで持つ（開き直すと通行料の表示に戻る）
-  const [showsStats, setShowsStats] = useState(false);
   // 見るだけの開閉なので、ここで持つ
   const [showsLegend, setShowsLegend] = useState(false);
   const [size, setSize] = useState<Size | null>(null);
-  // null の間は、ボード全体が枠に収まる大きさで中央に置く
+  // null の間は、最初の倍率（対戦の画面は基準の倍率、ほかは全体が収まる倍率）で中央に置く
   const [view, setView] = useState<View | null>(null);
   const [dims, setDims] = useState({ width, height });
   if (dims.width !== width || dims.height !== height) {
@@ -188,13 +193,20 @@ export function BoardGrid({
 
   // 対戦の画面（fill）は、全体が収まる倍率から 2 段階縮小した倍率で始める（重ねた名札・手札・操作に盤面の端が隠れないように。
   // 2026-11-20 オーナー）
-  const shrinkSteps = fill ? FILL_SHRINK_STEPS : 0;
-  const fitted = size ? initialView(size, width, height, shrinkSteps) : null;
+  const baseScale = fill ? FILL_SCALE : undefined;
+  const fitted = size ? initialView(size, width, height, baseScale) : null;
   const [cameraKey, setCameraKey] = useState<string | null>(null);
+  // 枠の大きさを測って、傾けた形で一度描いたか（測るまでは傾けずに平らに描いている）
+  const [shaped, setShaped] = useState(false);
+  if (size && !shaped) {
+    setShaped(true);
+  }
   if (camera && size && camera.key !== cameraKey) {
     setCameraKey(camera.key);
-    const start = initialView(size, width, height, shrinkSteps);
-    setAnimated(camera.durationMs ?? ZOOM_DURATION);
+    const start = initialView(size, width, height, baseScale);
+    // 枠の大きさを測るまでは傾けずに平らに描いているので、初めて形が決まるときは動かさない（動かすと、平らな盤面から斜め
+    // 見下ろしへ傾いていく途中が見えた。開いた直後にカメラが動く演出の見本で見つけた。game#152）
+    setAnimated(shaped ? (camera.durationMs ?? ZOOM_DURATION) : false);
     const visible = {
       width: Math.max(size.width - cameraInset.left - cameraInset.right, 1),
       height: Math.max(size.height - cameraInset.top - cameraInset.bottom, 1),
@@ -210,7 +222,6 @@ export function BoardGrid({
       y: centered.y + cameraInset.top,
     });
   }
-  const hasTerritories = territories !== undefined;
   const shown = view ?? fitted;
   const transform = shown
     ? `translate(${shown.x}px, ${shown.y}px) scale(${shown.scale}) scaleY(0.5) rotate(45deg)`
@@ -226,15 +237,6 @@ export function BoardGrid({
     // 動きなしで変わった（ドラッグ）ときは、外す印の transitionend が来ないので、ここで外す（ドラッグの間は dragging が付ける）
     setMoving(transitionMs > 0);
   }
-
-  // showsStats が変わるたびに数え直すので、間隔ではなく 1 回ずつのタイマーにする
-  useEffect(() => {
-    if (!statsCycleMs || !territories?.length) {
-      return;
-    }
-    const timer = setTimeout(() => setShowsStats(!showsStats), statsCycleMs);
-    return () => clearTimeout(timer);
-  }, [statsCycleMs, territories?.length, showsStats]);
 
   // ホイールの既定のスクロールを止めるには passive でない listener が要り、React の onWheel では付けられないため DOM に付ける
   useEffect(() => {
@@ -263,7 +265,7 @@ export function BoardGrid({
       setAnimated(ZOOM_DURATION);
       setView((current) =>
         zoomAt(
-          current ?? initialView(size, width, height, shrinkSteps),
+          current ?? initialView(size, width, height, baseScale),
           factor,
           event.clientX - rect.left,
           event.clientY - rect.top,
@@ -272,7 +274,7 @@ export function BoardGrid({
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [size, width, height, shrinkSteps]);
+  }, [size, width, height, baseScale]);
 
   useEffect(() => {
     if (!size) {
@@ -282,7 +284,7 @@ export function BoardGrid({
       setAnimated(ZOOM_DURATION);
       setView((current) =>
         zoomAt(
-          current ?? initialView(size, width, height, shrinkSteps),
+          current ?? initialView(size, width, height, baseScale),
           factor,
           size.width / 2,
           size.height / 2,
@@ -299,18 +301,13 @@ export function BoardGrid({
           break;
         case "fit":
           setAnimated(ZOOM_DURATION);
-          setView(null);
-          break;
-        case "toggleStats":
-          if (hasTerritories) {
-            setShowsStats((current) => !current);
-          }
+          setView(size ? fitView(size, width, height) : null);
           break;
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [size, width, height, hasTerritories, shrinkSteps]);
+  }, [size, width, height, baseScale]);
 
   function zoom(factor: number) {
     if (!size || !shown) {
@@ -399,6 +396,7 @@ export function BoardGrid({
     <fieldset
       aria-label="ボードの格子"
       className={fill ? styles.fillFieldset : undefined}
+      data-cycles-stats={cyclesStats || undefined}
       // 押せるマスが多いときは、光の強弱の幅を小さくする（盤面が光で埋まらないように）
       style={{ border: "none", margin: 0, padding: 0, minInlineSize: 0 }}
     >
@@ -428,23 +426,12 @@ export function BoardGrid({
           aria-keyshortcuts="0"
           onClick={() => {
             setAnimated(ZOOM_DURATION);
-            setView(null);
+            // 全体を表示は、基準の倍率でなく盤面の全体が収まる倍率にする
+            setView(size ? fitView(size, width, height) : null);
           }}
         >
           全体を表示
         </Button>
-        {/* ボードの詳細の画面には領地が無いので、対戦の画面にだけ出す */}
-        {territories && (
-          <Button
-            size="xs"
-            variant="default"
-            title="キー: T"
-            aria-keyshortcuts="t"
-            onClick={() => setShowsStats(!showsStats)}
-          >
-            {showsStats ? "通行料を表示" : "AT・HP を表示"}
-          </Button>
-        )}
         {legend === "toggle" && (
           <Button
             size="xs"
@@ -472,6 +459,7 @@ export function BoardGrid({
           }
         }}
         style={{
+          ...BOARD_CSS_VARS,
           // 枠の大きさが分かるまでは、収め方が決まらないため出さない
           visibility: shown ? "visible" : "hidden",
         }}
@@ -484,8 +472,8 @@ export function BoardGrid({
             display: "grid",
             gridTemplateColumns: tracks(width, TILE),
             gridTemplateRows: tracks(height, TILE),
-            width: span(width),
-            height: span(height),
+            width: spanCss(width),
+            height: spanCss(height),
             transformOrigin: "0 0",
             transition: transitionMs
               ? `transform ${transitionMs}ms ease-in-out`
@@ -517,7 +505,6 @@ export function BoardGrid({
             passing={passing}
             route={route}
             tileEffect={tileEffect}
-            showsStats={showsStats}
             fill={fill}
             onTile={onTile ? handleTile : undefined}
             onInspect={onInspect ? handleInspect : undefined}
@@ -537,21 +524,29 @@ export function BoardGrid({
 
 // プレイヤーの駒: 角丸の厚紙の立ち絵を、席の色の丸い台に立てる。今の番の人は台のまわりを honey の輪で囲む。
 // アバターの絵の値が core に無いので、仮の人の形を描く
-function PlayerStandee({
+export function PlayerStandee({
   color,
   current,
   beckon,
+  hidden = false,
+  label,
 }: {
   color: string;
   current: boolean;
   beckon: boolean;
+  hidden?: boolean;
+  // 対戦の画面の演出が、この駒の立ち位置を読むための印
+  label?: string;
 }) {
   return (
     <svg
       className={styles.standee}
+      data-standee="piece"
       data-beckon={beckon || undefined}
-      width="22"
-      height="34"
+      data-piece-of={label}
+      style={hidden ? { visibility: "hidden" } : undefined}
+      width={STANDEES.piece.width}
+      height={STANDEES.piece.height}
       viewBox="0 0 28 44"
       aria-hidden="true"
     >
@@ -607,8 +602,9 @@ function CreatureStandee({ color }: { color: string }) {
   return (
     <svg
       className={styles.standee}
-      width="24"
-      height="34"
+      data-standee="creature"
+      width={STANDEES.creature.width}
+      height={STANDEES.creature.height}
       viewBox="0 0 32 46"
       aria-hidden="true"
     >
@@ -654,6 +650,8 @@ export type TileEffect = {
   //   突進し、impact でぶつかって閃光とマスの揺れ、knock で守る立ち絵を回しながら吹き飛ばし、claim で今の持ち主の色の光の輪を
   //   足元から広げて色を移し、cheer で今の立ち絵が弾む
   // hit: ダメージのスペルが当たり、立ち絵が揺れて減った HP（amount）の数が浮かぶ（game#131）
+  // multiplier: 通行料の倍率が発動し、通行料の札に倍率（amount は %）の印を押す（game#152）
+  // heal: 周回回復で、立ち絵が緑に光って回復した HP（amount）の数が浮かぶ（hit と対の見せ方。2026-11-29 オーナー。game#152）
   // relinquish: 手放したマス（game#140）。当てた後のフレームには領地もレベルも無いので、手放す前の持ち主の色（color）と
   //   レベル（level）で描く。sink で立ち絵が沈んで消え、unstack で板が 1 枚ずつ外れ、drain で側面の色が抜け、gain で受け取った
   //   魔力（amount）が浮かぶ
@@ -669,6 +667,8 @@ export type TileEffect = {
     | "lift"
     | "fall"
     | "hit"
+    | "heal"
+    | "multiplier"
     | "conquest"
     | "relinquish"
     | "approach"
@@ -711,8 +711,56 @@ export type TileEffect = {
 };
 
 // 領地のクリーチャーの立ち絵を立てる場所（マスを回す前の割合）と、移動で侵略したクリーチャーが守る立ち絵の横に立つ場所（game#140）
-const TERRITORY_SPOT = { top: 50, left: 30 };
-const APPROACH_SPOT = { top: 25, left: 60 };
+const TERRITORY_SPOT = TILE_SPOTS.creature;
+// 同じ立ち位置に並べるコマの間隔（px。コマの幅から重ねる分を引いた分。コマの倍率は CSS で掛ける）
+const PIECE_PITCH = STANDEES.piece.width - STANDEES.piece.overlap;
+
+// 立ち位置の割合（CSS）。spotStyle と同じく、演出の一覧の立ち位置のページの上書きを受ける
+function spotPercent(spot: TileSpot, axis: "top" | "left"): string {
+  return `var(--spot-${spot}-${axis}, ${TILE_SPOTS[spot][axis]}%)`;
+}
+
+// 盤面の大きさと立ち絵の定義を CSS へ渡す（board.module.css は px を書かずにこれを読む。倍率は --creature-k・--piece-k で、
+// 演出の一覧の立ち位置のページが --creature-scale・--piece-scale で上書きできる）
+const BOARD_CSS_VARS = {
+  "--tile": `${TILE}px`,
+  "--creature-w": `${STANDEES.creature.width}px`,
+  "--creature-h": `${STANDEES.creature.height}px`,
+  "--creature-scale-default": STANDEES.creature.scale,
+  "--piece-w": `${STANDEES.piece.width}px`,
+  "--piece-h": `${STANDEES.piece.height}px`,
+  "--piece-scale-default": STANDEES.piece.scale,
+} as CSSProperties;
+const DEFENDER_SPOT = TILE_SPOTS.defender;
+const APPROACH_SPOT = TILE_SPOTS.approach;
+
+// 立ち位置に置く要素の位置。演出（対戦の画面）は data-spot の付いた要素の位置を読み、自分では計算しない
+function spotStyle(
+  spot: TileSpot,
+  lift = true,
+  // 立ち位置から画面の横へずらす量（px。同じ立ち位置に並べるコマ）
+  across = 0,
+): CSSProperties {
+  const { top, left } = TILE_SPOTS[spot];
+  // 演出の一覧の立ち位置のページが、案を見比べるために CSS の変数で上書きする（ふだんは定義の値）。立ち絵の大きさを変えたら、
+  // 足元を合わせる量も同じ倍率にする
+  const kind = standeeOf(spot);
+  const scale = kind === "piece" ? "var(--piece-k)" : "var(--creature-k)";
+  // マスは回してつぶしてあるので、画面の真上へ L ずらすには、マスの座標で上にも左にも L×√2 の余白を付ける。画面の横へ X ずらすには、
+  // 左に X/√2・上に −X/√2
+  const lifted = lift ? -standeeLift(kind) * Math.SQRT2 : 0;
+  const side = across / Math.SQRT2;
+  return {
+    top: `var(--spot-${spot}-top, ${top}%)`,
+    left: `var(--spot-${spot}-left, ${left}%)`,
+    ...(lift || across !== 0
+      ? {
+          marginTop: `calc((${lifted}px - ${side}px) * ${scale})`,
+          marginLeft: `calc((${lifted}px + ${side}px) * ${scale})`,
+        }
+      : {}),
+  };
+}
 
 // 渡す値が変わらないマスは描き直さない（盤面のマスはループで作るので、React Compiler だけでは描き直しを飛ばせず、大きい盤面で駒が
 // 1 歩進むたびに全部のマスを描き直してかくついた。2026-11-24 オーナー）
@@ -722,7 +770,6 @@ const TileButton = memo(function TileButton({
   pair,
   pieces,
   territory,
-  showsStats,
   landLevel,
   previewed,
   selected,
@@ -741,7 +788,6 @@ const TileButton = memo(function TileButton({
   pair: PairLabel | undefined;
   pieces: Piece[];
   territory: TerritoryMark | undefined;
-  showsStats: boolean;
   landLevel: number;
   previewed: boolean;
   selected: boolean;
@@ -760,6 +806,7 @@ const TileButton = memo(function TileButton({
   const heading = pieces.find((piece) => piece.heading)?.heading;
   const risen = effect?.kind === "creature" ? effect.key : undefined;
   const hit = effect?.kind === "hit" ? effect : undefined;
+  const heal = effect?.kind === "heal" ? effect : undefined;
   // 奪ったマスの段（game#140）。吹き飛ばし終えるまではマスを守った側の色で描き、攻めた立ち絵は守る立ち絵の横から突進する
   const conquest = effect?.kind === "conquest" ? effect : undefined;
   const stage = conquest?.stage;
@@ -797,6 +844,8 @@ const TileButton = memo(function TileButton({
   const falling = effect?.kind === "fall" || stage === "knock";
   const relinquish = effect?.kind === "relinquish" ? effect : undefined;
   const approach = effect?.kind === "approach" ? effect : undefined;
+  // 侵略の間は、守る立ち絵を守る側の戦闘の立ち位置に立て、攻める立ち絵と対峙させる
+  const defending = approach !== undefined;
   // 守った側が勝ったとき、守る立ち絵（このマスの領地）が攻めた側へ踏み込む（game#140）
   const countering =
     approach?.stage === "counter" || approach?.stage === "impact";
@@ -902,20 +951,31 @@ const TileButton = memo(function TileButton({
           <TileSymbolMark symbol={symbol} />
         </span>
       )}
+      {/* 立ち位置の印（見えない。足元の所。まだ立っていないマスでも、配置のカード・ダメージの矢が立ち位置を的にできるように。
+          演出の一覧の立ち位置のページでは点で見せる） */}
+      {(Object.keys(TILE_SPOTS) as TileSpot[]).map((spot) => (
+        <span
+          key={spot}
+          aria-hidden
+          data-spot-mark={spot}
+          className={styles.cornerUpright}
+          style={spotStyle(spot, false)}
+        />
+      ))}
       {territory && (
         // 領地のクリーチャーの立ち絵は、マスの中央の少し左（回す前の左下寄り）に立てる
         <span
           aria-hidden
           data-testid="territory"
           className={`${styles.cornerUpright}${conquerorShift ? ` ${conquerorShift}` : ""}${approach?.stage === "counter" ? ` ${styles.counterIn}` : ""}`}
+          data-spot={defending ? "defender" : "creature"}
           style={{
-            top: "50%",
-            left: "30%",
-            marginTop: -14,
+            ...spotStyle(defending ? "defender" : "creature"),
+            // 奪った後の攻めた立ち絵は creature に置いて横（approach）へずらし、押し返す守る立ち絵は defender から横へ踏み込む
             ...((conquest || countering) &&
               ({
-                "--beside-x": `${((APPROACH_SPOT.left - TERRITORY_SPOT.left) / 100) * TILE}px`,
-                "--beside-y": `${((APPROACH_SPOT.top - TERRITORY_SPOT.top) / 100) * TILE}px`,
+                "--beside-x": `${((APPROACH_SPOT.left - (defending ? DEFENDER_SPOT : TERRITORY_SPOT).left) / 100) * TILE}px`,
+                "--beside-y": `${((APPROACH_SPOT.top - (defending ? DEFENDER_SPOT : TERRITORY_SPOT).top) / 100) * TILE}px`,
                 "--counter-ms": `${approach?.counterMs ?? 150}ms`,
                 translate:
                   approach?.stage === "impact"
@@ -935,6 +995,7 @@ const TileButton = memo(function TileButton({
                 tollTaken ??
                 risen ??
                 hit?.key ??
+                heal?.key ??
                 (conquerorMotion && `${stage}-${conquest?.key}`) ??
                 "still"
               }
@@ -945,15 +1006,28 @@ const TileButton = memo(function TileButton({
                     ? styles.rise
                     : hit
                       ? styles.hit
-                      : countering
-                        ? styles.counterLean
-                        : conquerorMotion
+                      : heal
+                        ? styles.heal
+                        : countering
+                          ? styles.counterLean
+                          : conquerorMotion
               }
               style={{ display: "block" }}
             >
               <CreatureStandee color={territory.color} />
             </span>
           </span>
+          {heal && (
+            // 周回回復: 立ち絵の頭の上に「HP +10」を出す（立ち絵から離れて浮かぶと、どのクリーチャーが回復したのか分かりにくかった。
+            // 2026-11-29 オーナー）
+            <span
+              key={`heal-${heal.key}`}
+              data-testid="tile-heal"
+              className={styles.healLabel}
+            >
+              HP +{heal.amount ?? 0}
+            </span>
+          )}
         </span>
       )}
       {hit && (
@@ -979,6 +1053,18 @@ const TileButton = memo(function TileButton({
           -{hit.amount ?? 0}
         </span>
       )}
+      {territory && effect?.kind === "multiplier" && (
+        // 通行料の倍率: 通行料の札の上に、倍率の印を押す
+        <span
+          key={`multiplier-${effect.key}`}
+          aria-hidden
+          data-testid="tile-multiplier"
+          className={`${styles.cornerUpright} ${styles.multiplierStamp}`}
+          style={{ ...spotStyle("toll", false), zIndex: 4 }}
+        >
+          ×{(effect.amount ?? 100) / 100}
+        </span>
+      )}
       {conquest?.stage === "claim" && (
         // 奪ったマス: 今の持ち主の色の光の輪が足元から広がる（game#137）
         <span
@@ -988,6 +1074,9 @@ const TileButton = memo(function TileButton({
           style={
             {
               "--claim-color": territory?.color ?? "var(--honey)",
+              // 輪はクリーチャーの足元（立ち位置）から広がる（game#152）
+              "--claim-x": spotPercent("creature", "left"),
+              "--claim-y": spotPercent("creature", "top"),
               animationDuration: `${conquest.claimMs ?? 500}ms`,
             } as CSSProperties
           }
@@ -1002,9 +1091,8 @@ const TileButton = memo(function TileButton({
           className={`${styles.cornerUpright} ${styles.fallen}${stage === "knock" ? ` ${styles.knockAway}` : ""}`}
           style={
             {
-              top: "50%",
-              left: "30%",
-              marginTop: -14,
+              // 侵略で倒された守る立ち絵は、対峙していた所（defender）から倒れる。ダメージのスペルはふだんの所から
+              ...spotStyle(effect?.kind === "fall" ? "creature" : "defender"),
               "--fall-ms": `${fall.fallMs ?? 600}ms`,
             } as CSSProperties
           }
@@ -1031,6 +1119,7 @@ const TileButton = memo(function TileButton({
           key={`approach-${approach.key}-${approach.stage}`}
           aria-hidden
           data-testid="approach"
+          data-spot="approach"
           className={`${styles.cornerUpright} ${styles.fallen} ${
             approach.stage === "leap"
               ? styles.leapIn
@@ -1042,9 +1131,7 @@ const TileButton = memo(function TileButton({
           }`}
           style={
             {
-              top: `${APPROACH_SPOT.top}%`,
-              left: `${APPROACH_SPOT.left}%`,
-              marginTop: -14,
+              ...spotStyle("approach"),
               ...(approach.from && {
                 "--leap-x": `${(approach.from.x - position.x) * (TILE + LINK) + ((TERRITORY_SPOT.left - APPROACH_SPOT.left) / 100) * TILE}px`,
                 "--leap-y": `${(approach.from.y - position.y) * (TILE + LINK) + ((TERRITORY_SPOT.top - APPROACH_SPOT.top) / 100) * TILE}px`,
@@ -1092,7 +1179,7 @@ const TileButton = memo(function TileButton({
           key={`sink-${relinquish.key}`}
           aria-hidden
           className={`${styles.cornerUpright} ${styles.fallen}`}
-          style={{ top: "50%", left: "30%", marginTop: -14 }}
+          style={spotStyle("creature")}
         >
           <span
             className={styles.sink}
@@ -1107,18 +1194,6 @@ const TileButton = memo(function TileButton({
           </span>
         </span>
       )}
-      {relinquish?.stage === "gain" && (
-        // 手放して受け取った魔力: マスから浮かんで消える。名札の数はこのときに動く（game#140）
-        <span
-          key={`gain-${relinquish.key}`}
-          aria-hidden
-          data-testid="tile-magic"
-          className={`${styles.upright} ${styles.damage} ${styles.gain}`}
-          style={{ animationDuration: `${relinquish.gainMs ?? 900}ms` }}
-        >
-          +{relinquish.amount ?? 0}
-        </span>
-      )}
       {effect && (effect.kind === "land" || effect.kind === "creature") && (
         // 領地コマンドの的になったマス: 光の輪が広がる
         <span
@@ -1130,7 +1205,20 @@ const TileButton = memo(function TileButton({
       {territory && tollTaken && (
         // 通行料の硬貨: 駒の頭の上から、弧を描いて領地のクリーチャーへ飛ぶ（デザインシステムの Motion「通行料」）。
         // 3 枚では目立たなかったので 5 枚にし、飛び終わる時刻が変わらないよう間を詰めた（2026-11-21 オーナー。game#125）
-        <span key={`coins-${tollTaken}`} aria-hidden className={styles.coins}>
+        // 飛ぶのは今の番の人のコマの立ち位置から領地のクリーチャーの立ち位置へ（どちらも定義から渡す。game#152）
+        <span
+          key={`coins-${tollTaken}`}
+          aria-hidden
+          className={styles.coins}
+          style={
+            {
+              "--coin-from-top": spotPercent("piece", "top"),
+              "--coin-from-left": spotPercent("piece", "left"),
+              "--coin-to-top": spotPercent("creature", "top"),
+              "--coin-to-left": spotPercent("creature", "left"),
+            } as CSSProperties
+          }
+        >
           {[0, 1, 2, 3, 4].map((index) => (
             <span
               key={index}
@@ -1144,13 +1232,33 @@ const TileButton = memo(function TileButton({
         // 通行料（または AT・HP）は、立ち絵が真ん中を隠すため、マスの手前（回す前の右下の角）の紙の札で出す。立ち絵より手前に描く
         <span
           aria-hidden
-          data-testid={showsStats ? "territory-stats" : "territory-toll"}
+          data-testid="territory-toll"
           className={`${styles.cornerUpright} ${styles.toll}`}
-          style={{ top: "100%", left: "100%", zIndex: 2 }}
+          style={{ ...spotStyle("toll", false), zIndex: 2 }}
         >
-          {showsStats
-            ? `⚔${territory.attack} ♡${territory.hitPoints}`
-            : territory.toll}
+          {heal ? (
+            // 周回回復の間は AT・HP を出し、HP を回復前の値から数え上げる（札が緑に光る。2026-11-29 オーナー）
+            <span className={styles.healStats}>
+              ⚔{territory.attack} ♡
+              <span
+                className={styles.healCount}
+                style={
+                  {
+                    "--hp-from": territory.hitPoints - (heal.amount ?? 0),
+                    "--hp-to": territory.hitPoints,
+                  } as CSSProperties
+                }
+              />
+            </span>
+          ) : (
+            // 通行料と AT・HP を同じ所に重ね、盤面の --stats-phase で片方だけ見せる（札の幅は長い方にそろう）
+            <span className={styles.tollCycle}>
+              <span className={styles.tollValue}>{territory.toll}</span>
+              <span className={styles.statsValue}>
+                ⚔{territory.attack} ♡{territory.hitPoints}
+              </span>
+            </span>
+          )}
         </span>
       )}
       {heading && (
@@ -1172,24 +1280,35 @@ const TileButton = memo(function TileButton({
           <HeadingChevrons />
         </span>
       )}
-      {pieces.length > 0 && (
-        // プレイヤーの駒は、マスの中央の少し右（回す前の右上寄り）に立てる。同じマスの人は左右に少しずつずらして並べる
-        <span
-          aria-hidden
-          data-testid="piece"
-          className={`${styles.cornerUpright} ${styles.pieces}`}
-          style={{ top: "30%", left: "50%", marginTop: -14, zIndex: 1 }}
-        >
-          {pieces.map((piece) => (
+      {pieces.map((piece) => {
+        // 今の番の人のコマは piece、ほかの人は others の立ち位置から横に詰めて並べる（重ねる分を引いた間隔）。コマごとに要素を分け、
+        // 番が替わったら立ち位置の間を動かす（2026-11-29 オーナー「一気に変わるのではなく、アニメーションで」）
+        const others = pieces.filter((candidate) => !candidate.current);
+        const index = others.indexOf(piece);
+        const across =
+          index < 0 ? 0 : (index - (others.length - 1) / 2) * PIECE_PITCH;
+        return (
+          <span
+            key={piece.label}
+            aria-hidden
+            data-testid="piece"
+            className={`${styles.cornerUpright} ${styles.pieceSlot}`}
+            data-spot={piece.current ? "piece" : "others"}
+            style={{
+              ...spotStyle(piece.current ? "piece" : "others", true, across),
+              zIndex: piece.current ? 2 : 1,
+            }}
+          >
             <PlayerStandee
-              key={piece.label}
               color={piece.color ?? "var(--piece-fallback)"}
               current={piece.current ?? false}
               beckon={piece.beckon ?? false}
+              hidden={piece.hidden ?? false}
+              label={piece.label}
             />
-          ))}
-        </span>
-      )}
+          </span>
+        );
+      })}
     </button>
   );
 });
@@ -1227,7 +1346,6 @@ type BoardCellsProps = {
   passing: Position[];
   route: Position[];
   tileEffect?: TileEffect | null;
-  showsStats: boolean;
   fill: boolean;
   onTile?: (position: Position) => void;
   onInspect?: (position: Position | null) => void;
@@ -1254,7 +1372,6 @@ const BoardCells = memo(function BoardCells({
   passing,
   route,
   tileEffect,
-  showsStats,
   fill,
   onTile,
   onInspect,
@@ -1292,7 +1409,6 @@ const BoardCells = memo(function BoardCells({
               territory={territories?.find(
                 (territory) => territory.x === x && territory.y === y,
               )}
-              showsStats={showsStats}
               landLevel={
                 landLevels.find((land) => land.x === x && land.y === y)
                   ?.level ?? 1
