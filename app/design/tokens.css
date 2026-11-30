@@ -67,17 +67,17 @@
   --stroke-ink: 2px;
   --stroke-board: 4px;
   /* type */
-  --font-display: var(--font-yusei-magic), "Yusei Magic", "M PLUS Rounded 1c", sans-serif;
+  --font-display: var(--font-m-plus-rounded), "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", sans-serif;
   --font-sans: var(--font-m-plus-rounded), "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", sans-serif;
   --text-title-size: 40px;
   --text-title-line-height: 1.2;
-  --text-title-weight: 400;
+  --text-title-weight: 800;
   --text-heading-1-size: 28px;
   --text-heading-1-line-height: 1.4;
-  --text-heading-1-weight: 400;
+  --text-heading-1-weight: 800;
   --text-heading-2-size: 22px;
   --text-heading-2-line-height: 1.4;
-  --text-heading-2-weight: 400;
+  --text-heading-2-weight: 800;
   --text-body-size: 16px;
   --text-body-line-height: 1.7;
   --text-body-weight: 400;

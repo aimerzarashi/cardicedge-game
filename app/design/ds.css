@@ -147,6 +147,7 @@
 }
 .ds-on .ds-modal-title {
   font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
   font-size: var(--text-heading-2-size);
 }
 

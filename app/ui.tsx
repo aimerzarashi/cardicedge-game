@@ -18,12 +18,15 @@ import type { ComponentProps, ReactNode } from "react";
 export function PageShell({
   title,
   titleTestId,
+  titleAside,
   links,
   size = "lg",
   children,
 }: {
   title: ReactNode;
   titleTestId?: string;
+  // 題名のすぐ隣に置くもの（題名を変えるボタン等。対象の近くに置く。2026-11-30 オーナー）。題名の文字には含めない
+  titleAside?: ReactNode;
   links?: ReactNode;
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   children?: ReactNode;
@@ -31,9 +34,18 @@ export function PageShell({
   return (
     <Container component="main" size={size} py="xl" w="100%">
       <Stack gap="lg">
-        <Title order={1} data-testid={titleTestId}>
-          {title}
-        </Title>
+        {titleAside ? (
+          <Group gap="md" align="center">
+            <Title order={1} data-testid={titleTestId}>
+              {title}
+            </Title>
+            {titleAside}
+          </Group>
+        ) : (
+          <Title order={1} data-testid={titleTestId}>
+            {title}
+          </Title>
+        )}
         {links && <Group gap="md">{links}</Group>}
         {children}
       </Stack>

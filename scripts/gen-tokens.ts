@@ -23,10 +23,10 @@ type Tokens = {
   };
 };
 
-// next/font は書体の名前を書き換えた @font-face を作るため、tokens.json の名前（"Yusei Magic" 等）だけでは
+// next/font は書体の名前を書き換えた @font-face を作るため、tokens.json の名前（"M PLUS Rounded 1c" 等）だけでは
 // その書体に届かない。layout.tsx が html に付ける next/font の変数を先頭に置き、tokens.json の並びを後ろに続ける。
 const fontVariables: Record<string, string> = {
-  display: "--font-yusei-magic",
+  display: "--font-m-plus-rounded",
   sans: "--font-m-plus-rounded",
 };
 

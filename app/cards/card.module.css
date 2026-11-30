@@ -90,7 +90,7 @@ button.card {
   border: var(--stroke-ink) solid var(--ink);
   border-radius: var(--radius-sm);
   font-family: var(--font-display);
-  font-weight: 400;
+  font-weight: var(--text-title-weight);
   font-size: 18px;
   line-height: 1.25;
   white-space: nowrap;
@@ -169,7 +169,7 @@ button.card {
 .backName {
   flex: 1;
   font-family: var(--font-display);
-  font-weight: 400;
+  font-weight: var(--text-title-weight);
   font-size: 17px;
   line-height: 1.25;
   white-space: nowrap;

@@ -1,9 +1,11 @@
 "use client";
 
-import { Button, Group, NativeSelect, Text } from "@mantine/core";
+import { Button, NativeSelect, Text } from "@mantine/core";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { ErrorText } from "../../ui";
 import { changeSeatChoice, type RoomActionState } from "./actions";
+import { useCloseOnSaved } from "./edit-dialog";
+import styles from "./room-dialog.module.css";
 
 export type AvatarOption = {
   id: string;
@@ -18,6 +20,7 @@ export function SeatChoiceForm({
   id,
   revision,
   seat,
+  label,
   avatars,
   currentAvatarId,
   currentDeckId,
@@ -26,6 +29,8 @@ export function SeatChoiceForm({
   id: string;
   revision: number;
   seat: number;
+  // 行の頭に出す席の名前（「席 1・プレイヤー」）
+  label: string;
   avatars: AvatarOption[];
   currentAvatarId?: string;
   currentDeckId?: string;
@@ -35,7 +40,13 @@ export function SeatChoiceForm({
     RoomActionState,
     FormData
   >(changeSeatChoice, {});
-  const initialAvatarId = currentAvatarId ?? avatars[0]?.id;
+  useCloseOnSaved(state);
+  // 決めてあるアバターが選べる一覧に無ければ（席の種類が変わって前の選びが残った等）、一覧の先頭から始める
+  const initialAvatarId = avatars.some(
+    (avatar) => avatar.id === currentAvatarId,
+  )
+    ? currentAvatarId
+    : avatars[0]?.id;
   const [avatarId, setAvatarId] = useState(initialAvatarId);
   // 欄は制御しない（defaultValue）。制御すると、ハイドレーションの前に選んだ値を、ハイドレーションで初めの値に戻してしまう
   // （開いた直後に選ぶ E2E で、選んだボードが送られずに落ちた。game#114 で Mantine を入れて読み込みが重くなり起きやすくなった）。
@@ -61,11 +72,19 @@ export function SeatChoiceForm({
   const sent = submitted?.avatarId === avatarId ? submitted : undefined;
 
   if (!avatarId || decks.length === 0 || (mindsets && mindsets.length === 0)) {
-    return <Text>選べるアバター・デッキ・思考パターンがありません</Text>;
+    return (
+      <div className={styles.seatRow}>
+        <span className={styles.seatLabel}>{label}</span>
+        <Text className={styles.spanTwo}>
+          選べるアバター・デッキ・思考パターンがありません
+        </Text>
+      </div>
+    );
   }
 
   return (
     <form
+      className={styles.seatRow}
       action={formAction}
       onSubmit={(event) => {
         const form = new FormData(event.currentTarget);
@@ -81,57 +100,62 @@ export function SeatChoiceForm({
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="revision" value={revision} />
       <input type="hidden" name="seat" value={seat} />
-      {state.error && <ErrorText>{state.error}</ErrorText>}
-      <Group align="flex-end" mt="xs">
+      {state.error && (
+        <div className={styles.fullRow}>
+          <ErrorText>{state.error}</ErrorText>
+        </div>
+      )}
+      <span className={styles.seatLabel}>{label}</span>
+      <NativeSelect
+        label="アバター"
+        name="avatarId"
+        ref={avatarSelect}
+        defaultValue={submitted?.avatarId ?? initialAvatarId}
+        // デッキはアバターごとに選べるものが違うため、選び直したら先頭に戻す（下の欄の key で作り直す）
+        onChange={(event) => setAvatarId(event.target.value)}
+      >
+        {avatars.map((avatar) => (
+          <option key={avatar.id} value={avatar.id}>
+            {avatar.name}
+          </option>
+        ))}
+      </NativeSelect>
+      <NativeSelect
+        label="デッキ"
+        key={`deck-${avatarId}`}
+        name="deckId"
+        defaultValue={
+          sent?.deckId ?? (unchanged ? currentDeckId : decks[0]?.id)
+        }
+      >
+        {decks.map((deck) => (
+          <option key={deck.id} value={deck.id}>
+            {deck.name}
+          </option>
+        ))}
+      </NativeSelect>
+      {mindsets ? (
         <NativeSelect
-          label="アバター"
-          name="avatarId"
-          ref={avatarSelect}
-          defaultValue={submitted?.avatarId ?? initialAvatarId}
-          // デッキはアバターごとに選べるものが違うため、選び直したら先頭に戻す（下の欄の key で作り直す）
-          onChange={(event) => setAvatarId(event.target.value)}
-        >
-          {avatars.map((avatar) => (
-            <option key={avatar.id} value={avatar.id}>
-              {avatar.name}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          label="デッキ"
-          key={`deck-${avatarId}`}
-          name="deckId"
+          label="思考パターン"
+          key={`mindset-${avatarId}`}
+          name="mindsetId"
           defaultValue={
-            sent?.deckId ?? (unchanged ? currentDeckId : decks[0]?.id)
+            sent?.mindsetId ?? (unchanged ? currentMindsetId : mindsets[0]?.id)
           }
         >
-          {decks.map((deck) => (
-            <option key={deck.id} value={deck.id}>
-              {deck.name}
+          {mindsets.map((mindset) => (
+            <option key={mindset.id} value={mindset.id}>
+              {mindset.name}
             </option>
           ))}
         </NativeSelect>
-        {mindsets && (
-          <NativeSelect
-            label="思考パターン"
-            key={`mindset-${avatarId}`}
-            name="mindsetId"
-            defaultValue={
-              sent?.mindsetId ??
-              (unchanged ? currentMindsetId : mindsets[0]?.id)
-            }
-          >
-            {mindsets.map((mindset) => (
-              <option key={mindset.id} value={mindset.id}>
-                {mindset.name}
-              </option>
-            ))}
-          </NativeSelect>
-        )}
-        <Button type="submit" variant="default" loading={isPending}>
-          席 {seat + 1} を決める
-        </Button>
-      </Group>
+      ) : (
+        // プレイヤーの席は思考パターンを選ばないので、列を空けてほかの行とそろえる
+        <span />
+      )}
+      <Button type="submit" variant="default" loading={isPending}>
+        席 {seat + 1} を決める
+      </Button>
     </form>
   );
 }

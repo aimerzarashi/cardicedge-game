@@ -57,16 +57,49 @@ export async function startMatch(
   return page.url();
 }
 
+// 詳細の席の表示（今の設定）の 1 行
 export function seatItem(page: Page, index: number) {
   return page.getByTestId("seats").getByRole("listitem").nth(index);
 }
 
+// 編集のダイアログの中の、席ごとの選びの 1 行
+export function seatEditor(dialog: Locator, index: number) {
+  return dialog.getByTestId("seat-editors").getByRole("listitem").nth(index);
+}
+
+// 部屋の詳細の「〜を編集する」でダイアログを開き、中の target が出るまで読み直して開き直す（game#130）。ボタンはハイドレーションの
+// 前に押すと開かず、選べるもの（ボード・デッキ）は core の投影が追いつくまで出ないので、両方を同じ形で待つ
+export async function openEditor(
+  page: Page,
+  button: string,
+  target: (dialog: Locator) => Locator,
+): Promise<Locator> {
+  const dialog = page.getByRole("dialog");
+  await expect(async () => {
+    await page.reload();
+    await page.getByRole("button", { name: button }).click();
+    await expect(target(dialog)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  return dialog;
+}
+
+// 席のダイアログを閉じる（席のダイアログは、続けて決められるよう保存しても閉じない）
+export async function closeEditor(dialog: Locator) {
+  // 右上の × は「ダイアログを閉じる」なので、下のボタンだけを名前の全体で選ぶ
+  await dialog.getByRole("button", { name: "閉じる", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
 export async function decideSeats(page: Page) {
-  await page.getByLabel("席の数").selectOption("2");
-  await page.getByRole("button", { name: "席を決める" }).click();
+  const dialog = await openEditor(page, "席を編集する", (d) =>
+    d.getByLabel("席の数"),
+  );
+  await dialog.getByLabel("席の数").selectOption("2");
+  await dialog.getByRole("button", { name: "席を決める" }).click();
   await expect(page.getByTestId("seats").getByRole("listitem")).toHaveCount(2);
   await expect(seatItem(page, 0)).toContainText("プレイヤー");
   await expect(seatItem(page, 1)).toContainText("NPC");
+  await closeEditor(dialog);
 }
 
 export async function decideRules(
@@ -74,15 +107,19 @@ export async function decideRules(
   roundLimit?: number,
   board = "公開中A",
 ) {
-  await reloadUntilVisible(page, page.getByLabel("ボード"));
-  await page.getByLabel("ボード").selectOption({ label: board });
+  const dialog = await openEditor(page, "対戦ルールを編集する", (d) =>
+    d.getByLabel("ボード"),
+  );
+  await dialog.getByLabel("ボード").selectOption({ label: board });
   // 8 つの値は、選んだボードの既定のルールから始まる
-  await expect(page.getByLabel("目標の魔力")).toHaveValue("8000");
-  await page.getByLabel("目標の魔力").fill("9000");
+  await expect(dialog.getByLabel("目標の魔力")).toHaveValue("8000");
+  await dialog.getByLabel("目標の魔力").fill("9000");
   if (roundLimit !== undefined) {
-    await page.getByLabel("ラウンドの上限").fill(String(roundLimit));
+    await dialog.getByLabel("ラウンドの上限").fill(String(roundLimit));
   }
-  await page.getByRole("button", { name: "対戦ルールを決める" }).click();
+  await dialog.getByRole("button", { name: "対戦ルールを決める" }).click();
+  // 保存して詳細に反映したら閉じる
+  await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("match-rules")).toContainText(board);
   await expect(page.getByTestId("match-rules")).toContainText(
     "目標の魔力 9000",
@@ -90,12 +127,15 @@ export async function decideRules(
 }
 
 export async function decidePlayerSeat(page: Page) {
-  await reloadUntilVisible(page, seatItem(page, 0).getByLabel("デッキ"));
-  await seatItem(page, 0)
+  const dialog = await openEditor(page, "席を編集する", (d) =>
+    seatEditor(d, 0).getByLabel("デッキ"),
+  );
+  await seatEditor(dialog, 0)
     .getByRole("button", { name: "席 1 を決める" })
     .click();
   await expect(seatItem(page, 0)).toContainText("アバター: 部屋用");
   await expect(seatItem(page, 0)).toContainText("デッキ: 火");
+  await closeEditor(dialog);
 }
 
 // deck は NPC のデッキ（配置の場面を作るテストは、配置も侵略もできない「アイテムの NPC デッキ」を選ぶ。game#152）
@@ -104,22 +144,20 @@ export async function decideNpcSeat(
   index = 1,
   deck = "火の NPC デッキ",
 ) {
-  await reloadUntilVisible(page, seatItem(page, index).getByLabel("アバター"));
-  await seatItem(page, index)
-    .getByLabel("アバター")
-    .selectOption({ label: "炎の剣士" });
-  await seatItem(page, index)
-    .getByLabel("デッキ")
-    .selectOption({ label: deck });
-  await seatItem(page, index)
-    .getByLabel("思考パターン")
-    .selectOption({ label: "侵略型" });
-  await seatItem(page, index)
+  const dialog = await openEditor(page, "席を編集する", (d) =>
+    seatEditor(d, index).getByLabel("アバター"),
+  );
+  const editor = seatEditor(dialog, index);
+  await editor.getByLabel("アバター").selectOption({ label: "炎の剣士" });
+  await editor.getByLabel("デッキ").selectOption({ label: deck });
+  await editor.getByLabel("思考パターン").selectOption({ label: "侵略型" });
+  await editor
     .getByRole("button", { name: `席 ${index + 1} を決める` })
     .click();
   await expect(seatItem(page, index)).toContainText("アバター: 炎の剣士");
   await expect(seatItem(page, index)).toContainText(`デッキ: ${deck}`);
   await expect(seatItem(page, index)).toContainText("思考パターン: 侵略型");
+  await closeEditor(dialog);
 }
 
 // 対戦の画面の、自分の番の操作の部品（game#153。旧デバッグの画面の文字のボタンで進めていたのを、対戦の画面の操作に移した）
