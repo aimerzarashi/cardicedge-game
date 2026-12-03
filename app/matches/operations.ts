@@ -257,3 +257,34 @@ export const defendMatchTerritoryMutation = graphql(`
     }
   }
 `);
+
+// 分かれ道で止まるマスと押したマスから、core が狭めたコース（押すたびに読む。core#204）
+export const matchPathCourseQuery = graphql(`
+  query MatchPathCourse(
+    $id: UUID!
+    $stop: BoardPositionInput!
+    $through: [BoardPositionInput!]!
+  ) {
+    matchPathCourse(id: $id, stop: $stop, through: $through) {
+      __typename
+      ... on MatchPathCourse {
+        revision
+        tiles {
+          x
+          y
+        }
+        count
+        routes {
+          path {
+            x
+            y
+          }
+          positions {
+            x
+            y
+          }
+        }
+      }
+    }
+  }
+`);

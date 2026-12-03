@@ -1,6 +1,8 @@
 "use client";
 
+import { Button, Group, Stack, TextInput } from "@mantine/core";
 import { useActionState } from "react";
+import { ErrorText, StatusText } from "../ui";
 import { type RegisterAvatarState, registerAvatar } from "./actions";
 
 const initialState: RegisterAvatarState = { value: "" };
@@ -12,34 +14,30 @@ export function RegisterAvatarForm() {
   );
 
   return (
-    <>
+    <Stack>
       {state.registered && (
-        <p role="status">
+        <StatusText>
           作りました。一覧に反映されるまで時間がかかっています。しばらくしてから再読み込みしてください。
-        </p>
+        </StatusText>
       )}
-      {state.error && <p role="alert">{state.error}</p>}
+      {state.error && <ErrorText>{state.error}</ErrorText>}
       {/* 送信の後、React は入力欄を defaultValue に戻すため、誤りのときに入力した値が残るよう state の値を渡す */}
       <form action={formAction}>
-        <label>
-          名前
-          <input
+        <Group align="flex-start">
+          <TextInput
+            label="名前"
             name="name"
             required
             defaultValue={state.value}
-            aria-invalid={state.nameError ? true : undefined}
-            aria-describedby={state.nameError ? "name-error" : undefined}
+            // Mantine は渡した aria-invalid・aria-describedby を自分の値で上書きするので、誤りは error で欄の下に出して結ぶ（studio#102）
+            error={state.nameError}
+            errorProps={{ id: "name-error", role: "alert" }}
           />
-        </label>
-        {state.nameError && (
-          <p id="name-error" role="alert">
-            {state.nameError}
-          </p>
-        )}
-        <button type="submit" disabled={isPending}>
-          作る
-        </button>
+          <Button type="submit" loading={isPending} mt={28}>
+            アバターを作る
+          </Button>
+        </Group>
       </form>
-    </>
+    </Stack>
   );
 }

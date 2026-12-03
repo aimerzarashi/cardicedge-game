@@ -1,0 +1,200 @@
+/*
+ * Mantine の部品の見た目（theme.ts の classNames に付けたクラス）。値は tokens.css の CSS 変数から取る。
+ * 印 ds-on は body に付ける。Modal・Select の一覧は body の直下に出て、画面の中の印の外になるため。
+ */
+.ds-on .ds-title {
+  color: var(--ink);
+}
+
+/* ボタン: インクの線・下の硬い影・押すと 2px 沈む */
+.ds-on .ds-btn {
+  border: var(--stroke-ink) solid var(--ink);
+  box-shadow: var(--shadow-card);
+  font-weight: 700;
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out,
+    background-color 80ms;
+}
+.ds-on .ds-btn:active {
+  transform: translateY(2px);
+  box-shadow: var(--shadow-pressed);
+}
+.ds-on .ds-btn[data-variant="filled"] {
+  color: var(--ink);
+}
+/* 取り消せない操作: danger の地に paper-raised の文字（6.3:1）。ink の文字だと読めないため */
+.ds-on .ds-btn.ds-btn-danger {
+  color: var(--paper-raised);
+}
+.ds-on .ds-btn[data-variant="default"] {
+  background: var(--paper-raised);
+  color: var(--ink);
+}
+.ds-on .ds-btn[data-variant="default"]:hover {
+  background: color-mix(in srgb, var(--honey) 12%, var(--paper-raised));
+}
+.ds-on .ds-btn[data-variant="default"]:active {
+  background: var(--paper-sunken);
+}
+.ds-on .ds-btn[data-variant="subtle"] {
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--ink);
+}
+.ds-on .ds-btn:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* 入力欄 */
+.ds-on .ds-input {
+  border: var(--stroke-ink) solid var(--ink);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-size: 15px;
+}
+.ds-on .ds-input:focus,
+.ds-on .ds-input:focus-within {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--honey);
+}
+.ds-on .ds-input[data-error] {
+  border-color: var(--danger);
+  color: var(--ink);
+}
+.ds-on .ds-label {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ink);
+  margin-bottom: var(--space-1);
+}
+.ds-on .ds-error {
+  color: var(--danger);
+  font-weight: 700;
+}
+.ds-on .ds-dropdown {
+  border: var(--stroke-ink) solid var(--ink);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-lift);
+}
+.ds-on .ds-option[data-combobox-selected],
+.ds-on .ds-option:hover {
+  background: var(--paper-sunken);
+}
+
+/* 紙の欄 */
+.ds-on .ds-paper {
+  border: var(--stroke-ink) solid var(--ink);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-card);
+}
+
+/* 表 */
+.ds-on .ds-table {
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-card);
+  font-variant-numeric: tabular-nums;
+}
+.ds-on .ds-th {
+  background: var(--paper-sunken);
+  color: var(--ink);
+  font-weight: 800;
+  border-bottom: var(--stroke-ink) solid var(--ink);
+  white-space: nowrap;
+}
+.ds-on .ds-td {
+  border-color: var(--line);
+}
+
+/* 項目と値の並び（dl）。Mantine に対応する部品が無いため、紙の欄の見た目をここで当てる */
+.ds-on .ds-dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-4);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-card);
+  font-variant-numeric: tabular-nums;
+}
+.ds-on .ds-dl dt {
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+/* 札（希少度など） */
+.ds-on .ds-badge {
+  border: 1.5px solid var(--ink);
+  font-weight: 900;
+  text-transform: none;
+}
+
+/* ダイアログ */
+.ds-on .ds-modal {
+  border: var(--stroke-ink) solid var(--ink);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-lift);
+}
+.ds-on .ds-modal-header {
+  background: var(--paper-raised);
+}
+.ds-on .ds-modal-title {
+  font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
+  font-size: var(--text-heading-2-size);
+}
+
+/* 切り替え・チェック */
+.ds-on .ds-switch-track {
+  border: var(--stroke-ink) solid var(--ink);
+}
+.ds-on .ds-switch-thumb {
+  border: 1.5px solid var(--ink);
+}
+.ds-on .ds-check {
+  border: var(--stroke-ink) solid var(--ink);
+}
+.ds-on .ds-check:checked {
+  color: var(--ink);
+}
+
+/* タブ・段の切り替え */
+.ds-on .ds-tabs-list::before {
+  border-color: var(--line);
+}
+.ds-on .ds-tab {
+  font-weight: 700;
+}
+.ds-on .ds-tab[data-active] {
+  border-color: var(--ink);
+}
+.ds-on .ds-seg {
+  border: var(--stroke-ink) solid var(--ink);
+  background: var(--paper-sunken);
+}
+.ds-on .ds-seg-ind {
+  background: var(--ink);
+  box-shadow: none;
+}
+.ds-on .ds-seg-label[data-active] {
+  color: var(--paper-raised);
+}
+.ds-on .ds-seg-label {
+  font-weight: 700;
+}
+
+.ds-on .ds-anchor {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ds-on .ds-note {
+  padding-block: 10px;
+}

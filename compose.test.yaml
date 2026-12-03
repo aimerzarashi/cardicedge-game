@@ -20,6 +20,8 @@ services:
       STUDIO_JWT_ISSUER: diecardomain-studio
       STUDIO_JWT_AUDIENCE: diecardomain-core
       STUDIO_INITIAL_OPERATOR_EMAIL: operator@example.com
+      # イベントを拾う間隔（ミリ秒。core#198 で必須）。E2E は操作のたびに反映を待つので、本番（500）より短くして待ち時間を減らす
+      EVENT_POLL_INTERVAL_MS: "50"
       # トレースとログの送り先（core の compose の otel-lgtm。落ちたテストのトレースの記録に使う。game#26）。受け手が止まっていても core は普通に動く
       OTEL_EXPORTER_OTLP_ENDPOINT: http://host.docker.internal:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
@@ -131,6 +133,8 @@ services:
       # better-auth のクッキー名の頭。studio と game で別にする（同じホストに並べたとき、片方のログインがもう片方を切らないため。studio#72・game#55）
       BETTER_AUTH_COOKIE_PREFIX: game
       JWT_AUDIENCE: diecardomain-core
+      # 対戦のデバッグの画面を開けるようにする（本番の既定は無効。game の lib/match-debug.ts。game#135）
+      MATCH_DEBUG_SCREEN_ENABLED: "true"
       CORE_GRAPHQL_URL: http://game-envoy:10000/game/graphql
       SMTP_URL: smtp://game-mailpit:1025
       MAIL_FROM: diecardomain game <no-reply@diecardomain.example>
@@ -247,5 +251,8 @@ services:
       # 中継役用の入口（名乗った IP が記録されることを確かめるテストが使う）
       PLAYWRIGHT_RELAY_URL: http://game-envoy:10001
       PLAYWRIGHT_MAILPIT_URL: http://game-mailpit:8025
-    # テスト用のプレイヤーを seed で作ってからテストする（テーブルは game-migrate が作る）
-    command: ["sh", "-c", "pnpm install --frozen-lockfile && pnpm db:seed && pnpm test"]
+    # テスト用のプレイヤーを seed で作ってからテストする（テーブルは game-migrate が作る）。SPEC は make test の SPEC（空ならすべて）、
+    # WORKERS は並列の数（playwright.config.ts）。
+    # 作業の木をそのまま使うので、pnpm install は node_modules が lockfile より古いときだけ流す（毎回流すと node_modules を書き換え、
+    # 同じ木を読む開発の game が拾って作り直しを繰り返し、テストの最中の負荷が上がって E2E が時間切れになった。2026-11-27。game#146）
+    command: ["sh", "-c", "{ [ node_modules/.modules.yaml -nt pnpm-lock.yaml ] || pnpm install --frozen-lockfile; } && pnpm db:seed && pnpm test $${SPEC:-}"]

@@ -1,33 +1,32 @@
-import Link from "next/link";
+import { List, ListItem, Paper, Text } from "@mantine/core";
 import { currentPlayer } from "@/lib/player";
+import { ErrorText, PageShell, SectionTitle, TextLink } from "../ui";
 import { RegisterAvatarForm } from "./register-avatar-form";
 
 export default async function AvatarsPage() {
   const player = await currentPlayer();
 
   return (
-    <main>
-      <h1>アバター</h1>
-      <p>
-        <Link href="/">トップへ</Link>
-      </p>
+    <PageShell title="アバター" links={<TextLink href="/">トップへ</TextLink>}>
       {player.ok ? (
         player.data.avatars.length === 0 ? (
-          <p>まだアバターがありません</p>
+          <Text>まだアバターがありません</Text>
         ) : (
-          <ul data-testid="avatars">
-            {player.data.avatars.map((avatar) => (
-              <li key={avatar.id}>{avatar.name}</li>
-            ))}
-          </ul>
+          <Paper p="md">
+            <List data-testid="avatars" spacing="xs">
+              {player.data.avatars.map((avatar) => (
+                <ListItem key={avatar.id}>{avatar.name}</ListItem>
+              ))}
+            </List>
+          </Paper>
         )
       ) : (
-        <p role="alert">
+        <ErrorText>
           core に接続できません。時間をおいて再読み込みしてください。
-        </p>
+        </ErrorText>
       )}
-      <h2>アバターを作る</h2>
+      <SectionTitle>アバターを作る</SectionTitle>
       <RegisterAvatarForm />
-    </main>
+    </PageShell>
   );
 }

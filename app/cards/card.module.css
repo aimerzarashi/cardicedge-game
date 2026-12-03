@@ -1,0 +1,553 @@
+/* カードの部品（デザインシステムの Card・HandCard）。値は tokens.css の CSS 変数から取る */
+
+.card {
+  display: block;
+  width: var(--card-detail-width);
+  aspect-ratio: 5 / 7;
+  perspective: 900px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+}
+.card[data-size="hand"] {
+  width: var(--card-width);
+}
+button.card {
+  cursor: pointer;
+}
+.card:focus-visible {
+  outline: 3px solid var(--honey);
+  outline-offset: 4px;
+  border-radius: var(--radius-md);
+}
+
+.inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 320ms ease-out;
+}
+.card[data-side="back"] .inner {
+  transform: rotateY(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .inner {
+    transition: none;
+  }
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  backface-visibility: hidden;
+  box-shadow: var(--shadow-card);
+  background: var(--paper-raised);
+}
+.card[data-size="hand"] .face {
+  border-radius: var(--radius-sm);
+}
+
+/* 表: 絵が入るまでは属性の色（アイテムは card-item、スペルは tile-facility）の地に紙の粒と影絵 */
+.art {
+  position: absolute;
+  inset: 0;
+}
+.art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .23 0 0 0 0 .16 0 0 0 0 .12 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+}
+.silhouette {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%, -50%);
+  width: 58%;
+}
+.silhouette path {
+  fill: color-mix(in srgb, var(--ink) 22%, transparent);
+  stroke: color-mix(in srgb, var(--ink) 50%, transparent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.namebar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  padding: 4px 8px 5px;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
+  font-size: 18px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card[data-size="hand"] .namebar {
+  left: 4px;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 4px 2px;
+  border-width: 1.5px;
+  font-size: 12px;
+}
+
+/* 希少度: 色と文字の両方で分ける */
+.rarity {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 5px;
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-weight: 900;
+  font-size: 13px;
+  line-height: 1;
+}
+.front .rarity {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.card[data-size="hand"] .front .rarity {
+  top: 4px;
+  right: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 3px;
+  border-width: 1.5px;
+  font-size: 10px;
+}
+.rarity[data-rarity="N"] {
+  background: var(--paper-raised);
+}
+.rarity[data-rarity="S"] {
+  background: var(--paper-raised);
+  box-shadow:
+    inset 0 0 0 2px var(--paper-raised),
+    inset 0 0 0 3px var(--ink);
+}
+.rarity[data-rarity="R"] {
+  background: var(--honey);
+}
+.rarity[data-rarity="E"] {
+  background: var(--ink);
+  color: var(--honey);
+}
+
+/* 裏: 性能の面 */
+.back {
+  transform: rotateY(180deg);
+  padding: 10px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.backName {
+  flex: 1;
+  font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
+  font-size: 17px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kind {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.marks {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.diamond {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+.diamond path {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+/* コストの帯: 魔力 ＋ 手札の四角 ＋ 領地の板（種類のまとまりの間に「＋」） */
+.cost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 5px 6px;
+  background: var(--paper-sunken);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.costLabel {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.magic {
+  font-size: 14px;
+  font-weight: 900;
+}
+.plus {
+  font-weight: 900;
+  color: var(--ink-muted);
+}
+.handMark {
+  display: block;
+  width: 11px;
+  height: 15px;
+}
+.handMark .body {
+  fill: var(--paper-raised);
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+.handMark .frame {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.8;
+  opacity: 0.55;
+}
+.landMark {
+  display: block;
+  width: 17px;
+  height: 14px;
+}
+.landMark path {
+  stroke: var(--ink);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  font-weight: 900;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.stats span {
+  text-align: center;
+  border-radius: var(--radius-sm);
+  padding: 1px 0;
+}
+.attack {
+  background: var(--ink);
+  color: var(--paper-raised);
+}
+.hitPoints {
+  border: var(--stroke-ink) solid var(--ink);
+}
+.abilities {
+  flex: 1;
+  font-size: 12px;
+  line-height: 1.55;
+  border-top: 1.5px dashed var(--line);
+  padding-top: 6px;
+  overflow: hidden;
+}
+.abilities b {
+  font-weight: 800;
+}
+.limits {
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+/* 伏せ札の覆い: ink の地に honey のひし形。表も性能の面も見せない。
+   柄の SVG は data URL の中で CSS 変数を読めないため、honey（#f2b33d）の値を書いている */
+.sleeve {
+  background-color: var(--ink);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M12 3 21 12 12 21 3 12z' fill='none' stroke='%23f2b33d' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-size: 24px 24px;
+  background-position: center;
+}
+.sleeve::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1.5px solid var(--honey);
+  border-radius: var(--radius-sm);
+}
+.card[data-size="hand"] .sleeve {
+  background-size: 14px 14px;
+}
+
+/* 手札: 重ねずに 10px あけて並べ、傾きと上下を少しずつばらつかせる */
+.hand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 4px 4px;
+  list-style: none;
+}
+.handItem {
+  position: relative;
+  transform: translateY(var(--lift)) rotate(var(--tilt));
+  transition: transform 150ms ease-out;
+}
+.handItem .card .face {
+  transition: box-shadow 150ms ease-out;
+}
+/* 選んでいるカードは、カーソルが離れても持ち上げたままにする（メニューカードから手札へカーソルを動かすと、決め終える前に
+   選んだメニューが下がって見えたため。2026-11-23 オーナー。game#145） */
+.handItem:hover,
+.handItem:focus-within,
+.handItem[data-state="selected"] {
+  transform: translateY(-12px) rotate(var(--tilt));
+}
+.handItem:hover .face,
+.handItem:focus-within .face {
+  box-shadow: var(--shadow-lift);
+}
+.handItem[data-state="selected"] .face {
+  box-shadow: var(--shadow-selected);
+}
+/* 選べるもの（押せる候補）は点滅させて目立たせる（ゆっくりした強弱では目に入りにくかったため。2026-11-23 オーナー。game#145） */
+.handItem[data-state="selectable"] .face {
+  animation: glow 1.4s ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
+}
+.handItem[data-state="disabled"] .card {
+  filter: saturate(0.35) opacity(0.75);
+}
+.reason {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  transform: translate(-50%, -50%) rotate(-6deg);
+  padding: 1px 6px;
+  background: var(--paper-raised);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+}
+@keyframes glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 3px var(--mark-glow),
+      0 0 16px 4px color-mix(in srgb, var(--mark-glow) 70%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .handItem,
+  .handItem .card .face {
+    transition: none;
+  }
+  .handItem:hover,
+  .handItem:focus-within {
+    transform: translateY(var(--lift)) rotate(var(--tilt));
+  }
+  .handItem[data-state="selectable"] .face {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--mark-glow);
+  }
+}
+
+/* 戦闘のアイテム選びの番号（選べるカードの上に 1 から順に出す） */
+.number {
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  z-index: 3;
+  transform: translate(-50%, -100%);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper-raised);
+  font-weight: 900;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 手札のコスト: 左上の角に、魔力の数を honey の丸で添える */
+.handCost {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  z-index: 2;
+  min-width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-pill);
+  background: var(--honey);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.handItem[data-state="disabled"] .handCost {
+  opacity: 0.6;
+}
+
+/* 行動カード（game#127）: 紙の粒の地にインクの二重線の枠、上に honey の丸に入れた記号、下半分に大きな名前。
+   手札のカードと同じ大きさ・並び・光り方。紙の粒は表の絵（.art::after）と同じもの */
+.actionFace {
+  background: var(--paper-sunken);
+}
+.actionFace::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .23 0 0 0 0 .16 0 0 0 0 .12 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+}
+.actionFace::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow:
+    inset 0 0 0 2px var(--paper-raised),
+    inset 0 0 0 3px color-mix(in srgb, var(--ink) 55%, transparent);
+  pointer-events: none;
+}
+.actionMedallion {
+  position: absolute;
+  left: 50%;
+  top: 12%;
+  width: 46%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--honey);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: 50%;
+}
+.actionMedallion svg {
+  width: 78%;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.actionName {
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  top: 52%;
+  bottom: 8%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--ink);
+}
+
+/* 選んだメニューカードの裏に、ほかのメニューカードを束ねる（2026-11-23 オーナー。game#145）。束ねたカードは選んだカードの位置に
+   重ね、奥ほど少しずつずらして傾ける */
+.actionHand {
+  position: relative;
+}
+.handItem[data-stacked] {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 0;
+  pointer-events: none;
+  transform: translate(calc(var(--depth) * 5px), calc(var(--depth) * -4px))
+    rotate(calc(var(--depth) * 3deg));
+}
+.hand[data-collapsed] .handItem:not([data-stacked]) {
+  z-index: 1;
+}
+
+/* 束ねたメニューの隣に出す「やめる」は、左から滑り込ませる（transform は傾き・持ち上げが使うため translate で動かす） */
+.hand[data-enter] .handItem {
+  animation: cardEnter 240ms ease-out;
+}
+@keyframes cardEnter {
+  from {
+    opacity: 0;
+    translate: -24px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hand[data-enter] .handItem {
+    animation: none;
+  }
+}
+
+/* 捨てる手札（game#152）: 少し回りながら下へ落ちて消える。長さは段の表の CARD_DISCARD_MS に合わせる */
+.handItem[data-state="leaving"] {
+  animation: handLeave 500ms ease-in forwards;
+  pointer-events: none;
+}
+@keyframes handLeave {
+  to {
+    translate: 0 60px;
+    rotate: 12deg;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .handItem[data-state="leaving"] {
+    animation: none;
+    opacity: 0;
+  }
+}

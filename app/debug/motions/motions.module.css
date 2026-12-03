@@ -1,0 +1,106 @@
+/* 演出の一覧の表。デザインシステムの表は行の横の罫線を引かないので、効果の子の行（左の列を 1 つにまとめていて縦の罫線も無い）
+   との区切りが見えなかった（2026-11-28 オーナー）。行の下に薄い線を引き、子の行は点線で区切って地を薄く色づけ、親の行に属して
+   見えるようにする */
+.table td {
+  border-block-end: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.child td {
+  border-block-start: 1px dashed color-mix(in srgb, var(--ink) 30%, transparent);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+/* マスの上の立ち位置の見本（spots）。印（board-grid.tsx の data-spot-mark）を点で出す */
+.spotBoard {
+  position: relative;
+  height: 300px;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+}
+.showSpots [data-spot-mark]::before,
+.spotLegend [data-spot-legend]::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  background: var(--spot-color);
+}
+.showSpots [data-spot-mark]::before {
+  position: absolute;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+}
+.spotLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.spotLegend [data-spot-legend]::before {
+  flex: none;
+}
+.showSpots [data-spot-mark="creature"],
+.spotLegend [data-spot-legend="creature"] {
+  --spot-color: #e0453a;
+}
+.showSpots [data-spot-mark="defender"],
+.spotLegend [data-spot-legend="defender"] {
+  --spot-color: #9b4dca;
+}
+.showSpots [data-spot-mark="approach"],
+.spotLegend [data-spot-legend="approach"] {
+  --spot-color: #f0b000;
+}
+.showSpots [data-spot-mark="piece"],
+.spotLegend [data-spot-legend="piece"] {
+  --spot-color: #2f7de1;
+}
+.showSpots [data-spot-mark="others"],
+.spotLegend [data-spot-legend="others"] {
+  --spot-color: #8ab8f0;
+}
+.showSpots [data-spot-mark="toll"],
+.spotLegend [data-spot-legend="toll"] {
+  --spot-color: #3aa35a;
+}
+
+/* 戦闘の場面の見本（battle-scenes）。対戦の画面と同じ幅・高さの枠に、戦闘の画面を止めて置く */
+.battleScene {
+  position: relative;
+  width: 1216px;
+  max-width: 100%;
+  height: 640px;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--table, var(--paper-sunken));
+  perspective: 1400px;
+}
+.scenePlate {
+  position: absolute;
+  top: 12px;
+  z-index: 7;
+  padding: 6px 12px;
+  background: var(--paper-raised);
+  border: 3px solid var(--ink);
+  border-radius: var(--radius-lg);
+  font-size: 13px;
+}
+.scenePlate[data-side="attacker"] {
+  left: 120px;
+}
+.scenePlate[data-side="defender"] {
+  right: 120px;
+}
+.sceneHand {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  z-index: 7;
+}
+.depthTable th,
+.depthTable td {
+  padding: 2px 6px;
+  text-align: left;
+  font-size: 13px;
+}

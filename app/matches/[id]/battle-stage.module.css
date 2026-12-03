@@ -1,0 +1,1210 @@
+/* 戦闘の画面（デザインシステムの MatchScreenBattle）。盤面を暗くしてぼかし、攻める側と守る側のカードを左右に並べる */
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  /* 暗くするだけにする。ぼかしは盤面そのもの（match-screen.module.css の .screen[data-battle] > fieldset）の 1 か所にまとめる
+     （覆いの backdrop-filter と盤面の filter の 2 重にすると、画面全体のぼかしを 2 回かけ、戦闘中が重く感じた。覆いのぼかしだけでは
+     盤面が透けて見えたので、盤面の方に残す。2026-11-25 オーナー。game#148） */
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
+.stage {
+  position: absolute;
+  left: 50%;
+  /* アイテムを選ぶ手札と欄の場所をあけるため、真ん中より上に置く（2026-11-20 オーナー） */
+  top: 40%;
+  z-index: 6;
+  transform: translate(-50%, -50%);
+  width: min(1080px, calc(100% - 32px));
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  /* 余白は演出の一覧の場面の見本が変えて見比べる（既定はトークンの値。2026-11-30 オーナー） */
+  column-gap: var(--gap-center, var(--space-3));
+  row-gap: var(--gap-scene, var(--space-3));
+  /* 伏せたアイテムを、クリーチャーのカードから内側へずらす幅 */
+  --behind-shift: 36px;
+}
+
+.scene {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-self: center;
+  padding: 6px 14px;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  font-weight: 800;
+}
+
+.vs {
+  font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
+  font-size: 40px;
+  color: var(--paper-raised);
+  -webkit-text-stroke: 4px var(--ink);
+  paint-order: stroke fill;
+}
+
+/* 片方: カード（台座の上）と、その内側の値の欄。伏せたアイテムが内側へはみ出す分（--behind-shift）に余白を足して離す
+   （アイテムが値の欄にかぶっていた。2026-11-20 オーナーのレビュー） */
+/* 値の欄は上端をそろえて下へ伸ばす（中央にそろえると、効果の札が増えるたびに AT・HP の位置が上下にずれた。
+   2026-11-28 オーナー。game#152） */
+.side {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--behind-shift) + var(--space-6));
+}
+.side[data-side="defender"] {
+  flex-direction: row-reverse;
+}
+.side[data-side="attacker"] {
+  animation: enterLeft 420ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+.side[data-side="defender"] {
+  animation: enterRight 420ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+.cardWrap {
+  /* カードの部品は --card-detail-width の幅で描くので、戦闘の間だけ小さくする（中の要素に幅を当てると、カードが枠からはみ出して
+     値の欄を隠したため） */
+  /* 名札・手札・番号の欄と重ならない大きさで、できるだけ大きく出す（画面の高さに合わせる。2026-11-20 オーナー）。アイテムを選ぶ間
+     （手札と番号の欄が下に出る）と同じ大きさに戦闘の間ずっとそろえる（選ぶ間だけ小さくすると、守る側が選ぶときにカードが縮んで
+     拡大率が変わったように見えた。2026-11-29 オーナー） */
+  /* 大きさは片側（.side）が場面ごとに決める（アイテムのカード・値の欄も同じ値から幅を決めるため。game#152） */
+  position: relative;
+  flex: none;
+  width: var(--card-detail-width);
+  /* 中のクリーチャー・アイテムのカードの奥行き（translate の z）を、傾きと一緒に立体で描く */
+  transform-style: preserve-3d;
+  transition:
+    width 450ms ease-in-out,
+    margin 450ms ease-in-out,
+    rotate 450ms ease-in-out,
+    translate 450ms ease-in-out,
+    scale 450ms ease-in-out;
+}
+.side[data-outcome="win"] .cardWrap {
+  animation: bounce 600ms ease-out;
+}
+.side[data-outcome="lose"] .cardWrap {
+  transform: rotate(-8deg) translateY(12px);
+  opacity: 0.55;
+  transition:
+    transform 500ms ease-in,
+    opacity 500ms ease-in;
+}
+
+/* 伏せたアイテム: クリーチャーの後ろに、内側へ --behind-shift・上へ 34px ずらし、4° 傾けて重ねる */
+.behind {
+  position: absolute;
+  top: -34px;
+  left: var(--behind-shift);
+  z-index: 0;
+  transform: rotate(4deg);
+}
+.side[data-side="defender"] .behind {
+  left: auto;
+  right: var(--behind-shift);
+  transform: rotate(-4deg);
+}
+.front {
+  position: relative;
+  z-index: 1;
+  /* 場面ごとの奥行き（下の data-mode の --z-card） */
+  translate: 0 0 var(--z-card, 0px);
+}
+/* 持ち主の席の色のひし形の台座 */
+.base {
+  display: block;
+  width: 160px;
+  height: 40px;
+  margin: -14px auto 0;
+}
+.base path {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.panel {
+  margin-top: var(--space-6);
+  min-width: 170px;
+  padding: var(--space-3);
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  font-variant-numeric: tabular-nums;
+}
+.owner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+}
+.at {
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1;
+}
+.at small,
+.hp small {
+  margin-right: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.hp {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 800;
+}
+/* AT・HP の棒。尺度の 10 ごとに細い目盛り（--tick は 10 の長さの割合）、区切りは出どころの色。長さを少しずつ変え、
+   新しく足された区切りは 0 から伸ばす（2026-11-28 オーナー。game#152） */
+.gauge {
+  position: relative;
+  height: 10px;
+  margin-top: 3px;
+  margin-bottom: 4px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  background-color: var(--paper-sunken);
+  overflow: hidden;
+}
+/* 枠の長さが 0（AT 0）のときは枠を描かない（空の枠があると、もとの値から減ったように見えた） */
+.gauge[data-empty="true"] {
+  visibility: hidden;
+}
+.gauge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0 calc(var(--tick) - 1px),
+    color-mix(in srgb, var(--ink) 35%, transparent) calc(var(--tick) - 1px)
+      var(--tick)
+  );
+  pointer-events: none;
+}
+.gaugeSegment {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  transition:
+    width 500ms ease-out,
+    left 500ms ease-out;
+  animation: gaugeGrow 500ms ease-out both;
+}
+/* 戦闘の前の値は初めからその長さで出す（伸ばすのは効果で足された分だけ。2026-11-28 オーナー） */
+.gaugeSegment[data-kind="base"] {
+  background: var(--land-earth);
+  animation: none;
+}
+.gaugeSegment[data-kind="base"][data-low="true"] {
+  background: var(--danger);
+}
+.gaugeSegment[data-kind="support"] {
+  background: var(--land-water);
+}
+.gaugeSegment[data-kind="terrain"] {
+  background: var(--land-wind);
+}
+.gaugeSegment[data-kind="item"] {
+  background: var(--honey);
+}
+.gaugeSegment[data-kind="creature"] {
+  background: var(--tile-base);
+}
+@keyframes gaugeGrow {
+  from {
+    width: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gaugeSegment {
+    transition: none;
+    animation: none;
+  }
+}
+.tags {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: var(--space-2);
+}
+.tag {
+  align-self: flex-start;
+  padding: 1px 6px;
+  background: var(--honey);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 800;
+  animation: pop 260ms ease-out both;
+}
+.stateTag {
+  background: var(--ink);
+  color: var(--honey);
+}
+/* 当たった順の番号 */
+.tags {
+  list-style: none;
+  padding: 0;
+}
+.tag {
+  display: flex;
+  gap: 4px;
+  align-items: baseline;
+}
+/* 直前のイベントで当たった札を光らせる */
+.tag[data-latest="true"] {
+  box-shadow: var(--shadow-selected);
+}
+/* 相手の効果で無効にされた札（地形効果）: 揺れて白く光り、3 つのかけらに割れて飛び散って消え、札のあった所も詰める
+   （打ち消し線より、壊されたことが伝わるように。2026-11-28 オーナー。game#152） */
+.tag[data-nullified="true"] {
+  position: relative;
+  padding: 0;
+  background: none;
+  border-color: transparent;
+  animation: shatterHold 1100ms ease-out both;
+}
+.shard {
+  display: flex;
+  gap: 4px;
+  align-items: baseline;
+  padding: 1px 6px;
+  background: var(--honey);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  animation: shatterShake 1100ms ease-out both;
+}
+.shard[data-shard="1"],
+.shard[data-shard="2"] {
+  position: absolute;
+  inset: 0;
+}
+.shard[data-shard="0"] {
+  clip-path: polygon(0 0, 42% 0, 30% 55%, 0 100%);
+  --fly: translate(-26px, 18px) rotate(-28deg);
+}
+.shard[data-shard="1"] {
+  clip-path: polygon(42% 0, 78% 0, 62% 100%, 0 100%, 30% 55%);
+  --fly: translate(4px, 30px) rotate(14deg);
+}
+.shard[data-shard="2"] {
+  clip-path: polygon(78% 0, 100% 0, 100% 100%, 62% 100%);
+  --fly: translate(30px, 14px) rotate(32deg);
+}
+@keyframes shatterShake {
+  0% {
+    transform: none;
+  }
+  10% {
+    transform: translateX(-3px);
+  }
+  20% {
+    transform: translateX(3px);
+  }
+  30% {
+    transform: translateX(-2px);
+  }
+  40% {
+    transform: none;
+    background: #fff;
+    box-shadow: 0 0 14px 4px #fff;
+    opacity: 1;
+  }
+  100% {
+    transform: var(--fly);
+    background: var(--honey);
+    box-shadow: none;
+    opacity: 0;
+  }
+}
+/* かけらが飛び散った後に、札のあった所を詰める */
+@keyframes shatterHold {
+  0%,
+  80% {
+    max-height: 3em;
+  }
+  100% {
+    max-height: 0;
+    margin-top: -3px;
+  }
+}
+.item {
+  margin-top: var(--space-2);
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.itemUsed {
+  /* 使ったアイテム: 表に返して honey の光を広げ、弱い縁を残す */
+  display: inline-block;
+  animation: useItem 900ms ease-out both;
+  padding: 2px 6px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 2px var(--honey);
+  background: var(--paper-raised);
+}
+
+/* 結果の札 */
+/* 結果の札は場の下に重ねて置き、場の高さに数えない（場は上下の中央にそろえているので、札の 1 行の分だけ場全体が上へずれ、
+   名札にかぶっていた。2026-11-28 オーナー。game#152） */
+.result {
+  position: absolute;
+  top: calc(100% + var(--space-3));
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-6);
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lift);
+  font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line-height);
+  animation: pop 320ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+/* ダメージの数: 相手の上に弾ませる */
+.damage {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  z-index: 3;
+  transform: translateX(-50%);
+  font-size: 44px;
+  font-weight: 900;
+  color: var(--danger);
+  -webkit-text-stroke: 4px var(--paper-raised);
+  paint-order: stroke fill;
+  animation: damage 700ms ease-out both;
+}
+
+/* アイテムを番号で選ぶ欄（選ぶ人の画面だけ）。手札のすぐ上の中央に出す。光らせない */
+.picker {
+  position: absolute;
+  left: 50%;
+  bottom: calc(6vh + 176px);
+  z-index: 7;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lift);
+  font-weight: 700;
+}
+.picker input {
+  width: 56px;
+  height: 36px;
+  box-sizing: border-box;
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: var(--paper-sunken);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 900;
+  text-align: center;
+}
+.picker button {
+  padding: 6px 14px;
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-card);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.picker button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.picker form:first-of-type button {
+  background: var(--honey);
+}
+
+@keyframes enterLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-80px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes enterRight {
+  from {
+    opacity: 0;
+    transform: translateX(80px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes bounce {
+  0%,
+  100% {
+    transform: none;
+  }
+  40% {
+    transform: translateY(-18px);
+  }
+  70% {
+    transform: translateY(0) scaleY(0.96);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes damage {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.6);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(-50%, -18px) scale(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -10px) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .side,
+  .tag,
+  .tag[data-nullified="true"],
+  .shard,
+  .result,
+  .damage,
+  .side[data-outcome="win"] .cardWrap {
+    animation: none;
+  }
+  .side[data-outcome="lose"] .cardWrap {
+    transition: none;
+  }
+}
+@media (max-width: 760px) {
+  .stage {
+    grid-template-columns: 1fr;
+  }
+  .vs {
+    justify-self: center;
+  }
+  .cardWrap {
+    --card-detail-width: 140px;
+  }
+  .side,
+  .side[data-side="defender"] {
+    flex-direction: row;
+  }
+}
+
+@keyframes useItem {
+  0% {
+    transform: rotateY(90deg);
+    box-shadow: 0 0 0 2px var(--honey);
+  }
+  45% {
+    transform: none;
+    box-shadow:
+      0 0 0 3px var(--honey),
+      0 0 18px 6px var(--honey);
+  }
+  100% {
+    box-shadow: 0 0 0 2px var(--honey);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .itemUsed {
+    animation: none;
+  }
+}
+
+/* 攻撃: 攻撃する側のカードが相手へ踏み込んで戻る */
+.side[data-striking="true"] .cardWrap {
+  animation: lunge 420ms cubic-bezier(0.45, 0, 0.35, 1);
+}
+.side[data-side="defender"][data-striking="true"] .cardWrap {
+  animation-name: lungeLeft;
+}
+@keyframes lunge {
+  45% {
+    transform: translateX(48px) rotate(4deg);
+  }
+}
+@keyframes lungeLeft {
+  45% {
+    transform: translateX(-48px) rotate(-4deg);
+  }
+}
+
+/* 使ったアイテムの紙のカード: 前へ出して表に返し、光らせて後ろへ戻る（長さは --item-reveal-ms。match-screen.ts の
+   BATTLE_ITEM_REVEAL_MS に速さの倍率を掛けた値を画面が渡し、再生はこれを見せ終えてから次の戦闘の段へ進む。game#149） */
+.usedCard {
+  --reveal-x: calc(-1 * var(--behind-shift) - 90px);
+  position: absolute;
+  top: -34px;
+  left: var(--behind-shift);
+  z-index: 0;
+  width: calc(var(--card-detail-width) * 0.8);
+  aspect-ratio: 5 / 7;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 8px;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 2px var(--honey);
+  transform: rotate(4deg);
+  animation: useCard var(--item-reveal-ms, 1400ms)
+    cubic-bezier(0.45, 0, 0.35, 1) both;
+}
+.side[data-side="defender"] .usedCard {
+  --reveal-x: calc(var(--behind-shift) + 90px);
+  left: auto;
+  right: var(--behind-shift);
+  transform: rotate(-4deg);
+}
+.usedCard span {
+  padding: 3px 6px;
+  background: var(--paper-raised);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
+  font-size: 15px;
+}
+/* 返すときは、クリーチャーと同じ大きさのまま、攻める側はクリーチャーの左、守る側は右（外側）へずらして手前に見せる
+   （真ん中で重ねるとクリーチャーが隠れ、小さくすると見えにくかった。2026-11-28 オーナー。game#152）。ずらす量は
+   .usedCard の --reveal-x（伏せた位置から、外側へ 90px はみ出す所まで） */
+@keyframes useCard {
+  0% {
+    z-index: 0;
+    transform: translateY(0) rotateY(180deg);
+  }
+  25% {
+    z-index: 3;
+    transform: translate(var(--reveal-x), 12%) rotateY(180deg);
+  }
+  50% {
+    z-index: 3;
+    transform: translate(var(--reveal-x), 12%) rotateY(0deg);
+    box-shadow:
+      0 0 0 3px var(--honey),
+      0 0 24px 8px var(--honey);
+  }
+  75% {
+    z-index: 3;
+    transform: translate(var(--reveal-x), 12%);
+  }
+  100% {
+    z-index: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .side[data-striking="true"] .cardWrap,
+  .usedCard {
+    animation: none;
+  }
+}
+/* 開いた時点でもう返していたアイテムは、返す動きを演じ直さずに済んだ形（後ろに表のまま）で出す（game#152） */
+.usedCard[data-settled="true"] {
+  animation: none;
+}
+
+/* 使ったアイテムをカードで見せるとき: 紙の札の枠を外し、裏（伏せ札）と表（アイテムのカード）を背中合わせに置いて返す。
+   大きさはクリーチャーのカードと同じ（.cardWrap の --card-detail-width。2026-11-20 オーナー） */
+.usedCard[data-face="card"] {
+  width: var(--card-detail-width);
+  aspect-ratio: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  transform-style: preserve-3d;
+}
+.usedFront,
+.usedBack {
+  backface-visibility: hidden;
+}
+.usedBack {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+}
+
+/* 使わなかったとき: 伏せ札を前へ出して返すと「アイテムなし」の紙で、そのまま下へ落として消す（使ったときと同じ間で、
+   伏せている間は使ったか見分けさせない。2026-11-20 オーナー） */
+.noItem {
+  width: var(--card-detail-width);
+  aspect-ratio: 5 / 7;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper);
+  border: var(--stroke-ink) dashed var(--ink-muted);
+  border-radius: var(--radius-md);
+  font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
+  font-size: 20px;
+  color: var(--ink-muted);
+}
+.usedCard[data-empty="true"] {
+  animation: useNone var(--item-reveal-ms, 1400ms)
+    cubic-bezier(0.45, 0, 0.35, 1) both;
+}
+@keyframes useNone {
+  0% {
+    z-index: 0;
+    transform: translateY(0) rotateY(180deg);
+  }
+  25% {
+    z-index: 3;
+    transform: translate(var(--reveal-x), 12%) rotateY(180deg);
+  }
+  50%,
+  70% {
+    z-index: 3;
+    opacity: 1;
+    transform: translate(var(--reveal-x), 12%) rotateY(0deg);
+  }
+  100% {
+    z-index: 3;
+    opacity: 0;
+    transform: translate(var(--reveal-x), 60%) rotate(14deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .usedCard[data-empty="true"] {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* 見せる場面とレイアウト（2026-11-29 オーナー。game#152）。片側は上にカード、下に値の欄の縦の並び。アイテムのカード（伏せ札・返した表）は
+   クリーチャーより少し小さく（8 割）、外側の隣（攻める側は左、守る側は右）に重ねずに置く。場面ごとに大きさを変える:
+   選ぶ（下に手札の場所をあける）→ アイテム（寄る）→ 攻撃（アイテムのカードはクリーチャーへ吸い込まれ、空いた分だけ大きく） */
+.stage {
+  --card-detail-width: var(--card-choose, clamp(140px, 23vh, 210px));
+}
+.stage .side {
+  --card-edge: color-mix(in srgb, var(--ink) 55%, var(--paper));
+  perspective: 1400px;
+  --item-width: calc(var(--card-detail-width) * var(--item-ratio, 0.8));
+  --item-gap: var(--gap-item, var(--space-3));
+  /* アイテムのカードのために外側にあける幅（攻撃の場面では 0。アイテムのカードの大きさとは分ける） */
+  --item-space: calc(var(--item-width) + var(--item-gap));
+  flex-direction: column;
+  align-items: center;
+  /* 傾けたカードは手前の縁が遠近で縦に伸び、厚みの縁も付くので、その分あける（2026-11-30 オーナー「ステータスがカードにかぶる」） */
+  gap: var(--gap-panel, 22px);
+}
+.stage .side[data-side="defender"] {
+  flex-direction: column;
+}
+.stage[data-mode="items"],
+.stage[data-mode="merge"] {
+  top: 46%;
+}
+.stage[data-mode="items"],
+.stage[data-mode="merge"] {
+  --card-detail-width: var(--card-items, clamp(160px, 28vh, 245px));
+}
+.stage[data-mode="strike"] {
+  --card-detail-width: var(--card-strike, clamp(175px, 32vh, 270px));
+  top: 46%;
+}
+.stage[data-mode="strike"] .side {
+  --item-space: 0px;
+}
+.stage .side[data-side="attacker"] .cardWrap {
+  margin-left: var(--item-space);
+}
+.stage .side[data-side="defender"] .cardWrap {
+  margin-right: var(--item-space);
+}
+.stage .side .panel {
+  margin-top: 0;
+  translate: 0 0 var(--z-panel, 0px);
+  /* 場面によらず決まった幅と高さにする（カードの大きさから決めると、場面ごとに欄の大きさが変わった。2026-11-30 オーナー） */
+  width: var(--panel-width, 380px);
+  box-sizing: border-box;
+}
+/* 伏せ札と返したアイテムは、外側の隣に置く（中のカードの部品は --card-detail-width で描くので、アイテムの幅に差し替える） */
+.stage .side .behind,
+.stage .side .usedCard {
+  --reveal-x: 0px;
+  top: 8%;
+  width: var(--item-width);
+  transform: none;
+  transform-origin: 50% 50%;
+  translate: 0 0 var(--z-item, 0px);
+}
+.stage .side .behind > *,
+.stage .side .usedCard[data-face="card"] > * {
+  --card-detail-width: var(--item-width);
+}
+/* 返す動きは itemFlip（下） */
+.stage .side .usedCard {
+  animation: itemFlip var(--item-reveal-ms, 1400ms)
+    cubic-bezier(0.45, 0, 0.35, 1) both;
+}
+.stage .side[data-side="attacker"] .behind,
+.stage .side[data-side="attacker"] .usedCard {
+  left: calc(-1 * (var(--item-width) + var(--item-gap)));
+  right: auto;
+}
+.stage .side[data-side="defender"] .behind,
+.stage .side[data-side="defender"] .usedCard {
+  left: calc(100% + var(--item-gap));
+  right: auto;
+}
+/* アイテムのカードは、伏せ札があった自分の場所で回して表に返す（クリーチャーに被せない。2026-11-29 オーナー）。長さは
+   --item-reveal-ms（段の表の BATTLE_ITEM_REVEAL_MS） */
+@keyframes itemFlip {
+  0%,
+  15% {
+    transform: rotateY(180deg);
+  }
+  55% {
+    transform: rotateY(0deg) scale(1.06);
+    box-shadow:
+      0 0 0 3px var(--honey),
+      0 0 24px 8px var(--honey);
+  }
+  100% {
+    transform: none;
+  }
+}
+/* 使わなかったときは、自分の場所で返して「アイテムなし」を見せ、その場で薄れて消える */
+.stage .side .usedCard[data-empty="true"] {
+  animation: itemFlipNone var(--item-reveal-ms, 1400ms)
+    cubic-bezier(0.45, 0, 0.35, 1) both;
+}
+@keyframes itemFlipNone {
+  0%,
+  15% {
+    transform: rotateY(180deg);
+    opacity: 1;
+  }
+  50%,
+  70% {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(12%) scale(0.9);
+    opacity: 0;
+  }
+}
+/* アイテムを当て終えたら（最初の攻撃の前の merge の段）、アイテムのカードはクリーチャーのカードの裏へ滑り込み、ぴったり重なる
+   大きさ（8 割の逆の 1.25 倍）になってから消え、クリーチャーのカードだけが残る。動かすまで大きさは保つ（2026-11-29 オーナー）。
+   中央を起点に、アイテムの中央からクリーチャーの中央までの差だけ動かす（横: カードの 0.9 倍 ＋ 間、縦: カードの幅の 0.028 倍） */
+.stage .side[data-side="attacker"] {
+  --tuck: translate(
+      calc(
+        var(--card-detail-width) *
+        (0.5 + var(--item-ratio, 0.8) / 2) +
+        var(--item-gap)
+      ),
+      calc(var(--card-detail-width) * 0.028)
+    )
+    scale(calc(1 / var(--item-ratio, 0.8)));
+}
+.stage .side[data-side="defender"] {
+  --tuck: translate(
+      calc(
+        -1 *
+        (
+          var(--card-detail-width) *
+          (0.5 + var(--item-ratio, 0.8) / 2) +
+          var(--item-gap)
+        )
+      ),
+      calc(var(--card-detail-width) * 0.028)
+    )
+    scale(calc(1 / var(--item-ratio, 0.8)));
+}
+.stage[data-mode="merge"] .side .usedCard {
+  animation: itemTuck var(--item-merge-ms, 600ms) ease-in-out forwards;
+}
+@keyframes itemTuck {
+  0% {
+    z-index: 0;
+    transform: none;
+    opacity: 1;
+  }
+  85% {
+    z-index: 0;
+    transform: var(--tuck);
+    opacity: 1;
+  }
+  100% {
+    z-index: 0;
+    transform: var(--tuck);
+    opacity: 0;
+  }
+}
+.stage[data-mode="strike"] .side .usedCard {
+  display: none;
+}
+/* 値の欄（2026-11-29 オーナー。共有の画像を参考に）: カードの下に AT・HP の 2 行だけを置く。表記（AT・HP）は両側の欄の真ん中に
+   1 つ（.statLabels）、数はその隣（内側。2026-11-29 オーナー）、棒は数の外側から外側の端へ伸ばす。数の幅を決めておき、効果を当てて
+   数の桁が変わっても欄の幅と棒の長さが動かないようにする。持ち主は上の名札、アイテムは隣のカードで分かるので文の行は出さない */
+.stage .side .panel {
+  /* 縦は半分くらいに詰める（2026-11-30 オーナー） */
+  --stat-row: 10px;
+  --tag-row: 15px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--number-width, 64px);
+  grid-template-rows: var(--stat-row) var(--tag-row) var(--stat-row) var(
+      --tag-row
+    );
+  align-items: center;
+  column-gap: var(--gap-number, var(--space-2));
+  row-gap: 0;
+  padding: 3px var(--panel-padding, var(--space-2));
+}
+.stage .side[data-side="defender"] .panel {
+  grid-template-columns: var(--number-width, 64px) minmax(0, 1fr);
+}
+.stage .side .owner,
+.stage .side .item,
+.stage .side .at small,
+.stage .side .hp small,
+.stage .side .hpMax {
+  display: none;
+}
+.stage .side .at,
+.stage .side .hp {
+  margin-top: 0;
+  /* 数は「棒 ＋ 効果の札の行」を合わせた高さにそろえる（2026-11-29 オーナー） */
+  align-self: center;
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+}
+.stage .side .gauge {
+  margin: 0;
+}
+.stage .side .at {
+  grid-row: 1 / 3;
+}
+.stage .side .at + .gauge {
+  grid-row: 1;
+}
+.stage .side .hp {
+  grid-row: 3 / 5;
+}
+.stage .side .hp + .gauge {
+  grid-row: 3;
+}
+.stage .side[data-side="attacker"] .at,
+.stage .side[data-side="attacker"] .hp {
+  grid-column: 2;
+  text-align: right;
+}
+.stage .side[data-side="attacker"] .at + .gauge,
+.stage .side[data-side="attacker"] .hp + .gauge {
+  grid-column: 1;
+  /* 真ん中（右端）から外側の左へ伸ばす（棒の長さは尺度の割合なので、右端に寄せてから向きを返す） */
+  justify-self: end;
+  transform: scaleX(-1);
+}
+.stage .side[data-side="defender"] .at,
+.stage .side[data-side="defender"] .hp {
+  grid-column: 1;
+  text-align: left;
+}
+.stage .side[data-side="defender"] .at + .gauge,
+.stage .side[data-side="defender"] .hp + .gauge {
+  grid-column: 2;
+}
+/* 真ん中の表記は「vs」と同じ列で、値の欄の行の高さにそろえて下端に置く（重ねて置くので、両側と真ん中の列を明示する） */
+.stage > .side[data-side="attacker"] {
+  grid-column: 1;
+  grid-row: 2;
+  /* 両側を真ん中へ寄せる（2026-11-29 オーナー） */
+  justify-self: end;
+}
+.stage > .side[data-side="defender"] {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: start;
+}
+.vs {
+  grid-column: 2;
+  grid-row: 2;
+  /* クリーチャーのカードの縦の真ん中の高さ（カードの高さは幅の約 1.4 倍。2026-11-29 オーナー） */
+  align-self: start;
+  margin-top: calc(var(--card-detail-width) * 0.7 - 0.6em);
+  font-size: 56px;
+  transition: margin-top 450ms ease-in-out;
+}
+.statLabels > :first-child {
+  grid-row: 1 / 3;
+}
+.statLabels > :last-child {
+  grid-row: 3 / 5;
+}
+.statLabels {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: end;
+  display: grid;
+  grid-template-rows: 10px 15px 10px 15px;
+  align-items: center;
+  justify-items: center;
+  /* 値の欄の枠（上下の線と余白）の分だけ上げて、行の中央をそろえる */
+  padding-bottom: calc(3px + var(--stroke-ink));
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--paper-raised);
+  -webkit-text-stroke: 4px var(--ink);
+  paint-order: stroke fill;
+}
+/* 効果の札は、関係する棒（AT・HP）の下にあけた行に、真ん中寄りから当てた順に横に並べる（2026-11-29 オーナー）。行の高さは決めて
+   おき、札が増えても欄の大きさを変えない */
+.stage .side .tags {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  height: var(--tag-row);
+  margin: 0;
+  /* 札の縁と光（latest の影）が切れないよう、はみ出しを隠さない */
+  padding: 1px 0;
+  box-sizing: border-box;
+  overflow: visible;
+}
+.stage .side .tag {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 0 4px;
+  font-size: 9px;
+  line-height: 1.3;
+}
+.stage .side .tags[data-stat="attack"] {
+  grid-row: 2;
+}
+.stage .side .tags[data-stat="hitPoints"] {
+  grid-row: 4;
+}
+.stage .side[data-side="attacker"] .tags {
+  /* 札は棒の列だけに並べ、数の列にかけない */
+  grid-column: 1;
+  justify-content: flex-end;
+}
+.stage .side[data-side="defender"] .tags {
+  grid-column: 2;
+  justify-content: flex-start;
+}
+/* 奥行きのある空間（2026-11-29 オーナー）。戦闘中は台座を出さずカードだけにし、両側のカード（クリーチャーとアイテム）を奥から手前へ
+   少し傾けて向かい合わせる。効果を当てている側（data-focus）は正面に向ける。攻撃の場面では攻める側を手前・守る側を奥に置き、
+   カメラ（場全体）を攻める側へ寄せる */
+.stage .base {
+  display: none;
+}
+.stage .side[data-side="attacker"] .cardWrap {
+  rotate: y var(--tilt, 32deg);
+}
+.stage .side[data-side="defender"] .cardWrap {
+  rotate: y calc(-1 * var(--tilt, 32deg));
+}
+.stage[data-focus="attacker"] .side[data-side="attacker"] .cardWrap,
+.stage[data-focus="defender"] .side[data-side="defender"] .cardWrap {
+  rotate: none;
+  scale: 1.04;
+}
+/* カードの厚み（2026-11-30 オーナー）: 傾けたときに見える側の縁（攻める側は左、守る側は右）に、紙の厚みの縁を 1px ずつ重ね、
+   その外側にインクの輪郭を付ける（「輪郭がはっきりしていた方が良い」）。返すアイテムのカードは 3D で回すので、包みでなく表と裏の
+   面それぞれに付ける。filter: drop-shadow の重ねにしないのは、傾き・寄りの動きの間、毎フレーム 6 重の影を描き直して戦闘中が
+   重くなったため（box-shadow は面と一緒に描いたものを使い回せる。測ると 1 秒あたりのフレームが約 2 倍。2026-11-30） */
+.stage .side[data-side] .front,
+.stage .side[data-side] .behind,
+.stage .side[data-side] .usedFront,
+.stage .side[data-side] .usedBack {
+  border-radius: var(--radius-md);
+  box-shadow:
+    calc(var(--edge-x) * 1) 1px 0 var(--card-edge),
+    calc(var(--edge-x) * 2) 1px 0 var(--card-edge),
+    calc(var(--edge-x) * 3) 2px 0 var(--card-edge),
+    calc(var(--edge-x) * 4) 2px 0 var(--card-edge),
+    calc(var(--edge-x) * 5.5) 2px 0 var(--ink),
+    calc(var(--edge-x) * 4) 3.5px 0 var(--ink),
+    calc(var(--edge-x) * 5.5) 3.5px 0 var(--ink),
+    /* 影の重ねで濃くなっていた、カードの下のやわらかい影を残す */
+    calc(var(--edge-x) * 4) 8px 16px rgba(59, 42, 32, 0.3);
+}
+.stage .side[data-side="attacker"] {
+  --edge-x: -1px;
+}
+.stage .side[data-side="defender"] {
+  --edge-x: 1px;
+}
+/* 攻撃の場面: 攻撃する側（data-striker。攻撃ごとに入れ替わる）を手前・相手を奥に置き、場全体（カメラ）を攻撃する側へ寄せる。
+   寄りは横へ動かすだけにし、値の欄の大きさを変えない（2026-11-30 オーナー） */
+.stage[data-mode="strike"] .side[data-side="attacker"] .cardWrap {
+  rotate: y var(--strike-tilt, 18deg);
+  translate: 0 0 var(--depth-back, -90px);
+}
+.stage[data-mode="strike"] .side[data-side="defender"] .cardWrap {
+  rotate: y calc(-1 * var(--strike-tilt, 18deg));
+  translate: 0 0 var(--depth-back, -90px);
+}
+.stage[data-mode="strike"][data-striker="attacker"]
+  .side[data-side="attacker"]
+  .cardWrap,
+.stage[data-mode="strike"][data-striker="defender"]
+  .side[data-side="defender"]
+  .cardWrap {
+  translate: 0 0 var(--depth-front, 70px);
+  scale: 1.05;
+}
+.stage[data-mode="strike"][data-striker="attacker"] {
+  translate: var(--camera-shift, 5%) 0;
+}
+.stage[data-mode="strike"][data-striker="defender"] {
+  translate: calc(-1 * var(--camera-shift, 5%)) 0;
+}
+.stage {
+  transition:
+    top 450ms ease-in-out,
+    translate 500ms ease-in-out;
+}
+/* 攻撃: 攻撃する側のカードが相手のカードまで突っ込んでぶつかり、戻る。受けた側は、ぶつかった瞬間に押されて揺れる */
+.stage[data-mode="strike"]
+  .side[data-side="attacker"][data-striking="true"]
+  .cardWrap {
+  animation: crash 520ms cubic-bezier(0.5, 0, 0.3, 1);
+}
+/* 守る側の反撃も、攻める側と同じ長さ・速さで突っ込む（受けた側が揺れる hitLeft と時機をそろえる） */
+.stage[data-mode="strike"]
+  .side[data-side="defender"][data-striking="true"]
+  .cardWrap {
+  animation: crashLeft 520ms cubic-bezier(0.5, 0, 0.3, 1);
+}
+@keyframes crash {
+  40% {
+    transform: translateX(calc(var(--card-detail-width) * 0.5)) rotate(5deg);
+  }
+  55% {
+    transform: translateX(calc(var(--card-detail-width) * 0.42)) rotate(2deg);
+  }
+}
+@keyframes crashLeft {
+  40% {
+    transform: translateX(calc(var(--card-detail-width) * -0.5)) rotate(-5deg);
+  }
+  55% {
+    transform: translateX(calc(var(--card-detail-width) * -0.42)) rotate(-2deg);
+  }
+}
+.stage:has(.side[data-side="attacker"][data-striking="true"])
+  .side[data-side="defender"]
+  .cardWrap {
+  animation: hitRight 520ms ease-out;
+}
+.stage:has(.side[data-side="defender"][data-striking="true"])
+  .side[data-side="attacker"]
+  .cardWrap {
+  animation: hitLeft 520ms ease-out;
+}
+@keyframes hitRight {
+  0%,
+  38% {
+    transform: none;
+  }
+  48% {
+    transform: translateX(28px) rotate(6deg);
+  }
+  70% {
+    transform: translateX(-6px) rotate(-2deg);
+  }
+}
+@keyframes hitLeft {
+  0%,
+  38% {
+    transform: none;
+  }
+  48% {
+    transform: translateX(-28px) rotate(-6deg);
+  }
+  70% {
+    transform: translateX(6px) rotate(2deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage,
+  .cardWrap {
+    transition: none;
+  }
+  .stage[data-mode="strike"] .side .usedCard {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* 場面ごとの奥行き（2026-11-30 オーナー）。クリーチャーのカード・アイテムのカード・値の欄を、場面（data-mode）ごとに手前（正）・
+   奥（負）へ動かす。既定は 0 で、アイテムのカードだけクリーチャーのカードより少し奥（-40px。2026-11-30 オーナー）。演出の一覧の場面の見本が --z-<もの>-<場面> を変えて見比べる（名札と手札は見本の中の写しで見る） */
+.stage[data-mode="choose"] {
+  --z-card: var(--z-card-choose, 0px);
+  --z-item: var(--z-item-choose, -40px);
+  --z-panel: var(--z-panel-choose, 0px);
+}
+.stage[data-mode="items"] {
+  --z-card: var(--z-card-items, 0px);
+  --z-item: var(--z-item-items, -40px);
+  --z-panel: var(--z-panel-items, 0px);
+}
+.stage[data-mode="merge"] {
+  --z-card: var(--z-card-merge, 0px);
+  --z-item: var(--z-item-merge, -40px);
+  --z-panel: var(--z-panel-merge, 0px);
+}
+.stage[data-mode="strike"] {
+  --z-card: var(--z-card-strike, 0px);
+  --z-item: var(--z-item-strike, -40px);
+  --z-panel: var(--z-panel-strike, 0px);
+}

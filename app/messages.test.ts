@@ -3,12 +3,14 @@ import { describe, it } from "node:test";
 import {
   continuesLabel,
   creatureSpecSummary,
+  diceSpellNote,
   effectsLabel,
   effectView,
   fieldErrorMessage,
   itemRestrictionsLabel,
   itemSpecSummary,
   lastingSpellEffectLabel,
+  lastingSpellEffectMark,
   matchNumberLabel,
   placementRestrictionsLabel,
   RULE_LABELS,
@@ -103,7 +105,7 @@ describe("effectsLabel (item)", () => {
         percent: 150,
         constraints: [{ elements: ["WATER"] }],
       },
-      { kind: "IGNORE_TERRAIN_EFFECT" },
+      { kind: "NULLIFY_OPPONENT_TERRAIN_EFFECT" },
       { kind: "HIT_POINTS_MODIFIER", value: -10 },
     ] as const;
     assert.equal(
@@ -118,7 +120,7 @@ describe("effectsLabel (item)", () => {
           }),
         ),
       ),
-      "AT を 30 に上書き・強打 150%（相手が水）・地形効果を無視する・HP -10",
+      "AT を 30 に上書き・強打 150%（相手が水）・相手の地形効果を無効にする・HP -10",
     );
     assert.equal(effectsLabel([]), "効果なし");
   });
@@ -285,5 +287,35 @@ describe("一覧の性能の列", () => {
       "防具／HP +25",
     );
     assert.equal(itemSpecSummary({ category: "WEAPON", effects: [] }), "武器");
+  });
+});
+
+describe("lastingSpellEffectMark", () => {
+  it("名札の印は効き方と残りだけを短く、無ければ出さない", () => {
+    assert.equal(
+      lastingSpellEffectMark({
+        effect: { __typename: "MultipleDiceSpellEffect", count: 2, turns: 3 },
+        remainingTurns: 1,
+      }),
+      "サイコロ 2 個・残り 1",
+    );
+    assert.equal(
+      lastingSpellEffectMark({
+        effect: { __typename: "FixedDiceSpellEffect", value: 6, turns: 3 },
+        remainingTurns: 2,
+      }),
+      "目 6 に固定・残り 2",
+    );
+    assert.equal(lastingSpellEffectMark(null), null);
+  });
+});
+
+describe("diceSpellNote", () => {
+  it("振るときに効いたスペルの効果を添え、効いていなければ出さない", () => {
+    assert.equal(
+      diceSpellNote({ __typename: "FixedDiceSpellEffect", value: 1, turns: 1 }),
+      "スペルの効果（目 1 に固定）",
+    );
+    assert.equal(diceSpellNote(null), null);
   });
 });

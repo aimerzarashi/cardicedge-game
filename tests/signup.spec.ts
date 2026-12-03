@@ -63,7 +63,7 @@ test("他人に先にサインアップされても、持ち主はパスワー�
 
   await login(page, email, "owner-password");
   await expect(page.getByTestId("player-email")).toHaveText(email);
-  await page.getByRole("button", { name: "ログアウト" }).click();
+  await page.getByRole("button", { name: "ログアウトする" }).click();
   await login(page, email, "intruder-password");
   await expect(
     page.getByText("メールアドレスまたはパスワードが正しくありません"),

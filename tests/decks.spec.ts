@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { login, signUpAndVerify } from "./account";
 import { expect, test } from "./fixtures";
 
-// マスタ（local/core-master/master.sql）のスターターデッキ: 火（A 4 枚・B 3 枚）・水（A 2 枚・B 3 枚・C 2 枚）。
+// マスタ（local/core-master/master.sql）のスターターデッキ: 火（A 5 枚・B 5 枚）・水（A 2 枚・B 3 枚・C 2 枚・E・F・G 1 枚ずつ）。
 // A・B・C はすべてクリーチャー。登録すると両方を受け取る。受け取りもデッキの表示も遅れて届くため、再読み込みして待つ
 
 async function openDecks(
@@ -36,14 +36,14 @@ test("一覧に自分のスターターのデッキが、合計の枚数と種�
 
   const rows = page.locator("tbody tr");
   await expect(rows.nth(0)).toContainText("火");
-  await expect(rows.nth(0)).toContainText("7 枚");
+  await expect(rows.nth(0)).toContainText("10 枚");
   await expect(rows.nth(0)).toContainText(
-    "クリーチャー 7・アイテム 0・スペル 0",
+    "クリーチャー 10・アイテム 0・スペル 0",
   );
   await expect(rows.nth(1)).toContainText("水");
-  await expect(rows.nth(1)).toContainText("7 枚");
+  await expect(rows.nth(1)).toContainText("10 枚");
   await expect(rows.nth(1)).toContainText(
-    "クリーチャー 4・アイテム 0・スペル 3",
+    "クリーチャー 7・アイテム 0・スペル 3",
   );
 });
 
@@ -56,17 +56,17 @@ test("詳細に、カードと枚数が種類 → 名前の順で出る。無い
   await page.getByRole("link", { name: "水" }).click();
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("水");
-  await expect(page.getByText("合計 7 枚")).toBeVisible();
+  await expect(page.getByText("合計 10 枚")).toBeVisible();
   const rows = page.locator("tbody tr");
   await expect(rows).toHaveCount(6);
   await expect(rows.nth(0)).toHaveText(
-    /A\s*クリーチャー\s*10\s*N\s*火\s*10\s*10\s*1/,
+    /A\s*クリーチャー\s*10\s*N\s*火\s*10\s*10\s*2/,
   );
   await expect(rows.nth(1)).toHaveText(
-    /B\s*クリーチャー\s*20\s*S\s*水\s*20\s*30\s*2/,
+    /B\s*クリーチャー\s*20\s*S\s*水\s*20\s*30\s*3/,
   );
   await expect(rows.nth(2)).toHaveText(
-    /C\s*クリーチャー\s*30\s*R\s*火水\s*30\s*40\s*アイテム制限 防具・巻物／配置制限 風／侵略できない・移動できない・通行料の倍率 150%・後手\s*1/,
+    /C\s*クリーチャー\s*30\s*R\s*火水\s*30\s*40\s*アイテム制限 防具・巻物／配置制限 風／侵略できない・移動できない・通行料の倍率 150%・後手\s*2/,
   );
   await expect(rows.nth(3)).toHaveText(
     /E\s*スペル\s*10\s*N\s*—\s*—\s*—\s*カードを 1 枚引く\s*1/,

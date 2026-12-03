@@ -28,7 +28,9 @@ import {
 import { waitStartedMatch } from "../wait-match";
 import { waitRoom } from "../wait-room";
 
-export type RoomActionState = { error?: string };
+// saved は、操作が詳細に反映し終えたこと（編集のダイアログが閉じる合図。game#130）。送るたびに新しい値を返すので、同じ値が続いても
+// 前の結果と見分けられる
+export type RoomActionState = { error?: string; saved?: boolean };
 
 type Outcome = {
   __typename: string;
@@ -46,7 +48,7 @@ async function finish(outcome: Outcome): Promise<RoomActionState> {
         ? await waitRoom(outcome.id, outcome.revision)
         : "timeout";
     refresh();
-    return reached === "reached" ? {} : { error: NOT_REFLECTED };
+    return reached === "reached" ? { saved: true } : { error: NOT_REFLECTED };
   }
   if (outcome.__typename === "ValidationErrors" && outcome.errors) {
     if (outcome.errors.every((error) => error.field === "name")) {
@@ -198,7 +200,8 @@ export async function declareRoomReady(
   // 準備完了の前の対戦の ID と違うかで見分ける（待ち方は wait-match.ts）
   const matchId = await waitStartedMatch(id, previousId);
   if (matchId) {
-    redirect(`/matches/${matchId}/debug`);
+    // 準備完了から移ったときだけ、対戦の画面が始まりの発表を出す（start=1。match-screen-view.tsx）
+    redirect(`/matches/${matchId}?start=1`);
   }
   return state;
 }

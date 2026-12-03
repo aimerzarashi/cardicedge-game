@@ -10,6 +10,7 @@ import type {
   ItemCategory,
   MatchEndReason,
   MatchPhase,
+  MatchUnselectableReason,
   RoomStatus,
 } from "@/graphql/graphql";
 
@@ -47,10 +48,50 @@ export const RULE_LABELS = {
   roundLimit: "ラウンドの上限",
   diceMin: "サイコロの目（最小）",
   diceMax: "サイコロの目（最大）",
-  baseLandValue: "土地の基本の値",
+  baseLandValue: "土地の価値の基準",
   lapBonusPerTerritory: "周回のボーナス（領地 1 つあたり）",
 } as const;
 export type RuleField = keyof typeof RULE_LABELS;
+
+// ルールの表の見出しは 2 段にし、上の段にまとまり、下の段に短い名前を置く（1 段に正式な名前を並べると、
+// 狭い列で縦に長く折れて読みにくいため。2026-11-21 オーナー）。項目が 1 つのまとまりは 2 段をまたぐ。
+// 正式な名前（RULE_LABELS）は、マウスを乗せたとき（title）と読み上げ（aria-label。短い名前を含む）で出す。ボードの一覧と、対戦の
+// デバッグのページ「状態」のルールの表で使う（2026-11-28 オーナー。game#153）
+export const RULE_GROUPS: {
+  label: string;
+  fields: { field: RuleField; short: string }[];
+}[] = [
+  {
+    label: "魔力",
+    fields: [
+      { field: "targetMagic", short: "目標" },
+      { field: "startingMagic", short: "開始時" },
+    ],
+  },
+  {
+    label: "ボーナス",
+    fields: [
+      { field: "lapBonus", short: "周回" },
+      { field: "lapBonusPerTerritory", short: "領地\n1 つあたり" },
+      { field: "checkpointBonus", short: "チェック\nポイント" },
+    ],
+  },
+  {
+    label: "ラウンドの\n上限",
+    fields: [{ field: "roundLimit", short: "" }],
+  },
+  {
+    label: "サイコロの目",
+    fields: [
+      { field: "diceMin", short: "最小" },
+      { field: "diceMax", short: "最大" },
+    ],
+  },
+  {
+    label: "土地の\n基本の値",
+    fields: [{ field: "baseLandValue", short: "" }],
+  },
+];
 
 // 魔力の 100 刻みは入力のしやすさのための表示の都合の値で、core の決まりではない（studio の ruleStep と同じ）。魔力でない項目は 1 刻み。
 // 領地 1 つあたりの額は、領地の数を掛ける小さい額なので 10 刻み
@@ -114,13 +155,31 @@ export function itemModifiersLabel(
 
 // 効果の画面のラベル。アイテムとクリーチャーで共有する（core の型も共有している。core#178）。「強打」「先制」「後手」「攻撃無効」は効果の
 // 画面のラベル（2026-11-14・2026-11-15 オーナー）。Record<EffectKind, …> にするのは、core に効果が足されたときの足し忘れを型検査で見つけるため
+// 手札を選べない理由の札（core の MatchUnselectableReason。短い札に収まる言葉。core#213・game#152）
+export const UNSELECTABLE_REASON_LABELS: Record<
+  MatchUnselectableReason,
+  string
+> = {
+  NOT_CREATURE: "クリーチャーでない",
+  NOT_SPELL: "スペルでない",
+  NOT_ITEM: "アイテムでない",
+  INSUFFICIENT_MAGIC: "魔力不足",
+  PLACEMENT_RESTRICTED: "配置制限",
+  INVASION_FORBIDDEN: "侵略できない",
+  SPELL_WITHOUT_EFFECT: "効果なし",
+  SPELL_WITHOUT_TARGET: "対象なし",
+  SPELL_ALREADY_USED: "使用済み",
+  ITEM_RESTRICTED: "アイテム制限",
+  CREATURE_NOT_USABLE_AS_ITEM: "援護できない",
+};
+
 export const EFFECT_LABELS: Record<EffectKind, string> = {
   ATTACK_MODIFIER: "AT の増減",
   HIT_POINTS_MODIFIER: "HP の増減",
   ATTACK_OVERRIDE: "AT の上書き",
   HIT_POINTS_OVERRIDE: "HP の上書き",
   ATTACK_MULTIPLIER: "強打",
-  IGNORE_TERRAIN_EFFECT: "地形効果を無視する",
+  NULLIFY_OPPONENT_TERRAIN_EFFECT: "相手の地形効果を無効にする",
   STRIKE_FIRST: "先制",
   STRIKE_LAST: "後手",
   NULLIFY_RECEIVED_DAMAGE: "攻撃無効",
@@ -320,6 +379,31 @@ export function lastingSpellEffectLabel(
     : "なし";
 }
 
+// 対戦の画面の名札に付けるスペルの印（狭いので効き方の値と残りだけ。無ければ null。game#131）
+export function lastingSpellEffectMark(
+  lasting: { effect: SpellEffectView; remainingTurns: number } | null,
+): string | null {
+  const short = lasting && diceSpellShort(lasting.effect);
+  return short ? `${short}・残り ${lasting.remainingTurns}` : null;
+}
+
+// 対戦の画面の中央のサイコロに添える、振るときに効いたスペルの効果（無ければ null。game#131）
+export function diceSpellNote(effect: SpellEffectView): string | null {
+  const short = diceSpellShort(effect);
+  return short ? `スペルの効果（${short}）` : null;
+}
+
+function diceSpellShort(effect: SpellEffectView): string | null {
+  switch (effect?.__typename) {
+    case "MultipleDiceSpellEffect":
+      return `サイコロ ${effect.count} 個`;
+    case "FixedDiceSpellEffect":
+      return `目 ${effect.value} に固定`;
+    default:
+      return null;
+  }
+}
+
 // スペルを使い、対象にターンをまたいで効き続ける効果がかかった行（使ったときに発動する。2026-11-13 オーナー）
 export function spellEffectStartedLabel(
   target: string,
@@ -517,7 +601,8 @@ export const MATCH_PHASE_NOT_WAITING = "進行中";
 
 export const MATCH_PHASE_LABELS: Record<MatchPhase, string> = {
   DRAWING: "カードを引く",
-  DISCARDING: "手札を上限まで捨てる",
+  // 上限を超えたことが吹き出しで分かるように（2026-11-29 オーナー。game#152）
+  DISCARDING: "手札が上限を超えたので、上限まで捨てる",
   ROLLING: "サイコロを振る",
   CHOOSING_PATH: "行き先を選ぶ",
   PLACING: "クリーチャーを配置する",
@@ -561,7 +646,7 @@ function battleStatChange(change: string, attack: number, hitPoints: number) {
   return `${change} → AT ${attack}・HP ${hitPoints}${hitPoints === 0 ? "（破壊された）" : ""}`;
 }
 
-// 戦闘の描画（デバッグの画面。game#98）
+// 戦闘の場面の言葉（game#98）
 export const BATTLE_SCENE_LABELS = {
   attackerItem: "攻める側のアイテム選択",
   defenderItem: "守る側のアイテム選択",
@@ -587,12 +672,7 @@ export const BATTLE_VIEW_MESSAGES = {
   stats: (attack: number, hitPoints: number) => `AT ${attack}・HP ${hitPoints}`,
   supportSource: "支援効果",
   terrainSource: "地形効果",
-  // 増減の効果は名前だけ、ほかの効果（上書き・強打）は効果の名前も添える
-  itemSource: (name: string, effect: EffectKind) =>
-    effect === "ATTACK_MODIFIER" || effect === "HIT_POINTS_MODIFIER"
-      ? `アイテム「${name}」`
-      : `アイテム「${name}」の${EFFECT_LABELS[effect]}`,
-  ignoredSuffix: "（無視された）",
+  nullifiedSuffix: "（無効）",
   // クリーチャーの効果（戦闘の欄はクリーチャーの側の中なので、名前は添えず効果だけ）
   creatureSource: (effect: EffectKind) => `効果「${EFFECT_LABELS[effect]}」`,
   firstMark: "（先攻）",
@@ -661,7 +741,10 @@ export const MATCH_EVENT_MESSAGES = {
   // 援護。アイテムの行と同じく払った魔力を添える（core#114）
   creatureUsedAsItem: (card: string, cost: number) =>
     `クリーチャー「${card}」を援護に出した（魔力 -${cost}）`,
-  itemSkipped: "アイテムを出さなかった",
+  // 戦闘の選び。自分の選びもほかの人の選びも「手札を決めた」だけにし、何を出したか（出さなかったか）は戦闘の開始の行で両者分を出す。
+  // 出す（払う）のはその直後の出した行（カードを選ぶのも、出さないのも決めたこと。2026-11-29 オーナー。それまでは自分の選びだけ
+  // 選んだカードや「アイテムを出さなかった」を出し、ほかの人が出さなかったことはどこにも書かれなかった。core#185）
+  itemChoiceMade: "手札を決めた",
   // 効果の発動は、戦闘・盤面とも「〈どこに〉〈持ち主の〉効果「〈名前〉」が発動（〈具体的な効果〉）」にそろえる（2026-11-12 オーナー。game#87。
   // core#177 でアイテム、core#178 でクリーチャーも効果に）。target は助詞まで含め（側は「守る側に」、位置は「(1, 0) に」と、座標の後だけ空白が
   // 要るため）、owner は「の」まで含める（「クリーチャー「ノーム」の」。持ち主が引けないときは空）
@@ -702,10 +785,21 @@ export const MATCH_EVENT_MESSAGES = {
   battleStarted: (
     attackerAttack: number,
     attackerHitPoints: number,
+    attackerItem: string,
     defenderAttack: number,
     defenderHitPoints: number,
+    defenderItem: string,
   ) =>
-    `戦闘が始まった（攻める側 AT ${attackerAttack}・HP ${attackerHitPoints}、守る側 AT ${defenderAttack}・HP ${defenderHitPoints}）`,
+    `戦闘が始まった（攻める側 AT ${attackerAttack}・HP ${attackerHitPoints}・${attackerItem}、守る側 AT ${defenderAttack}・HP ${defenderHitPoints}・${defenderItem}）`,
+  // 戦闘の開始の行に添える、出したもの（援護はクリーチャーのカード）
+  battleItem: (
+    card: { __typename: string; name: string } | null | undefined,
+  ) =>
+    !card
+      ? "アイテムなし"
+      : card.__typename === "CreatureCardInfo"
+        ? `援護「${card.name}」`
+        : `アイテム「${card.name}」`,
   battleStatModified: (
     side: string,
     source: string,
@@ -725,8 +819,8 @@ export const MATCH_EVENT_MESSAGES = {
     attack: number,
     hitPoints: number,
   ) => `${percent}%: ${battleStatChange(change, attack, hitPoints)}`,
-  // 相手の HP が地形効果の分を除いた値になる（地形効果は発動したまま、この攻撃では無視される）
-  ignoreTerrainEffect: (
+  // 相手の HP が地形効果の分を除いた値になる（地形効果の発動は残り、その分が無効になる）
+  nullifyOpponentTerrainEffect: (
     opponent: string,
     change: string,
     attack: number,

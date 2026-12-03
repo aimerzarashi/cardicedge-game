@@ -3,7 +3,7 @@
 # マイルストーンの途中で、まだリリースしていない core を使うときは、make core-local で手元の ../core から作った
 # diecardomain/core:local・core-migrate:local を make gen-api CORE_VERSION=local・make test CORE_VERSION=local のように引数で渡す（ここを local にしない。コミットした Makefile が、
 # 手元にしか無いイメージを指さないようにするため。studio#23）
-CORE_VERSION := v0.20.0
+CORE_VERSION := v0.21.0
 
 # 環境管理
 
@@ -82,14 +82,21 @@ migrate-generate:
 fmt:
 	docker compose exec game pnpm format
 
-# biome check（lint + フォーマット違反の検出。ファイルは書き換えない）、型チェック、migrations の検査（origin/main との分岐点からの変更も見る）、
+# biome check（lint + フォーマット違反の検出。ファイルは書き換えない）、型チェック、tokens.css が tokens.json とずれていないかの検査、migrations の検査（origin/main との分岐点からの変更も見る）、
 # better-auth の設定と開発用 DB の差分の検査（新しい migrations は先に make migrate で適用しておく）
 .PHONY: lint
 lint:
 	docker compose exec game pnpm lint
 	docker compose exec game pnpm typecheck
+	docker compose exec game node scripts/gen-tokens.ts --check
+	docker compose exec game node scripts/check-ambient-motion.ts
 	scripts/check-migrations.sh $$(git merge-base origin/main HEAD)
 	docker compose exec game scripts/check-auth-schema.sh
+
+# デザインシステムの app/design/tokens.json から app/design/tokens.css を作る（tokens.json を差し替えたら実行し、両方をコミットする）
+.PHONY: gen-tokens
+gen-tokens:
+	docker compose exec game node scripts/gen-tokens.ts
 
 # 手元の ../core から、core と core-migrate のイメージを local という版の名前で作る（Docker Hub には push しない）。
 # リリースと同じ Dockerfile で作るのは、本番と同じ作りのイメージで test を通すため（開発用の air で動かす core とは中身が違う）
@@ -121,9 +128,17 @@ test-unit:
 	status=$$?; \
 	$(TEST_COMPOSE) --profile runner down -v; exit $$status
 
+# SPEC に spec のファイルを渡すと、その E2E だけを流す（例: make test SPEC=tests/boards.spec.ts。空白で区切って複数）。
+# 渡さなければすべて。どの差分で何を流すかは CLAUDE.md の「テスト」。環境の起動を変えず、ランナーが playwright test に
+# そのまま渡すだけにしているのは、絞っても前準備・入口・認証の条件をすべて流すときと同じにするため（game#136）
+SPEC ?=
+# E2E の並列の数。対戦の E2E はテスト用の core の中で NPC が手番を進めるので、並列のテストの数だけ NPC の対戦も同時に走る。
+# Playwright の既定（CPU の半分）では負荷が上がって時間切れになったので、少なめに決める（game#146。例: make test WORKERS=2）
+WORKERS ?= 3
+
 .PHONY: test
 test: test-unit
-	$(TEST_COMPOSE) up -d --build --wait && $(TEST_COMPOSE) run --rm --build game-test-runner; \
+	$(TEST_COMPOSE) up -d --build --wait && $(TEST_COMPOSE) run --rm --build -e SPEC="$(SPEC)" -e WORKERS="$(WORKERS)" game-test-runner; \
 	status=$$?; \
 	if [ $$status -ne 0 ]; then CORE_VERSION=$(CORE_VERSION) scripts/save-test-failure.sh docker compose $(TEST_PROJECT); fi; \
 	$(TEST_COMPOSE) --profile runner down -v; exit $$status

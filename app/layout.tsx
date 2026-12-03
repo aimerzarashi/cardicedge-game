@@ -1,15 +1,21 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import "./design/layers.css";
+import "@mantine/core/styles.layer.css";
+import "./design/tokens.css";
+import "./design/ds.css";
+import "./design/motion.css";
 import "./globals.css";
+import { mantineHtmlProps } from "@mantine/core";
+import type { Metadata } from "next";
+import { M_PLUS_Rounded_1c } from "next/font/google";
+import { DesignProvider } from "./design/provider";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+// 日本語の書体は文字の範囲ごとに分かれたファイルを必要な分だけ読む（unicode-range）ため、先読み（preload）しない。
+// 先読みには subsets の指定が要るが、japanese の分け方は next/font の先読みが扱えない
+const sans = M_PLUS_Rounded_1c({
+  weight: ["400", "700", "800", "900"],
+  variable: "--font-m-plus-rounded",
+  preload: false,
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -19,8 +25,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ja" className={`${geistSans.variable} ${geistMono.variable}`}>
-      <body>{children}</body>
+    <html lang="ja" {...mantineHtmlProps} className={sans.variable}>
+      <body className="ds-on">
+        <DesignProvider>{children}</DesignProvider>
+      </body>
     </html>
   );
 }

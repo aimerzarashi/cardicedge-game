@@ -35,12 +35,14 @@ export type MatchActionState = { error?: string };
 
 type Outcome = { __typename: string; errors?: FieldErrorValue[] };
 
-// どの結果でも画面を読み直す。誤り（ほかで進んだ・番が違う・段階が違う）のときも、今の状態を出すため
+// 誤り（ほかで進んだ・番が違う・段階が違う）のときだけ画面を作り直し、今の状態を出す。通ったときは作り直さずにすぐ返し、
+// 結果はイベントの再生で見せる（再生が最新に追いついたら読み直す。use-match-playback.ts）。作り直すと、使わない画面を作る間
+// （開発の画面で約 1 秒）待ち、Server Action は 1 つずつ順に送られるので、その後ろでほかの読み込みも待たされた（game#149）
 function finish(outcome: Outcome): MatchActionState {
-  refresh();
   if (outcome.__typename.endsWith("Success")) {
     return {};
   }
+  refresh();
   if (outcome.__typename === "ValidationErrors" && outcome.errors) {
     return { error: outcome.errors.map(fieldErrorMessage).join("。") };
   }
@@ -64,6 +66,34 @@ function integer(form: FormData, name: string): number | undefined {
     return undefined;
   }
   return Number(value);
+}
+
+// 位置の並び（JSON の [{ x, y }]）。形だけを確かめ、選べるかは core が決める
+function positions(
+  form: FormData,
+  name: string,
+): { x: number; y: number }[] | undefined {
+  const value = text(form, name);
+  if (value === undefined) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+  if (
+    !Array.isArray(parsed) ||
+    !parsed.every(
+      (item) =>
+        typeof item === "object" &&
+        item !== null &&
+        Number.isInteger(item.x) &&
+        Number.isInteger(item.y),
+    )
+  ) {
+    return undefined;
+  }
+  return parsed.map((item) => ({ x: item.x, y: item.y }));
 }
 
 const BAD_FORM: MatchActionState = { error: "入力を確かめてください" };
@@ -126,18 +156,12 @@ export async function chooseMatchPath(
 ): Promise<MatchActionState> {
   const id = text(form, "id");
   const revision = integer(form, "revision");
-  const x = integer(form, "x");
-  const y = integer(form, "y");
-  if (
-    id === undefined ||
-    revision === undefined ||
-    x === undefined ||
-    y === undefined
-  ) {
+  const path = positions(form, "path");
+  if (id === undefined || revision === undefined || path === undefined) {
     return BAD_FORM;
   }
   const result = await callCore(chooseMatchPathMutation, {
-    input: { id, revision, to: { x, y } },
+    input: { id, revision, path },
   });
   return result.ok
     ? finish(result.data.chooseMatchPath)

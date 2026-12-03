@@ -1,9 +1,19 @@
-import Link from "next/link";
+import {
+  Table,
+  TableScrollContainer,
+  TableTbody,
+  TableTd,
+  TableTh,
+  TableThead,
+  TableTr,
+  Text,
+} from "@mantine/core";
 import { graphql } from "@/graphql";
 import { callCore } from "@/lib/core";
 import { currentPlayer } from "@/lib/player";
 import { CARD_SPEC_HEADERS, CardSpecCells } from "../../card-spec-cells";
 import { CARD_TYPE_LABELS, RARITY_LABELS } from "../../messages";
+import { ErrorText, PageShell, SectionTitle, TextLink } from "../../ui";
 
 const npcAvatarQuery = graphql(`
   query NpcAvatar($id: UUID!) {
@@ -166,13 +176,12 @@ const UUID_PATTERN =
 
 function NotFound() {
   return (
-    <main>
-      <h1>NPC</h1>
-      <p>
-        <Link href="/npc-avatars">NPC の一覧へ</Link>
-      </p>
-      <p role="alert">この NPC は見つかりません</p>
-    </main>
+    <PageShell
+      title="NPC"
+      links={<TextLink href="/npc-avatars">NPC の一覧へ</TextLink>}
+    >
+      <ErrorText>この NPC は見つかりません</ErrorText>
+    </PageShell>
   );
 }
 
@@ -189,13 +198,12 @@ export default async function NpcAvatarPage({
   const result = player.ok ? await callCore(npcAvatarQuery, { id }) : player;
   if (!result.ok) {
     return (
-      <main>
-        <h1>NPC</h1>
-        <p role="alert">
+      <PageShell title="NPC">
+        <ErrorText>
           core に接続できません。時間をおいて再読み込みしてください。{" "}
-          <Link href={`/npc-avatars/${id}`}>再読み込み</Link>
-        </p>
-      </main>
+          <TextLink href={`/npc-avatars/${id}`}>再読み込み</TextLink>
+        </ErrorText>
+      </PageShell>
     );
   }
   const avatar = result.data.npcAvatar;
@@ -210,46 +218,49 @@ export default async function NpcAvatarPage({
   }
 
   return (
-    <main>
-      <h1>{avatar.name}</h1>
-      <p>
-        <Link href="/npc-avatars">NPC の一覧へ</Link>
-      </p>
-      {avatar.decks.length === 0 && <p>使うデッキがありません</p>}
+    <PageShell
+      title={avatar.name}
+      links={<TextLink href="/npc-avatars">NPC の一覧へ</TextLink>}
+    >
+      {avatar.decks.length === 0 && <Text>使うデッキがありません</Text>}
       {avatar.decks.map((deck) => (
         <section key={deck.id} aria-labelledby={`deck-${deck.id}`}>
-          <h2 id={`deck-${deck.id}`}>{deck.name}</h2>
-          <p>合計 {deck.totalCount} 枚</p>
-          <table>
-            <thead>
-              <tr>
-                <th>カード名</th>
-                <th>種類</th>
-                <th>コスト</th>
-                <th>希少度</th>
-                {CARD_SPEC_HEADERS.map((header) => (
-                  <th key={header}>{header}</th>
+          <SectionTitle id={`deck-${deck.id}`}>{deck.name}</SectionTitle>
+          <Text>合計 {deck.totalCount} 枚</Text>
+          <TableScrollContainer minWidth={640}>
+            <Table>
+              <TableThead>
+                <TableTr>
+                  <TableTh>カード名</TableTh>
+                  <TableTh>種類</TableTh>
+                  <TableTh>コスト</TableTh>
+                  <TableTh>希少度</TableTh>
+                  {CARD_SPEC_HEADERS.map((header) => (
+                    <TableTh key={header}>{header}</TableTh>
+                  ))}
+                  <TableTh>枚数</TableTh>
+                </TableTr>
+              </TableThead>
+              <TableTbody>
+                {deck.cards.map(({ card, count }) => (
+                  <TableTr key={card.id}>
+                    <TableTd>
+                      <TextLink href={`/cards/${card.id}`}>
+                        {card.name}
+                      </TextLink>
+                    </TableTd>
+                    <TableTd>{CARD_TYPE_LABELS[card.__typename]}</TableTd>
+                    <TableTd>{card.cost}</TableTd>
+                    <TableTd>{RARITY_LABELS[card.rarity]}</TableTd>
+                    <CardSpecCells card={card} />
+                    <TableTd>{count}</TableTd>
+                  </TableTr>
                 ))}
-                <th>枚数</th>
-              </tr>
-            </thead>
-            <tbody>
-              {deck.cards.map(({ card, count }) => (
-                <tr key={card.id}>
-                  <td>
-                    <Link href={`/cards/${card.id}`}>{card.name}</Link>
-                  </td>
-                  <td>{CARD_TYPE_LABELS[card.__typename]}</td>
-                  <td>{card.cost}</td>
-                  <td>{RARITY_LABELS[card.rarity]}</td>
-                  <CardSpecCells card={card} />
-                  <td>{count}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+              </TableTbody>
+            </Table>
+          </TableScrollContainer>
         </section>
       ))}
-    </main>
+    </PageShell>
   );
 }

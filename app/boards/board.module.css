@@ -1,0 +1,1374 @@
+/* 盤面の見た目（デザインシステムの BoardGrid・Tile・TileMark・Piece）。値は tokens.css の CSS 変数から取る。
+   マスの塗りと厚みは board-paint.ts の paint・tileSide（単体テストで色の対応を確かめるため、インラインの style で当てる） */
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+/* 木の卓に、table-edge の木の縁で囲んだ地図の紙を広げる */
+.viewport {
+  /* 立ち絵の倍率（盤面が渡す既定の値。演出の一覧の立ち位置のページが --creature-scale・--piece-scale で上書きする） */
+  --creature-k: var(--creature-scale, var(--creature-scale-default, 1));
+  --piece-k: var(--piece-scale, var(--piece-scale-default, 1));
+  position: relative;
+  height: 28rem;
+  /* はみ出しはスクロールではなく隠す。clip は、フォーカスの移動でも勝手にスクロールされない */
+  overflow: clip;
+  touch-action: none;
+  user-select: none;
+  border: var(--stroke-board) solid var(--table-edge);
+  border-radius: var(--radius-lg);
+  /* 卓のノイズは格子の下（卓の背景）に敷く。格子の上に multiply で重ねると、格子が動くたびに重ね直しになり、マスの多い盤面ほど
+     遅れた（game#148）。マスには自分の紙の目があるので、マスの上のノイズだけが無くなる */
+  background-color: var(--board-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .23 0 0 0 0 .16 0 0 0 0 .12 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23n)' opacity='.3'/%3E%3C/svg%3E");
+  background-blend-mode: multiply;
+  box-shadow:
+    0 0 0 6px var(--table),
+    var(--shadow-card);
+}
+
+.tile {
+  position: relative;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+}
+
+/* 押せるマス: mark-selectable の 3px の実線を 3px 離し、内側に mark-glow の光を入れて 1.6 秒でゆっくり強弱させる */
+.selectable {
+  outline: 3px solid var(--mark-selectable);
+  outline-offset: 3px;
+  z-index: 1;
+  cursor: pointer;
+}
+/* 選んだマス: 強弱をやめて止まった shadow-selected */
+.selected {
+  outline: 3px solid var(--mark-selectable);
+  outline-offset: 3px;
+  z-index: 1;
+}
+.selected::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  box-shadow: var(--shadow-selected);
+  pointer-events: none;
+}
+/* ルートを選ぶ段で選んだマス（止まるマス・押したマス）: 押せるマスと同じ間隔で点滅させ、色を青に変えて見分ける（点滅を止めると、
+   選んだのか押せなくなったのかが見分けにくかった。2026-11-24 オーナー。core#204）。青は水属性の色を借りた試し */
+.chosen {
+  outline: 3px solid var(--land-water);
+  outline-offset: 3px;
+  z-index: 1;
+}
+.chosen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: chosenGlow 1.4s ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
+}
+@keyframes chosenGlow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 3px var(--land-water),
+      0 0 16px 4px color-mix(in srgb, var(--land-water) 55%, transparent),
+      inset 0 0 10px 4px color-mix(in srgb, var(--land-water) 70%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 0 transparent,
+      0 0 0 0 transparent,
+      inset 0 0 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chosen::before {
+    animation: none;
+    box-shadow:
+      0 0 0 3px var(--land-water),
+      0 0 16px 4px color-mix(in srgb, var(--land-water) 55%, transparent);
+  }
+}
+/* 見るだけ: 同じ色の破線。光は入れず、押せない */
+.previewed {
+  outline: 3px dashed var(--mark-selectable);
+  outline-offset: 3px;
+  z-index: 1;
+}
+.selectable::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  /* 手札・メニューカードの選べるものと同じく点滅させる（光る＝選べるものを示す。2026-11-23 オーナー。game#145） */
+  animation: glow 1.4s ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
+}
+/* 光ったときは、選んだマス（shadow-selected。交換で止まったマス等）と同じく外へも広げる（内側の光だけでは、候補の多い領地コマンドで
+   見分けにくかった。2026-11-23 オーナー。game#145） */
+@keyframes glow {
+  0%,
+  100% {
+    box-shadow:
+      var(--shadow-selected),
+      inset 0 0 10px 4px var(--mark-glow);
+  }
+  50% {
+    box-shadow:
+      0 0 0 0 transparent,
+      0 0 0 0 transparent,
+      inset 0 0 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .selectable::before {
+    animation: none;
+  }
+  .selectable::before {
+    box-shadow:
+      var(--shadow-selected),
+      inset 0 0 10px 2px var(--mark-glow);
+  }
+}
+
+/* 盤面の回転（scaleY(0.5) rotate(45deg)）を打ち消して、正面に向ける */
+.upright {
+  transform: rotate(-45deg) scaleY(2);
+}
+.cornerUpright {
+  position: absolute;
+  transform: translate(-50%, -50%) rotate(-45deg) scaleY(2);
+}
+
+/* 線画の記号: ink の 2.2px の線の下に、tile-text の 4.8px の紙の縁を敷く */
+.symbol {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+.symbol path {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.symbolHalo {
+  stroke: var(--tile-text);
+  stroke-width: 4.8;
+}
+.symbolLine {
+  stroke: var(--ink);
+  stroke-width: 2.2;
+}
+
+/* マスの上の文字（対の番号・通行料など）: tile-text に text-halo の縁取り */
+.tileLabel {
+  color: var(--tile-text);
+  font-size: var(--text-tile-label-size);
+  font-weight: var(--text-tile-label-weight);
+  line-height: 1;
+  white-space: nowrap;
+  -webkit-text-stroke: 3px var(--text-halo);
+  paint-order: stroke fill;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 紙の立ち絵（プレイヤーの駒・領地のクリーチャー）と通行料の札 */
+.standee {
+  display: block;
+  overflow: visible;
+}
+/* 立ち絵の大きさ（ふだんは svg の width・height のまま。演出の一覧の立ち位置のページが倍率を変えて見比べる） */
+.standee[data-standee="creature"] {
+  width: calc(var(--creature-w) * var(--creature-k));
+  height: calc(var(--creature-h) * var(--creature-k));
+}
+.standee[data-standee="piece"] {
+  width: calc(var(--piece-w) * var(--piece-k));
+  height: calc(var(--piece-h) * var(--piece-k));
+}
+.standee .card {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+.standee .base {
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+.standee .figure {
+  fill: color-mix(in srgb, var(--ink) 30%, transparent);
+  stroke: var(--ink);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+.standee .turnRing {
+  fill: none;
+  stroke: var(--honey);
+  stroke-width: 4;
+}
+/* コマ 1 体ずつの置き場所。番が替わって立ち位置が変わったら、その間を動く */
+.pieceSlot {
+  transition:
+    top 400ms ease-in-out,
+    left 400ms ease-in-out,
+    margin 400ms ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pieceSlot {
+    transition: none;
+  }
+}
+.toll {
+  padding: 1px 5px;
+  /* 地は透かし、下の領地のマスの色（持ち主の側面と属性）を見分けられるようにする。字は紙の縁取りで読ませる（2026-11-20 オーナー） */
+  background: color-mix(in srgb, var(--paper-raised) 35%, transparent);
+  -webkit-text-stroke: 3px var(--paper-raised);
+  paint-order: stroke fill;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: var(--text-tile-stat-size);
+  font-weight: var(--text-tile-stat-weight);
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 凡例: 18px の角丸の札に、マスと同じ塗りと記号 */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-3);
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.legendSample {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+}
+.legendSample .symbol {
+  width: 16px;
+  height: 16px;
+}
+
+/* 対戦の画面（game#117）: 置いた枠いっぱいに敷く。卓の縁は画面の縁にせず、地図の紙だけを見せる */
+.fillFieldset {
+  position: absolute;
+  inset: 0;
+}
+.viewport.fillViewport {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.fillControls {
+  position: absolute;
+  left: var(--space-3);
+  top: 128px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+/* 動き（デザインシステムの Motion）。駒は 1 マスずつ弧を描いて跳び、着地で横に広がって縦に縮む。配置したクリーチャーは台座から起き上がる。
+   マスに置かれた（描き直された）ときに 1 回だけ動く。対戦の画面（fill）だけで、デバッグの画面とボードの詳細は動かさない */
+.fillFieldset .pieces > svg {
+  transform-origin: 50% 100%;
+  animation: hop 380ms cubic-bezier(0.45, 0, 0.35, 1);
+}
+@keyframes hop {
+  0% {
+    transform: translateY(0);
+  }
+  45% {
+    transform: translateY(calc(-6px * var(--piece-k)));
+  }
+  70% {
+    transform: translateY(0) scale(1.08, 0.88);
+  }
+  100% {
+    transform: none;
+  }
+}
+.fillFieldset .rise {
+  transform-origin: 50% 100%;
+  animation: rise 520ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes rise {
+  0% {
+    transform: scaleY(0);
+  }
+  70% {
+    transform: scaleY(1.12);
+  }
+  100% {
+    transform: none;
+  }
+}
+/* 自分の番で操作を待っている駒は、ときどき跳ねて居場所を知らせる（2026-11-20 オーナー） */
+.fillFieldset .pieces > svg[data-beckon="true"] {
+  animation: beckon 1.8s cubic-bezier(0.45, 0, 0.35, 1) infinite;
+  animation-play-state: var(--ambient-state, running);
+}
+@keyframes beckon {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  72% {
+    transform: translateY(calc(-9px * var(--piece-k)));
+  }
+  84% {
+    transform: translateY(0) scale(1.08, 0.88);
+  }
+  92% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fillFieldset .pieces > svg,
+  .fillFieldset .pieces > svg[data-beckon="true"],
+  .fillFieldset .rise {
+    animation: none;
+  }
+}
+
+/* 土地のレベルが上がったら、板を上から落として積む（対戦の画面だけ。マスを作り直したときに 1 回） */
+.fillFieldset .tile[data-leveled="true"] {
+  animation: slab 360ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes slab {
+  from {
+    translate: -10px -10px;
+  }
+  to {
+    translate: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fillFieldset .tile[data-leveled="true"] {
+    animation: none;
+  }
+}
+
+/* 通行料: 駒の頭の上から 3 枚の硬貨が弧を描いて領地のクリーチャーへ飛び（駒は回す前の (50%, 30%)、クリーチャーは (30%, 50%)）、
+   クリーチャーが弾んで受け取る。対戦の画面だけ（2026-11-20 オーナーのレビュー）。名札の魔力が動くのは、カメラが引いてから */
+.coins {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.coin {
+  position: absolute;
+  top: var(--coin-from-top);
+  left: var(--coin-from-left);
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 2px solid var(--ink);
+  box-shadow: 0 0 6px 1px color-mix(in srgb, var(--honey) 70%, transparent);
+  border-radius: 50%;
+  background: var(--honey);
+  opacity: 0;
+  animation: coinFly 620ms cubic-bezier(0.45, 0, 0.35, 1) both;
+}
+@keyframes coinFly {
+  /* コマの頭の上から、弧を描いてクリーチャーの頭の上へ（立ち位置は足元なので、立ち絵の高さの半分と少しだけ上へ） */
+  0% {
+    top: var(--coin-from-top);
+    left: var(--coin-from-left);
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-45deg) scaleY(2)
+      translateY(calc(var(--piece-h) * var(--piece-k) * -0.75)) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+  }
+  55% {
+    top: calc((var(--coin-from-top) + var(--coin-to-top)) / 2);
+    left: calc((var(--coin-from-left) + var(--coin-to-left)) / 2);
+    transform: translate(-50%, -50%) rotate(-45deg) scaleY(2)
+      translateY(calc(var(--creature-h) * var(--creature-k) * -1.1));
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    top: var(--coin-to-top);
+    left: var(--coin-to-left);
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-45deg) scaleY(2)
+      translateY(calc(var(--creature-h) * var(--creature-k) * -0.6)) scale(0.5);
+  }
+}
+.take {
+  transform-origin: 50% 100%;
+  animation: take 520ms cubic-bezier(0.3, 1.5, 0.5, 1) 560ms both;
+}
+@keyframes take {
+  0%,
+  100% {
+    transform: none;
+    filter: none;
+  }
+  35% {
+    transform: scale(1.28, 0.8);
+    filter: drop-shadow(0 0 14px var(--honey)) drop-shadow(0 0 4px var(--honey));
+  }
+  70% {
+    transform: scale(0.9, 1.12);
+    filter: drop-shadow(0 0 8px var(--honey));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coins {
+    display: none;
+  }
+  .take {
+    animation: none;
+  }
+}
+
+/* 領地コマンドの的になったマス: honey の光の輪がマスの縁から外へ広がって消える（対戦の画面だけ）。
+   輪の太さ・広がり・内側の光は、細く小さいと盤面の中で見落としたので強めた（2026-11-21 オーナー。game#125）。時間は再生の待ちに合わせて変えない */
+.burst {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: burst 900ms ease-out both;
+}
+@keyframes burst {
+  0% {
+    box-shadow:
+      0 0 0 0 color-mix(in srgb, var(--honey) 90%, transparent),
+      0 0 0 0 color-mix(in srgb, var(--honey) 0%, transparent),
+      inset 0 0 0 0 color-mix(in srgb, var(--honey) 0%, transparent);
+  }
+  30% {
+    box-shadow:
+      0 0 0 8px color-mix(in srgb, var(--honey) 85%, transparent),
+      0 0 24px 10px color-mix(in srgb, var(--honey) 55%, transparent),
+      inset 0 0 24px 10px color-mix(in srgb, var(--honey) 80%, transparent);
+  }
+  100% {
+    box-shadow:
+      0 0 0 40px color-mix(in srgb, var(--honey) 0%, transparent),
+      0 0 48px 24px color-mix(in srgb, var(--honey) 0%, transparent),
+      inset 0 0 0 0 color-mix(in srgb, var(--honey) 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .burst {
+    display: none;
+  }
+}
+
+/* ダメージのスペルが当たった立ち絵: 赤く光って大きく揺れる。マスは閃光で光り、光の輪が広がる。減った HP の数は大きく弾んで
+   浮かんで消える（2026-11-22 オーナー「もうちょっと派手に」。game#131） */
+/* 通行料の倍率（game#152）: 通行料の札の上に、朱の印を押すように大きく出して縮めて止める */
+.multiplierStamp {
+  padding: 1px 6px;
+  font-weight: 900;
+  font-size: 18px;
+  color: var(--paper-raised);
+  background: var(--danger);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  translate: 0 -120%;
+  animation: stamp 420ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes stamp {
+  0% {
+    scale: 2.2;
+    opacity: 0;
+  }
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .multiplierStamp {
+    animation: none;
+  }
+}
+/* 周回回復（game#152）: 立ち絵が緑に光って少し浮き、戻る。ダメージ（hit）と対の見せ方 */
+.heal {
+  transform-origin: 50% 100%;
+  animation: heal 700ms ease-out;
+}
+@keyframes heal {
+  0%,
+  100% {
+    transform: none;
+    filter: none;
+  }
+  40% {
+    transform: translateY(calc(-4px * var(--creature-k)));
+    filter: drop-shadow(0 0 8px var(--land-earth)) brightness(1.25);
+  }
+}
+/* ダメージの数（.damage）の浮かび方のまま、色だけ緑にする（.damage より後に書いても効くよう、両方のクラスで指す） */
+/* 立ち絵の頭の上の「HP +10」。立ち絵と一緒に描き、ふわっと出て少し上がって消える */
+.healLabel {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+  font-weight: 800;
+  font-size: calc(13px * var(--creature-k));
+  color: var(--land-earth);
+  text-shadow:
+    0 0 3px var(--paper-raised),
+    0 0 3px var(--paper-raised),
+    0 0 6px var(--paper-raised);
+  pointer-events: none;
+  animation: healLabel 900ms ease-out both;
+}
+@keyframes healLabel {
+  0% {
+    opacity: 0;
+    translate: -50% 6px;
+  }
+  25%,
+  75% {
+    opacity: 1;
+    translate: -50% 0;
+  }
+  100% {
+    opacity: 0;
+    translate: -50% -8px;
+  }
+}
+/* 回復の間の札: 緑に光らせ、HP を回復前の値から回復後の値へ数え上げる（登録した整数の --hp を動かし、counter で出す） */
+@property --hp {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+.healStats {
+  border-radius: inherit;
+  box-shadow: 0 0 10px 4px
+    color-mix(in srgb, var(--land-earth) 70%, transparent);
+}
+.healCount {
+  counter-reset: hp var(--hp);
+  animation: healCount 450ms ease-out 100ms both;
+}
+.healCount::after {
+  content: counter(hp);
+  color: var(--land-earth);
+}
+@keyframes healCount {
+  from {
+    --hp: var(--hp-from);
+  }
+  to {
+    --hp: var(--hp-to);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .healLabel,
+  .healCount {
+    animation: none;
+  }
+  .healCount {
+    --hp: var(--hp-to);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .heal {
+    animation: none;
+  }
+}
+.hit {
+  transform-origin: 50% 100%;
+  animation: hit 560ms ease-out;
+}
+@keyframes hit {
+  0%,
+  100% {
+    transform: none;
+    filter: none;
+  }
+  10% {
+    transform: translateX(calc(-6px * var(--creature-k))) rotate(-14deg)
+      scale(1.08);
+    filter: drop-shadow(0 0 6px var(--danger)) brightness(1.8);
+  }
+  30% {
+    transform: translateX(calc(6px * var(--creature-k))) rotate(11deg);
+    filter: drop-shadow(0 0 4px var(--danger)) brightness(1.4);
+  }
+  50% {
+    transform: translateX(calc(-4px * var(--creature-k))) rotate(-7deg);
+  }
+  70% {
+    transform: translateX(calc(2px * var(--creature-k))) rotate(3deg);
+  }
+}
+.impact {
+  position: absolute;
+  inset: -20%;
+  z-index: 2;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    var(--paper-raised) 0 15%,
+    color-mix(in srgb, var(--honey) 85%, transparent) 35%,
+    color-mix(in srgb, var(--danger) 45%, transparent) 55%,
+    color-mix(in srgb, var(--danger) 0%, transparent) 70%
+  );
+  animation: impact 520ms ease-out both;
+}
+@keyframes impact {
+  0% {
+    transform: scale(0.2);
+    opacity: 1;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+.damage {
+  position: absolute;
+  z-index: 3;
+  top: -10px;
+  font-weight: 800;
+  font-size: 22px;
+  color: var(--danger);
+  text-shadow:
+    0 0 3px var(--paper-raised),
+    0 0 3px var(--paper-raised),
+    0 0 8px var(--paper-raised);
+  pointer-events: none;
+  animation: damageFloat 900ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes damageFloat {
+  0% {
+    translate: 0 calc(8px * var(--creature-k));
+    scale: 0.4;
+    opacity: 0;
+  }
+  20% {
+    translate: 0 0;
+    scale: 1.4;
+    opacity: 1;
+  }
+  35% {
+    scale: 1;
+  }
+  100% {
+    translate: 0 calc(-22px * var(--creature-k));
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .impact {
+    display: none;
+  }
+  .hit,
+  .damage {
+    animation: none;
+  }
+}
+
+/* 侵略で奪ったマス（game#140。game#137 の真上から飛び込む形から変えた）。守る立ち絵の横に立った攻めた立ち絵が後ろへ溜め、突進して
+   ぶつかり（閃光とマスの揺れ）、守る立ち絵を回しながら吹き飛ばす。今の持ち主の色の光の輪が足元から広がってマスの色が移った後に、
+   攻めた立ち絵が弾む。立ち絵の場所（横・ぶつかる所）は board-grid.tsx が --beside-x・--beside-y（マスを回す前の座標）で渡す */
+.claim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--claim-x, 50%) var(--claim-y, 50%),
+    color-mix(in srgb, var(--claim-color) 85%, transparent) 0 30%,
+    color-mix(in srgb, var(--claim-color) 0%, transparent) 60%
+  );
+  transform-origin: var(--claim-x, 50%) var(--claim-y, 50%);
+  animation: claim 500ms ease-out both;
+}
+@keyframes claim {
+  0% {
+    transform: scale(0.1);
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+/* 後ろへ溜める（立ち絵の向きの座標で、守る立ち絵と反対へ傾いて沈む） */
+.windup {
+  transform-origin: 50% 100%;
+  animation: windup var(--windup-ms, 250ms) ease-out both;
+}
+@keyframes windup {
+  to {
+    transform: rotate(12deg) scale(1.06, 0.88);
+  }
+}
+/* 突進: 横からぶつかる所まで一気に進み、前へ傾く */
+.dashIn {
+  animation: dashIn var(--dash-ms, 150ms) cubic-bezier(0.6, 0, 1, 0.6) both;
+}
+@keyframes dashIn {
+  from {
+    translate: var(--beside-x) var(--beside-y);
+  }
+  to {
+    translate: calc(var(--beside-x) * 0.45) calc(var(--beside-y) * 0.45);
+  }
+}
+.dashLean {
+  transform-origin: 50% 100%;
+  transform: rotate(-14deg) scale(1.08, 0.94);
+}
+/* 吹き飛ばした後、守る立ち絵がいた所へ押し進む */
+.pushIn {
+  animation: pushIn var(--knock-ms, 450ms) cubic-bezier(0.2, 0.8, 0.4, 1) both;
+}
+@keyframes pushIn {
+  from {
+    translate: calc(var(--beside-x) * 0.45) calc(var(--beside-y) * 0.45);
+  }
+  to {
+    translate: 0 0;
+  }
+}
+/* ぶつかった守る立ち絵: 一瞬止まった間、白く光って傾く */
+.struck {
+  transform-origin: 50% 100%;
+  transform: translateX(-5px) rotate(-14deg);
+  filter: brightness(1.8);
+}
+/* ぶつかった瞬間の閃光（ダメージのスペルの閃光より大きく） */
+.chargeImpact {
+  inset: -45%;
+  animation: impact 420ms ease-out both;
+}
+/* ぶつかった瞬間のマスの揺れ */
+.shake {
+  animation: shake 120ms linear both;
+}
+@keyframes shake {
+  0% {
+    translate: 3px -2px;
+  }
+  25% {
+    translate: -3px 2px;
+  }
+  50% {
+    translate: 2px 3px;
+  }
+  75% {
+    translate: -2px -3px;
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+/* 吹き飛ばされた守る立ち絵: 画面の左上（マスを回す前の座標では -x 方向）へ回りながら飛んで消える */
+.knockAway {
+  animation: knockAway var(--knock-ms, 450ms) cubic-bezier(0.25, 0.55, 0.45, 1)
+    both;
+}
+/* マスをまたぐ動きの距離はマスの大きさ（--tile）の割合、立ち絵に付く動き（弾む・揺れる・数が浮く・コインが飛ぶ）は立ち絵の倍率
+   （--creature-k・--piece-k）を掛けた値で書く（マスや立ち絵の大きさを変えても、動きがそろって変わるように。game#152） */
+@keyframes knockAway {
+  from {
+    translate: 0 0;
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    translate: calc(var(--tile) * -1.333) calc(var(--tile) * -0.292);
+    opacity: 0;
+  }
+}
+.knockSpin {
+  transform-origin: 50% 60%;
+  animation: knockSpin var(--knock-ms, 450ms) linear both;
+}
+@keyframes knockSpin {
+  to {
+    transform: translateY(calc(-14px * var(--creature-k))) rotate(-420deg)
+      scale(0.75);
+  }
+}
+/* 奪った立ち絵が弾む */
+.cheer {
+  transform-origin: 50% 100%;
+  animation: cheer var(--cheer-ms, 400ms) cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes cheer {
+  0% {
+    transform: none;
+  }
+  40% {
+    transform: translateY(calc(-9px * var(--creature-k))) scale(0.95, 1.08);
+  }
+  70% {
+    transform: translateY(0) scale(1.1, 0.9);
+  }
+  100% {
+    transform: none;
+  }
+}
+/* 手札から侵略したクリーチャーが、守る立ち絵の横に降り立つ */
+.landBeside {
+  transform-origin: 50% 100%;
+  animation: landBeside 400ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes landBeside {
+  0% {
+    transform: translateY(calc(-16px * var(--creature-k))) scale(0.6);
+    opacity: 0;
+  }
+  50% {
+    transform: translateY(0) scale(1.1, 0.88);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+  }
+}
+/* 侵略に失敗した: 押し返されて後ろへよろめき、立ち直る */
+.recoil {
+  transform-origin: 50% 100%;
+  animation: recoil var(--recoil-ms, 400ms) ease-out both;
+}
+@keyframes recoil {
+  0% {
+    transform: none;
+    filter: brightness(1.6);
+  }
+  25% {
+    transform: translateX(calc(6px * var(--creature-k))) rotate(16deg);
+    filter: none;
+  }
+  55% {
+    transform: translateX(calc(4px * var(--creature-k))) rotate(-6deg);
+  }
+  80% {
+    transform: translateX(calc(5px * var(--creature-k))) rotate(4deg);
+  }
+  100% {
+    transform: translateX(calc(4px * var(--creature-k)));
+  }
+}
+/* 守った側が勝ったとき（game#140）: 守る立ち絵が攻めた側へ踏み込み、ぶつかった攻めた立ち絵が白く光って傾き、倒されたなら守る
+   立ち絵から離れる向き（マスを回す前の座標で +x・-y）へ回りながら吹き飛ぶ */
+.counterIn {
+  animation: counterIn var(--counter-ms, 150ms) cubic-bezier(0.6, 0, 1, 0.6)
+    both;
+}
+@keyframes counterIn {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: calc(var(--beside-x) * 0.3) calc(var(--beside-y) * 0.3);
+  }
+}
+.counterLean {
+  transform-origin: 50% 100%;
+  transform: rotate(12deg) scale(1.06, 0.94);
+}
+.struckBack {
+  transform-origin: 50% 100%;
+  transform: translateX(5px) rotate(14deg);
+  filter: brightness(1.8);
+}
+.knockAwayBack {
+  animation: knockAwayBack var(--knock-ms, 450ms)
+    cubic-bezier(0.25, 0.55, 0.45, 1) both;
+}
+@keyframes knockAwayBack {
+  from {
+    translate: 0 0;
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    translate: calc(var(--tile) * 1.042) calc(var(--tile) * -0.958);
+    opacity: 0;
+  }
+}
+.knockSpinBack {
+  transform-origin: 50% 60%;
+  animation: knockSpinBack var(--knock-ms, 450ms) linear both;
+}
+@keyframes knockSpinBack {
+  to {
+    transform: translateY(calc(-14px * var(--creature-k))) rotate(420deg)
+      scale(0.75);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .claim,
+  .chargeImpact {
+    display: none;
+  }
+  .windup,
+  .dashIn,
+  .pushIn,
+  .shake,
+  .knockAway,
+  .knockSpin,
+  .cheer,
+  .landBeside,
+  .recoil,
+  .counterIn,
+  .knockAwayBack,
+  .knockSpinBack {
+    animation: none;
+  }
+}
+
+/* 侵略で倒された守るクリーチャー: 足元を軸に左右に揺れてから後ろへ倒れ、薄れて消える。倒れたところでインクの粒を散らす
+   （game#133）。今の領地の立ち絵は、倒れ終えるまで寝かせてから起き上がる（board-grid.tsx の fall） */
+.fallen {
+  z-index: 1;
+  pointer-events: none;
+}
+.fall {
+  transform-origin: 50% 100%;
+  animation: fall var(--fall-ms, 600ms) ease-in both;
+}
+@keyframes fall {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+  15% {
+    transform: rotate(-9deg);
+  }
+  30% {
+    transform: rotate(7deg);
+  }
+  45% {
+    transform: rotate(-4deg);
+    opacity: 1;
+  }
+  85% {
+    transform: rotate(82deg) translateY(calc(2px * var(--creature-k)));
+    opacity: 0.9;
+  }
+  100% {
+    transform: rotate(90deg) translateY(calc(4px * var(--creature-k)));
+    opacity: 0;
+  }
+}
+.ink {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0;
+  animation: inkSplash calc(var(--fall-ms, 600ms) * 0.5) ease-out
+    calc(var(--fall-ms, 600ms) * 0.6) both;
+}
+@keyframes inkSplash {
+  0% {
+    transform: rotate(var(--ink-angle)) translateX(0) scale(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: rotate(var(--ink-angle)) translateX(18px) scale(0.4);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fallen {
+    display: none;
+  }
+}
+
+/* 進行方向の矢印: 今の番の人の駒のマスから、進む側の隣のマスへ向けて、honey の二重の矢じりを床に描く（2026-11-20 オーナー。
+   縁の内側の小さな 1 つでは目立たなかったので、大きくして縁の外へ出し、白い縁取りと影で盤面から浮かせた） */
+.heading {
+  position: absolute;
+  z-index: 2;
+  width: 36px;
+  height: 24px;
+  pointer-events: none;
+  filter: drop-shadow(0 0 2px var(--paper-raised))
+    drop-shadow(0 2px 0 color-mix(in srgb, var(--ink) 45%, transparent));
+}
+.heading path {
+  fill: var(--honey);
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.heading path:first-child {
+  opacity: 0.55;
+}
+.fillFieldset .heading {
+  animation: headingNudge 900ms ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
+}
+@keyframes headingNudge {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: calc(var(--nudge-x, 0) * 1px) calc(var(--nudge-y, 0) * 1px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fillFieldset .heading {
+    animation: none;
+  }
+}
+
+/* 一覧のマスの数: 札と数を 7 個ずつ 2 段に並べ、どのボードでも同じ位置に同じ種類が来るようにする */
+.counts {
+  display: grid;
+  grid-template-columns: repeat(7, max-content);
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+.counts li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.counts .legendSample {
+  width: 18px;
+  height: 18px;
+}
+.counts .legendSample .symbol {
+  width: 13px;
+  height: 13px;
+}
+.countZero {
+  opacity: 0.35;
+}
+
+/* 一覧の既定のルールの列: 2 段の見出しは小さめの文字で中央にそろえ、数は右にそろえる。
+   見出しの改行の位置は page.tsx の名前の中の改行で決める（日本語は 1 文字ずつ折れるため）。
+   ds.css の .ds-on .ds-th（折り返さない）より強くするため、印の ds-on から書く */
+:global(.ds-on) th.ruleHead {
+  text-align: center;
+  white-space: pre-line;
+  /* 決めた改行の位置だけで折る（日本語の 1 文字ずつの折り返しを止める） */
+  word-break: keep-all;
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line-height);
+}
+.ruleValue {
+  text-align: right;
+}
+/* 名前・状態・大きさは短いので折り返さない（ルールの列に幅を取られて 1 文字ずつ折れるため） */
+.nowrap {
+  white-space: nowrap;
+}
+
+/* 分かれ道の予告（対戦の画面。2026-11-22 オーナー。game#127）。どちらも外枠で付け、止まるマスは太い実線が光って脈打ち、通るマスは
+   細い破線で光らず動かない（線の種類と強さで見分ける。内側の点線の輪は、マスの記号に紛れて分かりにくかった。2026-11-22 オーナー）。
+   押せる（.selectable の outline と ::before の光）・選んだ（.selected）の印と重ねて付くので、空いている ::after を使う */
+.stopping {
+  z-index: 2;
+}
+.stopping::after {
+  content: "";
+  position: absolute;
+  inset: -9px;
+  border-radius: inherit;
+  border: 5px solid var(--honey);
+  box-shadow: 0 0 16px 4px color-mix(in srgb, var(--honey) 65%, transparent);
+  pointer-events: none;
+  animation: stopPulse 1.4s ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
+}
+@keyframes stopPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.07);
+    opacity: 0.55;
+  }
+}
+.passing {
+  z-index: 1;
+}
+.passing::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: inherit;
+  /* 決まったルートの通るマス（ルートを選ぶ段だけに出る）。選んだマスと同じ青にそろえる（2026-11-25 オーナー。core#204） */
+  border: 3px dashed var(--land-water);
+  pointer-events: none;
+}
+/* 決まったコースの進む向き。マスとマスの間に、駒の進行方向（.heading）と同じ二重の矢じりを床に描く（自前の矢印の形は見栄えが
+   しなかったので、オーナーの案で進行方向の矢印に揃えた。2026-11-24）。向き（--turn）は格子の右・下・左・上。マスより上に出す（core#204）。
+   進む感じを見せるため、出発から止まるマスへ順に光って前へ押し出す波を繰り返す（--step は何本目か） */
+.routeGap {
+  position: relative;
+  z-index: 5;
+  pointer-events: none;
+}
+.routeArrow {
+  --turn: 0deg;
+  --step: 0;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 36px;
+  height: 24px;
+  transform: translate(-50%, -50%) rotate(var(--turn)) scale(1.6);
+  filter: drop-shadow(0 0 2px var(--paper-raised))
+    drop-shadow(0 2px 0 color-mix(in srgb, var(--ink) 45%, transparent));
+  animation: routeGlow 1.6s ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
+  animation-delay: calc(var(--step) * 0.14s);
+}
+.routeGap .routeArrow svg {
+  animation: routeNudge 1.6s ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
+  animation-delay: inherit;
+}
+.routeArrow path {
+  fill: var(--honey);
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.routeArrow path:first-child {
+  opacity: 0.55;
+}
+.routeArrow[data-direction="down"] {
+  --turn: 90deg;
+}
+.routeArrow[data-direction="left"] {
+  --turn: 180deg;
+}
+.routeArrow[data-direction="up"] {
+  --turn: 270deg;
+}
+@keyframes routeGlow {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  35% {
+    opacity: 1;
+  }
+}
+@keyframes routeNudge {
+  0%,
+  100% {
+    transform: translateX(-3px);
+  }
+  35% {
+    transform: translateX(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .routeArrow,
+  .routeGap .routeArrow svg {
+    animation: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stopping::after {
+    animation: none;
+  }
+}
+/* ルートを選ぶ段（止まるマスを選んだ後）は、止まるマスの輪も選んだマスと同じ青にする（黄色が残ると、選べる候補と見分けにくかった。
+   2026-11-25 オーナー。core#204） */
+.chosen.stopping::after {
+  border-color: var(--land-water);
+  box-shadow: 0 0 16px 4px
+    color-mix(in srgb, var(--land-water) 65%, transparent);
+}
+
+/* 手放したマス（game#140。board-grid.tsx の relinquish）。板の数と側面の色を登録した値にして、transition で板を 1 枚ずつ外し
+   （整数は途中の値が丸められるので、1 枚ずつ減る）、色を抜く（board-paint.ts の tileSideBySlabs） */
+@property --slabs {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --side-color {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+/* 立ち絵が台座の中へ沈んで消える（配置で台座から起き上がる動きの逆） */
+.sink {
+  transform-origin: 50% 100%;
+  animation: sink var(--sink-ms, 600ms) ease-in both;
+}
+@keyframes sink {
+  0% {
+    transform: none;
+    clip-path: inset(-20% -20% 0 -20%);
+    opacity: 1;
+  }
+  20% {
+    transform: translateY(-3px);
+  }
+  100% {
+    transform: translateY(26px) scaleY(0.6);
+    clip-path: inset(-20% -20% 100% -20%);
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sink {
+    animation: none;
+  }
+}
+
+/* 移動で侵略するクリーチャー（game#140。board-grid.tsx の approach）。元の領地の立ち絵の場所から跳んで、守る立ち絵の横に着地する。
+   失敗して元の領地へ戻るときは逆に跳ぶ。translate はマスを回す前の座標で足すので、盤面の傾きのまま隣のマスへ動く。弧と着地のつぶれは
+   内側（立ち絵の向きの座標）で描く */
+.leapIn {
+  animation: leapIn var(--leap-ms, 500ms) cubic-bezier(0.45, 0, 0.35, 1) both;
+}
+@keyframes leapIn {
+  from {
+    translate: var(--leap-x) var(--leap-y);
+  }
+  to {
+    translate: 0 0;
+  }
+}
+.leapOut {
+  animation: leapOut var(--leap-ms, 500ms) cubic-bezier(0.45, 0, 0.35, 1) both;
+}
+@keyframes leapOut {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: var(--leap-x) var(--leap-y);
+  }
+}
+.leapArc {
+  transform-origin: 50% 100%;
+  animation: leapArc var(--leap-ms, 500ms) ease-in-out both;
+}
+@keyframes leapArc {
+  0% {
+    transform: none;
+  }
+  45% {
+    transform: translateY(-12px);
+  }
+  80% {
+    transform: translateY(0) scale(1.08, 0.88);
+  }
+  100% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .leapIn,
+  .leapOut,
+  .leapArc {
+    animation: none;
+  }
+}
+
+/* 領地の札の通行料と AT・HP の切り替え（game#125）。JS のタイマーで中身を差し替えず、盤面に 1 つだけ置いた数（--stats-phase）を
+   CSS のアニメーションで 0 と 1 に切り替え、札はその数で片方だけ見せる（2026-11-30 オーナー）。数を盤面の 1 か所に置くのは、札ごとに
+   アニメーションを付けると、札が出た時刻ごとに切り替えがずれるため。数は @property で登録しないと、アニメーションで段に変わらない */
+@property --stats-phase {
+  syntax: "<integer>";
+  inherits: true;
+  initial-value: 0;
+}
+.fillFieldset[data-cycles-stats="true"] {
+  animation: statsCycle 6s step-end infinite;
+  animation-play-state: var(--ambient-state, running);
+}
+@keyframes statsCycle {
+  0% {
+    --stats-phase: 0;
+  }
+  50% {
+    --stats-phase: 1;
+  }
+}
+.tollCycle {
+  display: inline-grid;
+}
+.tollValue,
+.statsValue {
+  grid-area: 1 / 1;
+  justify-self: center;
+}
+.tollValue {
+  opacity: calc(1 - var(--stats-phase));
+}
+.statsValue {
+  opacity: var(--stats-phase);
+}
+@media (prefers-reduced-motion: reduce) {
+  /* 動きを減らす設定では切り替えず、通行料だけを出す */
+  .fillFieldset[data-cycles-stats="true"] {
+    animation: none;
+  }
+}

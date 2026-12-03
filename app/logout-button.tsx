@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@mantine/core";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 
@@ -13,8 +14,8 @@ export function LogoutButton() {
   }
 
   return (
-    <button type="button" onClick={handleLogout}>
-      ログアウト
-    </button>
+    <Button type="button" variant="default" onClick={handleLogout}>
+      ログアウトする
+    </Button>
   );
 }

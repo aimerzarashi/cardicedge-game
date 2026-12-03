@@ -59,6 +59,22 @@ game が前提にする core の版は Makefile の `CORE_VERSION` に書く。�
 
 `make test` はプロジェクト名 `game-test` で、専用の core・DB（`CORE_VERSION` のイメージ）と本番用イメージ（`.build/Dockerfile`）の game を起動し、終了後に破棄する。テストは開発用イメージの game-test-runner から実行する。
 開発用の環境とはコンテナ・ネットワーク・DB が別で、ホストにポートも公開しないため、開発用を起動したままでも実行できる。
+ただし、CPU の少ない機械（6 コア）で開発の環境（core・game・studio）や studio の `make test` と重ねると、負荷で待ちが時間切れになって落ちることがある（studio#106 で起きた）。落ちたら、重なっていないかを先に確かめる。
+
+E2E は `SPEC` で spec のファイルを選んで流せる（渡さなければすべて。どの差分で何を流すかは CLAUDE.md の「テスト」。game#136）。単体テストはいつも流す。
+
+```sh
+make test SPEC=tests/boards.spec.ts
+make test SPEC="tests/matches.spec.ts tests/rooms.spec.ts"
+```
+
+E2E の並列の数は `WORKERS`（既定 3）。対戦の E2E はテスト用の core の中で NPC が手番を進めるので、並列のテストの数だけ NPC の対戦も同時に走る。Playwright の既定（CPU の半分）では負荷が上がって待ちが時間切れになったので、少なめに決めている（game#146）。
+
+```sh
+make test WORKERS=2
+```
+
+ランナーは作業の木をそのまま使うので、`pnpm install` は node_modules が `pnpm-lock.yaml` より古いときだけ流す。毎回流すと node_modules を書き換え、同じ木を読む開発の game が拾って作り直しを繰り返し、テストの最中の負荷が上がった（game#146）。
 core の DB は、core と同じく studio 用・game 用の 2 つ（core_studio・core_game。core_game は local/core-db の初期化の SQL で作る）。
 スターターの配布まで進むよう、core-publish-master（使い捨ての psql）が core_game に公開中のカード・スターターデッキ 2 つ・game_rules・ボードを入れる（`local/core-master/master.sql`。本番は core の `make publish-master` が studio から写す）。core はこれが済んでから起動する。
 
@@ -101,6 +117,62 @@ curl -sG $G/tempo/api/search --data-urlencode 'q={ resource.service.name = "core
 `make tunnel` は `https://xxxx.trycloudflare.com` の URL を表示する。スマホ等の外部端末から確認するときに使う。
 URL は起動のたびに変わり、知っていれば誰でもアクセスできるため、使い終わったら `make down` で止める。
 
+## 盤面ごとの負荷を測る（scripts/measure-render.mjs。core#207）
+
+開発の環境（`make up`）で、見本のプレイヤーが全員 NPC の部屋を盤面ごとに作って対戦を見て、決まった時間のあいだの長い処理（50ms を超える Long Task）とフレームの間隔を数える。core の NPC の思考・query は core の README の「盤面ごとの負荷を測る」。
+
+```sh
+docker compose exec game node scripts/measure-render.mjs
+# 盤面・見る時間・席の思考パターン
+docker compose exec -e BOARDS=格子の盤 -e WATCH_SECONDS=60 -e MINDSETS=侵略型,侵略型,侵略型,侵略型 game node scripts/measure-render.mjs
+```
+
+- 盤面は見本のプレイヤーが解放したもの（部屋で選べるもの）だけ。見本の周回ボードはスターターセットで解放しないので測れない
+- ヘッドレスのブラウザは GPU が無く描画をソフトウェアで行うので、フレームの間隔は目安。長い処理の数と合計で比べる。開発のビルドは React の開発用の処理を含むので、リリースのビルドより重く出る
+- 測るたびに部屋が 1 つずつ増える（見本のプレイヤーの部屋の一覧に残る）
+- 2026-11-25 の値（開発のビルド・全員 NPC の 4 席を 120 秒。core#207）:
+
+| 盤面 | 長い処理 | 合計 | 最大 | 50ms を超えたフレーム |
+|---|---|---|---|---|
+| チュートリアル | 18 回 | 1.3 秒 | 150ms | 3% |
+| 近道のある輪 | 13 回 | 1.0 秒 | 116ms | 2% |
+| 格子の盤 | 26 回 | 2.2 秒 | 151ms | 2% |
+
+### 拡大・縮小の重さ（scripts/measure-zoom.mjs。game#148）
+
+ボードの詳細で拡大・縮小を 8 回するあいだの、ブラウザのラスタ（描いた絵を画素にする処理）の時間を CDP のトレースで合計する。重いのは React の描き直しでなくラスタなので、フレームの間隔ではなくトレースで見る。
+
+```sh
+docker compose exec game node scripts/measure-zoom.mjs
+# 盤面と、比べる CSS（名前=CSS を ;; で区切る）
+docker compose exec -e BOARDS=格子の盤 -e VARIANTS='紙の目なし=[aria-label="ボードの格子"] button{background-image:none!important}' game node scripts/measure-zoom.mjs
+```
+
+- ヘッドレスのブラウザは GPU が無いので値は比べるための目安。動いている間だけ `will-change` を付ける形の効き目はヘッドレスでは出ず（付けるときと外すときに 1 回ずつ描き直すため）、実物のブラウザで確かめた
+- 2026-11-25 の値（格子の盤・チュートリアル。game#148）:
+
+| 条件 | 格子の盤 | チュートリアル |
+|---|---|---|
+| game#148 の前 | 703〜771ms | 395ms |
+| 紙の目を普通に重ね、卓のノイズを卓の背景に（game#148） | 508ms | 233ms |
+| さらにマスの厚みを影でなく塗りに（試しの差し込み。game#150） | 約 300ms | — |
+
+## 演出の重なりを測る（scripts/measure-overlap.mjs。game#149）
+
+開発の環境（`make up`）で、見本のプレイヤーが全員 NPC の部屋を作って対戦を見て、再生が出来事を当てた時刻（画面の枠の `data-played-revision`）と、そのあいだに動いていた CSS の動き（`document.getAnimations()`。繰り返す動きは除く）を記録する。出来事の種類ごとに、次の出来事を当てるまでに動いた動きと、次の出来事を当てた時点でまだ動いていた動き（持ち越した動き）を数える。
+
+```sh
+docker compose exec game node scripts/measure-overlap.mjs
+# 盤面・見る時間・席の思考パターン・速さ（normal・fast）
+docker compose exec -e BOARD=近道のある輪 -e WATCH_SECONDS=300 -e MINDSETS=侵略型,侵略型,侵略型,侵略型 -e SPEED=normal game node scripts/measure-overlap.mjs
+```
+
+- 動きの始まりと終わりは、動き自身の値（`startTime` と CSS の長さ）で取る（フレームの時刻で取ると、同じフレームで当てた出来事より前に始まったように見えた）
+- 次の出来事と同時に始まる動き（以前のサイコロの、1 歩目と同時にまとめる・寄せる動き）は「持ち越した」に出ない。「動いた」の並びで見る
+- 名札の数え上げ（count-up.tsx）は requestAnimationFrame で動かすので出ない
+- 意図して重ねているもの（歩く 1 歩ごとの跳ねとカメラ、0.3 秒以下の短い動き、名札の魔力の増減の札、番が替わるときのカメラ）も出る。直すかは game#149 の分け方で見る
+- 測るたびに部屋が 1 つずつ増える
+
 ## リリースとイメージ配布（CI）
 
 | パイプライン | ジョブ | 内容 |
@@ -129,6 +201,7 @@ better-auth には認証のための情報（メールアドレス・パスワ�
 | JWT | `/api/auth/token` で取得。`iss` / `aud` は環境変数 `JWT_ISSUER` / `JWT_AUDIENCE`（必須。開発・テストは `diecardomain-game` / `diecardomain-core`。core の `GAME_JWT_ISSUER` / `GAME_JWT_AUDIENCE` と一致させる）。`sub` は better-auth のユーザー ID。中身は `sub`・`iss`・`aud`・`iat`・`exp` と、`email`・`email_verified`（OIDC の標準のクレーム名。studio と同じ。core はプレイヤーを (iss, sub) で識別し、今はメールアドレスを使わない）（有効期限 15 分）。**`JWT_ISSUER` は core がプレイヤーを識別するキーの一部のため、運用を始めた環境では変えない** |
 | セッションのクッキー | 名前の頭は環境変数 `BETTER_AUTH_COOKIE_PREFIX`（必須。開発・テスト・リリース確認は `game`。クッキーは `game.session_token` 等）。studio と別の値にする（ブラウザのクッキーはポートで分かれないため、同じホストに並べると、同じ名前では片方のログインがもう片方のセッションを切る。studio#72・game#55） |
 | JWKS | `/api/auth/jwks`（EdDSA / Ed25519）。core が JWT の検証に使う |
+| 対戦のデバッグ | 環境変数 `MATCH_DEBUG_SCREEN_ENABLED`（任意。`true` で対戦の画面にデバッグのボタンを出し、デバッグのページ「状態」`/matches/[id]/debug/state`・「成績」`/matches/[id]/debug/stats` を開ける。未設定・`false` なら出さず、ページも開けない。ほかの値は設定の誤り）。全員の手札まで見せ、参加していない対戦も読めるので、本番の既定は無効。開発・テスト・リリース確認は `true` |
 
 `make up` では、game-migrate がマイグレーションを適用してから、開発サーバーの起動前に `db:seed`（冪等）を実行する。
 

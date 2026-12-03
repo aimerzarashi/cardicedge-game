@@ -1,0 +1,16 @@
+/* 動きの全体の決まり（2026-11-30 オーナー）。止める動きと、別の層にするもの（will-change）は、ここにまとめて書く。
+
+   ずっと続く動き（animation の infinite）は、どれも animation-play-state: var(--ambient-state, running) を書く
+   （scripts/check-ambient-motion.ts が make lint で確かめる）。止める側は、ここで包みに --ambient-state: paused を決める。
+   印を属性で付けず CSS の変数にするのは、::before・::after の動きにも受け継がせるため。
+
+   will-change は、ずっと付けると層の分だけメモリを使うので、動く間だけのものに付ける（拡大・縮小・カメラの間の格子は
+   board-grid.tsx が付ける。game#148）。 */
+
+/* 戦闘の間の盤面（match-screen-view.tsx が data-battle を付け、match-screen.module.css がぼかす）。ぼかした盤面の中身が変わると、
+   ぼかしを毎フレームかけ直すので、中の続く動きを止め、ぼかした盤面を別の層にして、上でカードが動く間も使い回させる
+   （戦闘の見本を流す間の 1 秒あたりのフレームが約 13 から約 23 に。2026-11-30） */
+[data-battle="true"] > fieldset {
+  --ambient-state: paused;
+  will-change: filter;
+}

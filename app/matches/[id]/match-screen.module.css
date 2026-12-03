@@ -1,0 +1,1527 @@
+/* 対戦の画面（デザインシステムの MatchScreen）。盤面を画面いっぱいに敷き、その上に部品を重ねる。値は tokens.css の CSS 変数から取る */
+
+.screen {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--board-bg);
+  color: var(--ink);
+  z-index: 10;
+}
+
+/* 戦闘の間は盤面そのものをぼかす。覆いの backdrop-filter だけでは盤面が透けて見えた（2026-11-22 オーナー。game#124）。
+   盤面の部品（BoardGrid の fieldset）は CSS Modules のクラスが別のファイルなので、要素で選ぶ */
+.screen > fieldset {
+  transition: filter 240ms ease-out;
+}
+/* 覆いのぼかしをやめた分だけ強める（2 重のときの見た目に近づける。game#148） */
+.screen[data-battle="true"] > fieldset {
+  filter: blur(14px) saturate(0.8);
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen > fieldset {
+    transition: none;
+  }
+}
+
+/* 上: ラウンドの札と参加者の名札（いつも出す） */
+/* ラウンドの札と名札の並び。画面の端との間を広めにあける（端に寄って窮屈に見えたため。2026-11-23 オーナー。game#145） */
+.topbar {
+  position: absolute;
+  left: var(--space-6);
+  top: var(--space-6);
+  right: var(--space-6);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) 10px;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.topbar > * {
+  pointer-events: auto;
+}
+.round {
+  flex: none;
+  height: 52px;
+  padding: 0 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+.roundLabel {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.roundValue {
+  font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
+  font-size: 22px;
+  line-height: 1;
+}
+.roundValue small {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.tagWrap {
+  position: relative;
+  flex: none;
+}
+.tag {
+  position: relative;
+  /* 総魔力・魔力の右に増減の数を並べる分、広くとる（上へ浮かせると画面の上端で切れたため。2026-11-20 オーナー）。
+     チェックポイントの旗の段を足した分、さらに広く高くした（2026-11-22 オーナー。game#132）。総魔力・魔力の段の右に n周目・旗・
+     手札・山札を並べた分、4 人とラウンドの札を 1280px に並べられる上限まで広げた（2026-11-26 オーナー。game#147） */
+  width: 280px;
+  /* 高さは中身（名前・総魔力・魔力・旗の 4 段）に合わせ、上下に内側の余白をとる（66px に固定していて、名前が枠の上の線に
+     重なっていたため。2026-11-23 オーナー。game#145） */
+  min-height: 66px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 12px var(--space-2) 6px;
+  background: var(--glass);
+  backdrop-filter: blur(var(--blur-glass));
+  -webkit-backdrop-filter: blur(var(--blur-glass));
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+.tag[data-current="true"] {
+  background: var(--paper-raised);
+}
+/* 今の番の honey の輪は、選べるものの光と同じく点滅させる（2026-11-23 オーナー。game#145）。名札の弾む動き（data-bump）と
+   ぶつからないよう、輪は外側に重ねた層で動かす */
+.tag[data-current="true"]::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--stroke-ink) * -1);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: currentRing 1.4s ease-in-out infinite;
+  animation-play-state: var(--ambient-state, running);
+}
+@keyframes currentRing {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px var(--honey);
+  }
+  50% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tag[data-current="true"]::after {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--honey);
+  }
+}
+.avatar {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 3px solid var(--seat);
+  box-shadow: 0 0 0 1.5px var(--ink);
+  background: var(--paper-raised);
+  overflow: hidden;
+}
+.avatar svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.avatar path {
+  fill: color-mix(in srgb, var(--ink) 30%, transparent);
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+.seat {
+  position: absolute;
+  left: 30px;
+  top: 30px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--paper-raised);
+  border: 1.5px solid var(--ink);
+  font-size: 10px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.money {
+  /* 右の列（n周目と旗・手札と山札）を名札の右端に置くため、残りの幅いっぱいに伸ばす（game#147） */
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.name {
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.total {
+  font-size: 17px;
+  font-weight: 900;
+}
+.money small {
+  margin-right: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.magic {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+/* 吹き出し: 今の番の人のアイコンから、誰の番で何をする場面かを出す */
+.bubble {
+  position: absolute;
+  left: 4px;
+  /* 名札の高さは中身で決まるので、名札のすぐ下に置く */
+  top: calc(100% + 10px);
+  z-index: 6;
+  white-space: nowrap;
+  padding: 6px 12px;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  font-weight: 800;
+  font-size: 14px;
+}
+.bubble::before {
+  content: "";
+  position: absolute;
+  left: 18px;
+  top: -9px;
+  width: 14px;
+  height: 14px;
+  background: var(--paper-raised);
+  border-left: var(--stroke-ink) solid var(--ink);
+  border-top: var(--stroke-ink) solid var(--ink);
+  transform: rotate(45deg);
+  border-top-left-radius: 3px;
+}
+/* 番の吹き出しの中の「やめる」（盤面で選ぶ段の案内に添える。game#145） */
+.bubbleCancel {
+  margin-left: var(--space-3);
+  padding: 2px 10px;
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.bubbleCancel:active {
+  transform: translateY(1px);
+}
+.bubbleCancel:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.bubbleWho {
+  margin-right: 6px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+/* 吹き出しのサイコロの目。中央のサイコロ（dice-view）と同じ紙の地・墨の縁・太字にそろえる（ハチミツ色の地は、サイコロに見えなかった。
+   2026-11-24 オーナー） */
+.dice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 26px;
+  height: 26px;
+  margin-left: 8px;
+  padding: 0 5px;
+  vertical-align: middle;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--ink) 35%, transparent);
+  font-weight: 900;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.bubbleGuide {
+  margin-left: 12px;
+}
+
+/* 右: 選んだときだけ出す詳しい欄と、右下の操作 */
+.side {
+  position: absolute;
+  right: var(--space-3);
+  top: 122px;
+  bottom: var(--space-3);
+  z-index: 5;
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+.side > * {
+  pointer-events: auto;
+}
+.panel {
+  box-sizing: border-box;
+  padding: var(--space-3);
+  background: var(--glass);
+  backdrop-filter: blur(var(--blur-glass));
+  -webkit-backdrop-filter: blur(var(--blur-glass));
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  animation: slideIn 180ms ease-out both;
+}
+.panel[data-selected="true"] {
+  box-shadow: var(--shadow-selected);
+}
+.panelTitle {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
+  font-size: 16px;
+}
+.panelTitle small {
+  margin-left: 6px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+/* 領地のクリーチャーの持ち主・レベル・今の HP・通行料（game#129） */
+.inspectNote {
+  margin: 0 0 var(--space-2);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.detail {
+  max-height: 100%;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* 操作のボタン（デバッグの画面と同じ操作の部品を、ここではボタンの見た目にそろえる） */
+.operations {
+  max-height: 45vh;
+  overflow: auto;
+  font-size: 14px;
+}
+.operations > div,
+.operations div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.operations p {
+  margin: 0 0 var(--space-2);
+  font-weight: 700;
+}
+.operations button {
+  padding: 6px 14px;
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-card);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
+}
+.operations button:active {
+  transform: translateY(2px);
+  box-shadow: var(--shadow-pressed);
+}
+.operations button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.operations button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* 手前: 手札。選ぶ場面だけ広げ、ほかは左下の「手札 N 枚」にしまう */
+.bottom {
+  position: absolute;
+  left: var(--space-3);
+  right: 288px;
+  bottom: var(--space-3);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+.bottom > * {
+  pointer-events: auto;
+}
+/* メニューカードの段と、その下の手札の段（game#145）。段のすき間は詰め、どちらの段かはカードの面で見分ける */
+.choiceRow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 100%;
+  pointer-events: none;
+}
+.choiceRow > * {
+  pointer-events: auto;
+}
+.choiceRow:empty {
+  display: none;
+}
+.hand {
+  max-width: 100%;
+  overflow-x: auto;
+  /* 横だけスクロールにする（auto のままだと縦もスクロールの対象になり、捨てて落ちるカードがはみ出して縦のスクロールバーが出た。
+     2026-11-29 オーナー。game#152）。落ちるカードは並びの下端で消えて見える */
+  overflow-y: hidden;
+  padding: 16px 8px 4px;
+  animation: slideUp 180ms ease-out both;
+}
+/* 戦闘のアイテムを選ぶ手札: 中央寄せで、画面の下端から少し上げる（番号を打ち込む欄はその上。2026-11-20 オーナー） */
+.pickHand {
+  /* 中央寄せは左右の端から決め、transform を使わない（出てくる動き（slideUp）の transform が上書きして、手札が右へずれて
+     画面の外に出たため） */
+  position: fixed;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: 6vh;
+  z-index: 7;
+  display: flex;
+  justify-content: center;
+  padding: 36px 8px 4px;
+  overflow-x: auto;
+  pointer-events: none;
+  animation: slideUp 180ms ease-out both;
+}
+.pickHand > ul {
+  justify-content: center;
+  pointer-events: auto;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.smallLink {
+  padding: 2px 10px;
+  background: var(--glass);
+  backdrop-filter: blur(var(--blur-glass));
+  -webkit-backdrop-filter: blur(var(--blur-glass));
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* 戦闘と勝ち負けの発表: 盤面を暗くして、真ん中にダイアログで重ねる */
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: color-mix(in srgb, var(--ink) 32%, transparent);
+}
+.dialog {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 6;
+  transform: translate(-50%, -50%);
+  width: min(560px, calc(100% - 32px));
+  max-height: calc(100% - 180px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: var(--space-4);
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lift);
+}
+.ranks {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+/* 勝ち負けの発表の順位の行。行ごとに戦利品を出し、自分の行でパックを選ぶ（game#127） */
+.rankRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: var(--stroke-ink) dashed var(--ink-muted);
+}
+.rankRow:first-child {
+  border-top: 0;
+}
+.rankReward {
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+.dialogTitle {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line-height);
+  text-align: center;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .hand {
+    animation: none;
+  }
+}
+
+/* 狭い画面: 名札は総魔力だけにし、詳しい欄と操作は下に出し、手札は横に送る（幅 1024px 以上を基準にし、狭い画面では崩れないところまで。2026-11-20 オーナー） */
+@media (max-width: 760px) {
+  .tag {
+    width: auto;
+    padding-right: 10px;
+  }
+  .name,
+  .magic {
+    display: none;
+  }
+  .side {
+    top: auto;
+    left: var(--space-3);
+    width: auto;
+    max-height: 50%;
+  }
+  .bottom {
+    right: var(--space-3);
+    bottom: calc(var(--space-3) + 120px);
+  }
+}
+
+/* 動きと演出（デザインシステムの Motion）。値は ease-hop: cubic-bezier(.3,1.5,.5,1) ほか */
+
+/* 吹き出しの残りの歩数 */
+/* 名札: 魔力が動いたら弾み、増減の数を浮かせて消す */
+.tag[data-bump="true"] {
+  animation: bump 420ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes bump {
+  40% {
+    transform: translateY(-6px) scale(1.04);
+  }
+}
+/* 増減の数: 総魔力・魔力の右に並べて出し、少し見せてから消す */
+.delta {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.3;
+  vertical-align: 1px;
+  pointer-events: none;
+  animation: deltaShow 1600ms ease-out both;
+}
+.magic .delta {
+  font-size: 10px;
+  line-height: 1.2;
+}
+.delta[data-sign="plus"] {
+  background: var(--honey);
+}
+.delta[data-sign="minus"] {
+  color: var(--danger);
+}
+@keyframes deltaShow {
+  0% {
+    opacity: 0;
+    transform: translateX(-6px) scale(0.8);
+  }
+  15% {
+    opacity: 1;
+    transform: translateX(0) scale(1.1);
+  }
+  25% {
+    transform: none;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* 速さの切り替えと、演出を飛ばすボタン */
+.speed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 2px 10px;
+  background: var(--glass);
+  backdrop-filter: blur(var(--blur-glass));
+  -webkit-backdrop-filter: blur(var(--blur-glass));
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+}
+.speed select {
+  font: inherit;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+  color: var(--ink);
+}
+
+/* 勝ち負けの発表: 紙の札が上から落ちて弾み、小さなカードの紙吹雪を降らせ続ける */
+.dialogTitle[data-drop="true"] {
+  animation: drop 520ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes drop {
+  from {
+    transform: translateY(-120px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+.confetti span {
+  position: absolute;
+  top: -24px;
+  width: 10px;
+  height: 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  animation: fall linear infinite;
+  animation-play-state: var(--ambient-state, running);
+}
+@keyframes fall {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  25% {
+    transform: translate(12px, 25vh) rotate(90deg);
+  }
+  50% {
+    transform: translate(-10px, 50vh) rotate(180deg);
+  }
+  75% {
+    transform: translate(10px, 75vh) rotate(270deg);
+  }
+  100% {
+    transform: translate(0, 105vh) rotate(360deg);
+  }
+}
+
+/* 演出を省くときと prefers-reduced-motion のときは動かさない（終わりの形をすぐ出す） */
+.screen[data-motion="none"] :global(*),
+.screen[data-motion="none"] :global(*)::before {
+  /* biome-ignore lint/complexity/noImportantStyles: 中の部品（カード・盤面）の動きは、より強い選び方で当てているので、演出を省くときは必ず止める */
+  animation: none !important;
+  /* biome-ignore lint/complexity/noImportantStyles: 同上 */
+  transition: none !important;
+}
+.screen[data-motion="none"] .confetti,
+.screen[data-motion="none"] .delta {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tag[data-bump="true"],
+  .dialogTitle[data-drop="true"] {
+    animation: none;
+  }
+  .confetti,
+  .delta {
+    display: none;
+  }
+}
+
+/* 振ったサイコロ: 目が止まって最初の 1 歩を歩くまで、画面の中央に大きく出す（2026-11-20 オーナー） */
+.bigDice {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -50%) scale(2);
+  /* 上へ寄せる段の長さ（--dice-rise-ms。match-screen.ts の DICE_RISE_MS に速さの倍率を掛けた値を画面が渡す。game#149） */
+  transition:
+    top var(--dice-rise-ms, 320ms) ease-out,
+    transform var(--dice-rise-ms, 320ms) ease-out;
+  pointer-events: none;
+}
+/* 歩いている間は、歩く駒（カメラが中央へ寄せる）を隠さないよう、大きさは変えずに上へ寄せる。ただし上の名札の欄（--topbar-bottom。
+   画面が測る）と重ならないよう、サイコロの上端をその下に置く（中心で置くので、2 倍にしたサイコロと「あと n マス」の札の見た目の
+   高さの半分 78px と間 12px を足す。game#148） */
+.bigDice[data-walking="true"] {
+  top: max(24%, calc(var(--topbar-bottom, 0px) + 90px));
+}
+.bigDice[data-yielding="true"] {
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+.bigDiceSteps {
+  margin: 4px 0 0;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-pill);
+  animation: stepsIn 240ms ease-out both;
+}
+@keyframes stepsIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bigDice {
+    transition: none;
+  }
+  .bigDiceSteps {
+    animation: none;
+  }
+}
+
+/* 引いたカードを 1 枚だけ大きく見せる */
+.drawn {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  z-index: 8;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+/* 引いたカード: 山札から飛んで表に返る（card-motion.tsx の DrawnCard。覆いは表に返る途中で外す） */
+.drawnCard {
+  position: relative;
+}
+.drawnSleeve {
+  position: absolute;
+  inset: 0;
+}
+
+/* 配置・交換で手札からマスへ飛ぶカード（card-motion.tsx の FlyingCard。位置は transform で毎フレーム描く）。着いたら光になって消える */
+.flyingCard {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9;
+  transform-origin: 0 0;
+  pointer-events: none;
+  filter: drop-shadow(
+    0 0 10px color-mix(in srgb, var(--honey) 80%, transparent)
+  );
+}
+.flyingCard[data-burst="true"] > * {
+  animation: cardBurst var(--burst-ms, 250ms) ease-out forwards;
+}
+@keyframes cardBurst {
+  0% {
+    opacity: 1;
+    filter: brightness(1);
+    transform: scale(1);
+  }
+  60% {
+    opacity: 0.9;
+    filter: brightness(2.4);
+  }
+  100% {
+    opacity: 0;
+    filter: brightness(3);
+    transform: scale(1.35);
+  }
+}
+/* 手札から飛び立ったカードの元の場所は空ける（飛ぶカードが手札から浮いて見えるように） */
+.hand[data-flying="true"] [data-state="selected"] {
+  visibility: hidden;
+}
+
+/* 名札の総魔力・魔力の段: 左に総魔力・魔力、右に 2 列 × 2 段で n周目・旗、手札・山札（game#147）。n周目と手札、旗と山札は、
+   それぞれ同じ列の中央に寄せる（周回が 2 桁になっても、旗の数が盤面で変わっても、中心がそろう）。右の列は中身の幅
+   だけ取り、左の列が残りを使う。数が大きいと、増減の札（1.6 秒だけ出る）は右の列の上に重ねて見せる（左の列の中で切ると、
+   札が見えなくなった）。2026-11-26 オーナー */
+.stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: 8px;
+  align-items: center;
+}
+.stats > .total,
+.stats > .magic {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* 名札の横の山札: 伏せ札の束と残りの枚数（引くとここからカードが飛ぶ。game#133）。手札: 表のカードと今の枚数（game#147） */
+.deck,
+.handCount {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+/* 手札・山札の名前（絵だけでは見分けにくかったので添える。game#147） */
+.pileLabel {
+  font-size: 10px;
+  font-weight: 700;
+}
+/* 手札（扇に開いた 3 枚）と山札（まっすぐ積んだ 2 枚と伏せ札の印）の線画。名札のほかの印（旗）と同じく、紙の白とインクの線で
+   描く（伏せ札の柄や属性の色を付けると、ほかの印から浮いて見えた。2026-11-26 オーナー）。2 つとも同じ大きさの枠で描き、上下を
+   そろえる */
+.pileIcon {
+  width: 14px;
+  height: 16px;
+  overflow: visible;
+  fill: var(--paper-raised);
+  stroke: var(--ink);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+.drawnLabel {
+  margin: 0;
+  padding: 4px 12px;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  font-weight: 800;
+}
+
+/* 名札のチェックポイントの印: 旗の形にし、通ったものをチェックポイントの色で塗り、通った直後は弾む（game#132） */
+.checkpoints {
+  justify-self: center;
+  display: inline-flex;
+  gap: 3px;
+}
+.checkpoint {
+  width: 15px;
+  height: 17px;
+  overflow: visible;
+  transform-origin: 2px 13px;
+}
+.checkpointPole {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.checkpointFlag {
+  fill: var(--paper-raised);
+  stroke: var(--ink);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+.checkpoint[data-passed="true"] .checkpointFlag {
+  fill: var(--tile-checkpoint);
+}
+.checkpoint[data-just="true"] {
+  animation: checkpointPop 520ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+/* 今何周目かの札（旗の並びの左。周回を終えたら旗と一緒に弾む。game#147） */
+.laps {
+  justify-self: center;
+  align-self: center;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: var(--paper-raised);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-pill);
+}
+.laps[data-just="true"] {
+  animation: checkpointPop 520ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+/* 名札の光の輪と「チェックポイント通過」の札はやめた（中央の札と重なり、周回より派手に見えたため。周回に合わせて中央の札と旗が
+   弾むだけにした。2026-11-23 オーナー。game#142） */
+@keyframes checkpointPop {
+  0% {
+    transform: scale(0.4) rotate(-12deg);
+  }
+  60% {
+    transform: scale(1.5) rotate(6deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* 周回のボーナスの札: 中央に合計と内訳を出す（game#132）。チェックポイントの札と同じ大きさに固定する（中身の文字数で大きさが
+   変わると、見出しの長いチェックポイントのほうが目立ったため。2026-11-23 オーナー。game#142）。幅は長いほうの見出し
+   「チェックポイントボーナス」（12 文字）が 1 行に収まる大きさ */
+.lap {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  z-index: 8;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: calc(var(--text-heading-1-size) * 14);
+  height: calc(var(--text-heading-1-size) * 5.5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: var(--space-3) var(--space-4);
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lift);
+  pointer-events: none;
+  animation: slideUp 260ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.lap p {
+  margin: 0;
+}
+.lapTitle {
+  font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
+  font-size: var(--text-heading-1-size);
+  white-space: nowrap;
+}
+.lapMagic {
+  font-weight: 900;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.lapDetail,
+.checkpointCount {
+  font-size: var(--text-label-size);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+/* チェックポイントを通った札（game#142）。周回の札と同じ形で、旗は名札と同じ形を大きく並べ、通った数 / 全部の数を添える */
+.checkpointCount {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.checkpointLarge {
+  width: 22px;
+  height: 25px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .checkpoint[data-just="true"],
+  .laps[data-just="true"],
+  .lap {
+    animation: none;
+  }
+}
+
+/* 番が替わったら、honey の輪を次の人の名札へゆっくり移す（240ms） */
+.tag {
+  transition:
+    box-shadow 240ms ease-out,
+    background-color 240ms ease-out;
+}
+.bubble {
+  animation: slideIn 240ms ease-out both;
+}
+
+/* 戦闘の間は、戦う 2 人の名札だけを出し、攻める側を左半分・守る側を右半分の中央に置く */
+.topbar[data-battle="true"] {
+  justify-content: space-around;
+}
+.topbar[data-battle="true"] .round,
+.topbar[data-battle="true"] .tagWrap[data-battler="none"] {
+  display: none;
+}
+.topbar[data-battle="true"] .tagWrap[data-battler="attacker"] {
+  order: 1;
+}
+.topbar[data-battle="true"] .tagWrap[data-battler="defender"] {
+  order: 2;
+}
+
+/* 対戦の始まりの発表: 盤面の上に札が落ちてきて、順番が 1 人ずつ並び、少し見せて消える（2026-11-20 オーナー） */
+.intro {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  z-index: 9;
+  transform: translate(-50%, -50%);
+  min-width: 280px;
+  padding: var(--space-4) var(--space-6);
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+  pointer-events: none;
+  animation: introLife 2400ms ease-out both;
+}
+.introTitle {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
+  font-size: 40px;
+  line-height: 1.1;
+  animation: drop 520ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.introOrder {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 800;
+}
+.introOrder li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  animation: introItem 320ms ease-out both;
+}
+.introDot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+}
+.introRounds {
+  margin: var(--space-3) 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+@keyframes introLife {
+  0%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes introItem {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro {
+    display: none;
+  }
+}
+
+/* スペル（game#131）: 光の粒。中央から効果が当たる名札・マスへ飛ぶ（card-motion.tsx の FlyingCard に face を渡さないとき） */
+.spark {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--paper-raised) 0 20%,
+    var(--honey) 45%,
+    color-mix(in srgb, var(--honey) 0%, transparent) 72%
+  );
+  filter: drop-shadow(0 0 6px var(--honey));
+}
+
+/* スペルを使った: 中央に使ったカードを大きく見せ、光の輪を広げ、使った人とスペルの名前・効果の名前を添える */
+.spellCast {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  z-index: 8;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+.spellCastCard {
+  position: relative;
+}
+.spellCastCard::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  z-index: -1;
+  border-radius: 50%;
+  animation: spellRing 900ms ease-out both;
+}
+@keyframes spellRing {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--honey) 90%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 60px color-mix(in srgb, var(--honey) 0%, transparent);
+  }
+}
+.spellCast[data-burst="true"] .spellCastCard {
+  animation: cardBurst var(--burst-ms, 250ms) ease-out forwards;
+}
+.spellCast[data-burst="true"] .drawnLabel {
+  animation: fadeOut var(--burst-ms, 250ms) ease-out forwards;
+}
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
+}
+.spellEffectName {
+  margin: 0;
+  padding: 2px 12px;
+  font-size: 13px;
+  font-weight: 800;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--honey);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-card);
+}
+
+/* 名札のスペルの印: 効いている間、名札の右上に小さな札で効き方と残りを出す */
+/* スペルの効果が切れるとき（game#152）: 縮みながら薄れて消える。長さは段の表の SPELL_MARK_FADE_MS に合わせる */
+.spellMark[data-fading="true"] {
+  animation: spellMarkFade 700ms ease-in forwards;
+}
+@keyframes spellMarkFade {
+  to {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spellMark[data-fading="true"] {
+    animation: none;
+  }
+}
+.spellMark {
+  position: absolute;
+  /* 今の番の honey の輪（.tag[data-current]::after。名札の後に描く）より手前に出す（輪が印にかぶって見えた。2026-11-25 オーナー。
+     game#148） */
+  z-index: 1;
+  top: -10px;
+  right: 10px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--honey);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--honey) 70%, transparent);
+  animation: slideUp 260ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+/* 中央のサイコロに添える、振るときに効いたスペルの効果 */
+.diceSpellNote {
+  margin: 4px 0 0;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--honey);
+  border-radius: var(--radius-pill);
+}
+@media (prefers-reduced-motion: reduce) {
+  .spellCastCard::before,
+  .spellMark {
+    animation: none;
+  }
+}
+
+/* ダメージのスペルの光の矢: 光の粒より大きく強く光らせ、明滅させながら飛ばす（2026-11-22 オーナー「もうちょっと派手に」。game#131） */
+.bolt {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--paper-raised) 0 18%,
+    var(--paper-raised) 24%,
+    var(--honey) 46%,
+    color-mix(in srgb, var(--danger) 70%, transparent) 62%,
+    color-mix(in srgb, var(--danger) 0%, transparent) 74%
+  );
+  filter: drop-shadow(0 0 10px var(--honey))
+    drop-shadow(0 0 22px color-mix(in srgb, var(--danger) 70%, transparent));
+  animation: boltFlicker 120ms linear infinite alternate;
+  animation-play-state: var(--ambient-state, running);
+}
+@keyframes boltFlicker {
+  from {
+    transform: scale(0.9) rotate(0deg);
+  }
+  to {
+    transform: scale(1.15) rotate(25deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bolt {
+    animation: none;
+  }
+}
+
+/* 盤面のマス・手札を押して選んだ対象を、中央で確かめて決める（2026-11-22 オーナー。game#127）。対象のマスはカメラで窓の上に見せる */
+.confirm {
+  z-index: 8;
+  width: min(420px, calc(100% - 32px));
+  text-align: center;
+  animation: confirmIn 160ms ease-out both;
+}
+/* 中央の知らせ（ボタンの無いもの）。盤面を押す邪魔をしない */
+.centerNotice {
+  pointer-events: none;
+}
+/* 分かれ道のコースの切り替え（‹ 前・コース n / m・次 ›）。決める操作の上に置く（core#204） */
+.courseSwitch {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.courseSwitch button {
+  padding: 4px 12px;
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.courseSwitch button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.confirmTitle {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-weight: var(--text-title-weight);
+  font-size: 20px;
+}
+.confirmNote {
+  margin: 0 0 var(--space-3);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.confirmActions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+}
+.confirmOptions {
+  display: flex;
+  gap: var(--space-2);
+}
+/* 選択肢が 2 つ以上: 選択肢は同じ幅で縦に並べ、やめるは下の行の中央 */
+.confirmActions[data-many="true"] {
+  flex-direction: column;
+}
+.confirmActions[data-many="true"] .confirmOptions {
+  flex-direction: column;
+  align-items: stretch;
+}
+.confirmOptions form,
+.confirmOptions button {
+  width: 100%;
+}
+.confirmActions button {
+  padding: 6px 14px;
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-card);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+/* 決める操作は主役の honey の塗り。やめるはふつうの紙 */
+.confirmActions button:not(.confirmCancel) {
+  background: var(--honey);
+}
+.confirmActions button:active {
+  transform: translateY(2px);
+  box-shadow: var(--shadow-pressed);
+}
+.confirmActions button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.confirmActions button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+/* 勝ち負けの発表の自分の行: パックのボタンは行の下に左から並べる（game#127） */
+.rankRow .confirmActions {
+  flex-basis: 100%;
+  justify-content: flex-start;
+}
+.targetHint {
+  margin: var(--space-2) 0 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+@keyframes confirmIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 8px));
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+}
+/* 読み上げにだけ渡す文字 */
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* メニューカードの段: 束ねたメニューの隣に「やめる」を並べる（game#145） */
+.menuRow {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+
+/* メニューカードを押すまでの手札: 薄くして、押しても反応させない（目線をメニューへ寄せる。game#145）。カーソルを合わせて性能を
+   見るのは残すので pointer-events は切らず、持ち上げ（押せそうに見える）だけを止める */
+.hand[data-dimmed="true"] {
+  opacity: 0.5;
+  filter: grayscale(0.8);
+  transition:
+    opacity 180ms ease-out,
+    filter 180ms ease-out;
+}
+.hand[data-dimmed="true"] li:hover,
+.hand[data-dimmed="true"] li:focus-within {
+  transform: translateY(var(--lift)) rotate(var(--tilt));
+}
+.hand[data-dimmed="true"] button {
+  cursor: default;
+}
+
+/* 振る・引くの誤り: 手札の上に小さく出す（少しで消す。game#145） */
+.actionError {
+  align-self: flex-start;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  background: var(--paper-raised);
+  border: var(--stroke-ink) solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  font-size: 12px;
+  font-weight: 700;
+  animation: slideIn 180ms ease-out both;
+}
+/* 戦闘の間は、ぼかした盤面の中の動き（進む向きの矢じり・光の点滅・駒の跳ね）を止める。ぼかしの下が動くと、画面全体のぼかし（盤面の
+   blur と覆いの backdrop-filter の 2 重）を毎フレームかけ直すことになり、戦闘中が重く感じた。ぼかしの下なので止めても見た目は
+   ほぼ変わらない（2026-11-25 オーナー。game#148） */
+.screen[data-battle="true"] > fieldset * {
+  animation-play-state: paused;
+}
+
+/* 魔力の枯渇（game#152）: 中央の札の縁と見出しを赤くし、枯渇した人の名札を赤く点滅させる */
+.depleted {
+  border-color: var(--danger);
+}
+.depleted .lapTitle {
+  color: var(--danger);
+}
+.tag[data-depleted="true"] {
+  animation: depletedFlash 350ms ease-in-out 4 alternate;
+}
+@keyframes depletedFlash {
+  from {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  to {
+    box-shadow: 0 0 0 4px var(--danger);
+    background: color-mix(in srgb, var(--danger) 18%, var(--paper-raised));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tag[data-depleted="true"] {
+    animation: none;
+    box-shadow: 0 0 0 4px var(--danger);
+  }
+}
+
+/* 破壊されたときの効果（game#152）: 倒れたマスの上に、光る札で効果の名前を出す */
+.aftermathLabel {
+  display: inline-block;
+  padding: 3px 8px;
+  white-space: nowrap;
+  font-weight: 800;
+  font-size: 14px;
+  background: var(--paper-raised);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 14px 6px color-mix(in srgb, var(--honey) 80%, transparent);
+  animation: aftermathGlow 900ms ease-out both;
+}
+@keyframes aftermathGlow {
+  0% {
+    scale: 0.6;
+    opacity: 0;
+  }
+  25% {
+    scale: 1.05;
+    opacity: 1;
+  }
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aftermathLabel {
+    animation: none;
+  }
+}
+
+/* 山札を作り直す（game#152）: 中央に空の山札の枠を出し、伏せたカードが上から 1 枚ずつ落ちて収まり、少しずつ積み上がる。
+   長さは段の表の DECK_REFILL_MS（1300ms）に収める */
+.refill {
+  position: fixed;
+  left: 50%;
+  top: 45%;
+  z-index: 8;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.refillSlot {
+  width: var(--card-width);
+  aspect-ratio: 5 / 7;
+  border: 2px dashed var(--ink-muted);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--paper) 70%, transparent);
+}
+.refillCard {
+  position: absolute;
+  inset: 0;
+  translate: 0 calc(var(--order) * -3px);
+  animation: refillCard 360ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
+  animation-delay: calc(var(--order) * 150ms);
+}
+@keyframes refillCard {
+  from {
+    opacity: 0;
+    transform: translateY(-120px) rotate(-10deg) scale(1.1);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .refillCard {
+    animation: none;
+  }
+}

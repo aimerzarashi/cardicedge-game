@@ -1,4 +1,5 @@
-import type { Piece, TerritoryMark } from "../boards/board-layout.ts";
+import type { BoardTileElement } from "@/graphql/graphql";
+import type { Piece, TerritoryMark, Tile } from "../boards/board-layout.ts";
 import { participantColor } from "../boards/board-paint.ts";
 
 type Participant = {
@@ -58,22 +59,20 @@ export function territoryMarks(
   territories: {
     position: { x: number; y: number };
     owner: number;
-    level: number;
     toll: number;
     creature: {
       id: number;
       hitPoints: number;
-      card: { name: string; attack: number };
+      card: { name: string; attack?: number };
     };
   }[],
 ): TerritoryMark[] {
   return territories.map((territory) => ({
     ...territory.position,
     number: territory.creature.id,
-    level: territory.level,
     toll: territory.toll,
     creature: territory.creature.card.name,
-    attack: territory.creature.card.attack,
+    attack: territory.creature.card.attack ?? 0,
     hitPoints: territory.creature.hitPoints,
     color: participantColor(territory.owner),
   }));
@@ -142,4 +141,45 @@ export function reviewRows(
       rewardCards: participant.rewardCards.map((card) => card.name),
     }))
     .sort((a, b) => a.rank - b.rank || a.seat - b.seat);
+}
+
+type Land = {
+  position: { x: number; y: number };
+  level: number;
+  element: BoardTileElement;
+};
+
+// 対戦を始めた時点の土地（盤面の並び。レベルはどれも 1、属性は盤面のマスのまま。core#206）
+export function initialLands(tiles: Tile[]): Land[] {
+  return tiles.flatMap((tile) =>
+    tile.__typename === "LandTile"
+      ? [
+          {
+            position: { x: tile.x, y: tile.y },
+            level: 1,
+            element: tile.element,
+          },
+        ]
+      : [],
+  );
+}
+
+// 盤面のマスに土地の今の属性を当てる（盤面のマスは始めた時点の属性のまま返る。core#206）
+export function tilesWithLands(tiles: Tile[], lands: Land[]): Tile[] {
+  return tiles.map((tile) => {
+    const land = lands.find(
+      (candidate) =>
+        candidate.position.x === tile.x && candidate.position.y === tile.y,
+    );
+    return land && tile.__typename === "LandTile"
+      ? { ...tile, element: land.element }
+      : tile;
+  });
+}
+
+// 盤面の板に積む土地のレベル
+export function landLevelMarks(
+  lands: Land[],
+): { x: number; y: number; level: number }[] {
+  return lands.map((land) => ({ ...land.position, level: land.level }));
 }

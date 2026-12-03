@@ -1,9 +1,10 @@
 "use client";
 
-import Link from "next/link";
+import { Button, Paper, Stack, Text, TextInput } from "@mantine/core";
 import { type FormEvent, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { useHydrated } from "@/lib/use-hydrated";
+import { ErrorText, PageShell, StatusText, TextLink } from "../ui";
 
 export default function SignUpPage() {
   const hydrated = useHydrated();
@@ -46,58 +47,60 @@ export default function SignUpPage() {
 
   if (done) {
     return (
-      <main>
-        <h1>アカウントの作成</h1>
-        <p role="status">
+      <PageShell title="アカウントの作成" size="xs">
+        <StatusText>
           確認のメールを送りました。メールのリンクを開いてから、ログインしてください。
-        </p>
-        <p>
-          <Link href="/login">ログイン画面に戻る</Link>
-        </p>
-      </main>
+        </StatusText>
+        <TextLink href="/login">ログイン画面に戻る</TextLink>
+      </PageShell>
     );
   }
 
   return (
-    <main>
-      <h1>アカウントの作成</h1>
-      <p>
+    <PageShell title="アカウントの作成" size="xs">
+      <Text>
         アカウントを作ったら、確認のメールのリンクを開いてからログインしてください。
-      </p>
-      {/* ハイドレーション前の送信でブラウザ標準の GET になり、入力値が URL に載るのを防ぐ */}
-      <form method="post" onSubmit={handleSubmit}>
-        <label>
-          メールアドレス
-          <input name="email" type="email" autoComplete="username" required />
-        </label>
-        <label>
-          パスワード
-          <input
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            minLength={8}
-            required
-          />
-        </label>
-        <label>
-          パスワード（確認）
-          <input
-            name="confirm"
-            type="password"
-            autoComplete="new-password"
-            minLength={8}
-            required
-          />
-        </label>
-        <button type="submit" disabled={!hydrated || pending}>
-          アカウントを作る
-        </button>
-      </form>
-      {error && <p role="alert">{error}</p>}
-      <p>
-        <Link href="/login">ログイン画面に戻る</Link>
-      </p>
-    </main>
+      </Text>
+      <Paper p="lg">
+        {/* ハイドレーション前の送信でブラウザ標準の GET になり、入力値が URL に載るのを防ぐ */}
+        <form method="post" onSubmit={handleSubmit}>
+          <Stack>
+            <TextInput
+              label="メールアドレス"
+              name="email"
+              type="email"
+              autoComplete="username"
+              required
+            />
+            <TextInput
+              label="パスワード"
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              required
+            />
+            <TextInput
+              label="パスワード（確認）"
+              name="confirm"
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              required
+            />
+            <Button
+              type="submit"
+              disabled={!hydrated}
+              loading={pending}
+              variant="filled"
+            >
+              アカウントを作る
+            </Button>
+          </Stack>
+        </form>
+      </Paper>
+      {error && <ErrorText>{error}</ErrorText>}
+      <TextLink href="/login">ログイン画面に戻る</TextLink>
+    </PageShell>
   );
 }

@@ -10,6 +10,7 @@ import {
   reviewRows,
   roundText,
   territoryMarks,
+  tilesWithLands,
   winnerNames,
 } from "./match-view.ts";
 
@@ -164,11 +165,10 @@ describe("reviewRows", () => {
 });
 
 describe("territoryMarks", () => {
-  const territory = (owner: number, id: number, name: string, level = 1) => ({
+  const territory = (owner: number, id: number, name: string, toll = 60) => ({
     position: { x: owner, y: 0 },
     owner,
-    level,
-    toll: level * 60,
+    toll,
     creature: { id, hitPoints: 25, card: { name, attack: 30 } },
   });
 
@@ -176,10 +176,9 @@ describe("territoryMarks", () => {
     assert.deepEqual(
       territoryMarks([
         territory(1, 1, "ウルフ"),
-        territory(0, 3, "ゴーレム", 2),
-      ]).map(({ number, level, toll, creature, attack, hitPoints, color }) => ({
+        territory(0, 3, "ゴーレム", 120),
+      ]).map(({ number, toll, creature, attack, hitPoints, color }) => ({
         number,
-        level,
         toll,
         creature,
         attack,
@@ -189,7 +188,6 @@ describe("territoryMarks", () => {
       [
         {
           number: 1,
-          level: 1,
           toll: 60,
           creature: "ウルフ",
           attack: 30,
@@ -198,13 +196,35 @@ describe("territoryMarks", () => {
         },
         {
           number: 3,
-          level: 2,
           toll: 120,
           creature: "ゴーレム",
           attack: 30,
           hitPoints: 25,
           color: participantColor(0),
         },
+      ],
+    );
+  });
+});
+
+describe("tilesWithLands", () => {
+  it("土地のマスだけを、土地の今の属性に置き換える", () => {
+    assert.deepEqual(
+      tilesWithLands(
+        [
+          { __typename: "BaseTile", x: 0, y: 0 },
+          { __typename: "LandTile", x: 1, y: 0, element: "FIRE" },
+          { __typename: "LandTile", x: 2, y: 0, element: "EARTH" },
+        ],
+        [
+          { position: { x: 1, y: 0 }, level: 2, element: "WATER" },
+          { position: { x: 2, y: 0 }, level: 1, element: "EARTH" },
+        ],
+      ),
+      [
+        { __typename: "BaseTile", x: 0, y: 0 },
+        { __typename: "LandTile", x: 1, y: 0, element: "WATER" },
+        { __typename: "LandTile", x: 2, y: 0, element: "EARTH" },
       ],
     );
   });

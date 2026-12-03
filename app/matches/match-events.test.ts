@@ -86,6 +86,39 @@ describe("eventLine", () => {
     );
   });
 
+  it("戦闘の選びは、自分の選びもほかの人の選びも手札を決めたことだけを出し、何を出したかは戦闘の開始の行に両者分を出す", () => {
+    for (const __typename of [
+      "MatchItemChosenEvent",
+      "MatchCreatureAsItemChosenEvent",
+      "MatchItemSkippedEvent",
+      "MatchItemChoiceConcealedEvent",
+    ]) {
+      assert.equal(
+        eventLine(
+          event(38, { __typename, participant: 0, card: { name: "剣" } }),
+          names,
+        ),
+        "版 38 部屋用: 手札を決めた",
+      );
+    }
+    assert.equal(
+      eventLine(
+        event(40, {
+          __typename: "MatchBattleStartedEvent",
+          attacker: { attack: 30, hitPoints: 30 },
+          defender: { attack: 20, hitPoints: 10 },
+          attackerItem: {
+            __typename: "CreatureCardInfo",
+            name: "ウッドフォーク",
+          },
+          defenderItem: null,
+        }),
+        names,
+      ),
+      "版 40 戦闘が始まった（攻める側 AT 30・HP 30・援護「ウッドフォーク」、守る側 AT 20・HP 10・アイテムなし）",
+    );
+  });
+
   it("周回回復のイベントは、位置・カード・回復した量と、回復の前後の HP を出す", () => {
     assert.equal(
       eventLine(
@@ -220,13 +253,15 @@ describe("eventLine", () => {
       }),
       "版 37 部屋用: 侵略したクリーチャー「ナイト」が破壊された",
     );
+    // 守るクリーチャーの破壊は、今の番の人でなく持ち主の名前で書く（core#213）
     assert.equal(
       line({
         __typename: "MatchDefendingCreatureDestroyedEvent",
         card: { name: "ゴブリン" },
         position: { x: 2, y: 0 },
+        owner: 1,
       }),
-      "版 37 部屋用: 守るクリーチャー「ゴブリン」が破壊された",
+      `版 37 ${names[1]}: 守るクリーチャー「ゴブリン」が破壊された`,
     );
     assert.equal(
       line({
@@ -254,17 +289,19 @@ describe("eventLine", () => {
     );
   });
 
-  it("戦闘の始まりは、両方の効果を当てる前の AT・HP を出す", () => {
+  it("戦闘の始まりは、両方の効果を当てる前の AT・HP と出したものを出す", () => {
     assert.equal(
       eventLine(
         event(20, {
           __typename: "MatchBattleStartedEvent",
           attacker: { attack: 30, hitPoints: 40 },
           defender: { attack: 20, hitPoints: 35 },
+          attackerItem: { __typename: "ItemCardInfo", name: "剣" },
+          defenderItem: null,
         }),
         names,
       ),
-      "版 20 戦闘が始まった（攻める側 AT 30・HP 40、守る側 AT 20・HP 35）",
+      "版 20 戦闘が始まった（攻める側 AT 30・HP 40・アイテム「剣」、守る側 AT 20・HP 35・アイテムなし）",
     );
   });
 
@@ -426,14 +463,14 @@ describe("eventLine", () => {
     });
   }
 
-  it("地形効果を無視するのイベントは、相手の HP が地形効果の分を除いた値になることを出す", () => {
+  it("相手の地形効果を無効にするのイベントは、相手の HP が地形効果の分を除いた値になることを出す", () => {
     assert.equal(
       eventLine(
         event(22, {
           __typename: "MatchBattleItemEffectActivatedEvent",
           side: "ATTACKER",
           card: { name: "ストーンバレット" },
-          activatedEffect: { kind: "IGNORE_TERRAIN_EFFECT" },
+          activatedEffect: { kind: "NULLIFY_OPPONENT_TERRAIN_EFFECT" },
           change: null,
           opponentChange: {
             attackDelta: 0,
@@ -444,7 +481,7 @@ describe("eventLine", () => {
         }),
         names,
       ),
-      "版 22 攻める側にアイテム「ストーンバレット」の効果「地形効果を無視する」が発動（守る側の地形効果の分を除く: HP -20 → AT 10・HP 40）",
+      "版 22 攻める側にアイテム「ストーンバレット」の効果「相手の地形効果を無効にする」が発動（守る側の地形効果の分を除く: HP -20 → AT 10・HP 40）",
     );
   });
 
@@ -651,10 +688,11 @@ describe("eventLine", () => {
           participant: 0,
           card: { name: "ゴブリン" },
           position: { x: 1, y: 0 },
+          owner: 1,
         }),
         names,
       ),
-      "版 26 部屋用: (1, 0) のクリーチャー「ゴブリン」が破壊された",
+      `版 26 ${names[1]}: (1, 0) のクリーチャー「ゴブリン」が破壊された`,
     );
   });
 
